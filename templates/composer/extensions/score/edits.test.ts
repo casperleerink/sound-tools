@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import type { ActionKey } from "../sdk";
 import { editsOf } from "../song/edits";
 import { clipOf, fakeSong, regionOf, tapeOf, trackOf } from "../song/fake";
-import type { Song } from "../song/model";
+import type { Music, Song } from "../song/model";
 import { BAR, BEAT } from "../song/time";
-import { scoreEdits, tempoMarks } from "./edits";
+import { chosenPassage, scoreEdits, tempoMarks } from "./edits";
 import { actions } from "./keys";
 
 /** What the track `index` of the song holds at `at`, the fader first. */
@@ -289,6 +289,24 @@ test("a copied passage of two staves pastes from the chosen bar and staff down, 
   const notes = (index: number) => (childOf(f.self, index, 1) as { state: { notes: unknown[] } }).state.notes;
   expect([notes(1), notes(2)]).toEqual([[note(BAR + BEAT), note(4 * BAR)], [note(4 * BAR + BEAT)]]);
   expect([f.steps, f.memory.passage]).toEqual([["Paste"], { from: 5, to: 5, staves: { from: "t01", to: "t02" } }]);
+});
+
+test("a pasted passage brings its pedal and lanes, and what plays after it goes on as it did", () => {
+  const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 5 * BAR)])] });
+  const clip = () => (childOf(f.self, 0, 1) as { state: Music }).state;
+  Object.assign(clip(), {
+    pedal: [{ start: BAR, value: 127 }, { start: 2 * BAR - BEAT, value: 0 }, { start: 3 * BAR - BEAT, value: 127 }],
+    bend: [{ tick: BAR, value: 0 }, { tick: 2 * BAR - 1, value: 4096 }],
+    controllers: { 11: [{ tick: BAR + BEAT, value: 100 }] },
+  });
+  const edits = scoreEdits(f.song);
+  edits.choose(2, false, "t00");
+  edits.copy(chosenPassage(f.song)!);
+  edits.choose(4, false, "t00");
+  edits.paste(chosenPassage(f.song)!);
+  expect(clip().pedal).toEqual([{ start: BAR, value: 127 }, { start: 2 * BAR - BEAT, value: 0 }, { start: 3 * BAR - BEAT, value: 127 }, { start: 4 * BAR - BEAT, value: 0 }, { start: 4 * BAR, value: 127 }]);
+  expect(clip().bend).toEqual([{ tick: BAR, value: 0 }, { tick: 2 * BAR - 1, value: 4096 }, { tick: 3 * BAR - 1, value: 4096 }, { tick: 3 * BAR, value: 0 }, { tick: 4 * BAR - 1, value: 4096 }, { tick: 4 * BAR, value: 4096 }]);
+  expect(clip().controllers).toEqual({ 11: [{ tick: BAR + BEAT, value: 100 }, { tick: 3 * BAR - 1, value: 100 }, { tick: 3 * BAR + BEAT, value: 100 }, { tick: 4 * BAR - 1, value: 100 }] });
 });
 
 test("a passage duplicated past the end lands right after it, in a clip of its own, the piece longer and it chosen", () => {

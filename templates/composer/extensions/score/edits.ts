@@ -7,8 +7,8 @@ import { addClip, choose, lengthOf } from "../song/clips";
 import { FASTEST, SLOWEST } from "../song/marks";
 import { isRow, rowsOf, type Memory, type Song } from "../song/model";
 import { barAt, tickOfBar } from "../song/time";
-import { notesIn, putNotes } from "./passage";
-import { beatOf, clearNotes, endLine, inSignature, moveMusic, pieceEnd, placesOf, retimed, signatureOf, ticksOfSignature, withBars } from "./bars";
+import { playedIn, putIn } from "./passage";
+import { beatOf, endLine, inSignature, moveMusic, pieceEnd, placesOf, retimed, signatureOf, ticksOfSignature, withBars } from "./bars";
 
 type Changes = TempoMap["tempo_changes"];
 type Read = Frozen<TempoMap>;
@@ -115,10 +115,10 @@ export const scoreEdits = (song: Song) => {
     });
   };
   const ticksOf = ({ first, last }: Passage) => [tickOfBar(runs(), first), tickOfBar(runs(), last + 1)] as const;
-  /** What the passage holds: its length, and the notes of each of its instruments' staves. */
+  /** What the passage holds: its length, and what each of its instruments' staves plays. */
   const take = (passage: Passage): NonNullable<Memory["copiedPassage"]> => {
     const [from, to] = ticksOf(passage);
-    return { length: to - from, staves: passage.staves.flatMap((name) => song.children.filter((child) => child.name === name && child.tool === "track").map((staff) => notesIn(staff, from, to))) };
+    return { length: to - from, staves: passage.staves.flatMap((name) => song.children.filter((child) => child.name === name && child.tool === "track").map((staff) => playedIn(staff, from, to))) };
   };
   /** `copied` put from bar `bar`, from the staff `top` down over the instruments, as one undo step, and chosen. */
   const put = (label: string, copied: NonNullable<Memory["copiedPassage"]>, bar: number, top: string) => {
@@ -129,14 +129,14 @@ export const scoreEdits = (song: Song) => {
     song.update(label, ({ children }) =>
       targets.forEach((name, index) => {
         const staff = children.find((child) => child.name === name);
-        if (staff?.tool === "track") putNotes(staff, from, copied.length, copied.staves[index] ?? []);
+        if (staff?.tool === "track") putIn(staff, from, copied.length, copied.staves[index] ?? null);
       }));
     memory.passage = { from: bar, to: barAt(runs(), from + copied.length - 1).bar, staves: { from: targets[0]!, to: targets.at(-1)! } };
   };
-  /** The notes of the passage's staves taken out, and one ringing into it cut short; the bars stay. */
+  /** Nothing played in the passage's staves, and a note ringing into it cut short; the bars stay. */
   const clear = (label: string, passage: Passage) => {
     const [from, to] = ticksOf(passage);
-    song.update(label, ({ children }) => clearNotes(children.filter((child) => passage.staves.includes(child.name)), from, to));
+    song.update(label, ({ children }) => children.forEach((staff) => staff.tool === "track" && passage.staves.includes(staff.name) && putIn(staff, from, to - from, null)));
   };
   return {
     /** Where the piece ends: the final bar line. */
@@ -157,11 +157,11 @@ export const scoreEdits = (song: Song) => {
       memory.passage = { from, to, staves };
       [memory.mark, memory.notes] = [null, []];
     },
-    /** The notes of the passage, kept to paste. */
+    /** What the passage plays, kept to paste. */
     copy(passage: Passage) {
       memory.copiedPassage = take(passage);
     },
-    /** The notes of the passage, kept to paste and taken out. */
+    /** What the passage plays, kept to paste and taken out. */
     cut(passage: Passage) {
       memory.copiedPassage = take(passage);
       clear("Cut", passage);
@@ -176,7 +176,7 @@ export const scoreEdits = (song: Song) => {
     duplicate(passage: Passage) {
       put("Duplicate", take(passage), passage.last + 1, passage.staves[0]!);
     },
-    /** The notes of the passage taken out, and one ringing into it cut short; the bars stay. */
+    /** Nothing played in the passage, and a note ringing into it cut short; the bars stay. */
     clearNotes(passage: Passage) {
       clear("Clear the notes", passage);
     },
