@@ -125,7 +125,7 @@ impl Desktop for RuneDesktop {
     }
 
     fn placement(&self, window: WindowId) -> Option<rune::WindowPlacement> {
-        self.handles.get(&window)?.placement()
+        native::placement(self.handles.get(&window)?)
     }
 }
 
@@ -138,7 +138,7 @@ fn created(
     focus: bool,
     owner: native::Owner,
 ) {
-    let scale = handle.placement().map_or(1.0, |at| at.scale);
+    let scale = native::placement(handle).map_or(1.0, |at| at.scale);
     if cfg!(target_os = "macos")
         && let Some(position) = position
     {
@@ -209,7 +209,7 @@ fn on_modifiers(frame: &mut Frame, mods: Mods, _: &mut Tx) {
 
 /// The composer closed it. Its place still reads here.
 fn on_close(frame: &mut Frame, _: &mut Tx) {
-    let placement = frame.handle.get().and_then(WindowHandle::placement);
+    let placement = frame.handle.get().and_then(native::placement);
     let place = placement.and_then(|at| place_of(&at, &native::displays()));
     closed_by_composer(&frame.plugins, &frame.events, frame.window, place);
 }

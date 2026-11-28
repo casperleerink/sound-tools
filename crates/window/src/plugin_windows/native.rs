@@ -37,13 +37,21 @@ mod other {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub(crate) use other::*;
 
+#[cfg(not(target_os = "macos"))]
+#[expect(clippy::disallowed_methods, reason = "only macOS loses the keyboard")]
+pub(crate) fn placement(handle: &rune::WindowHandle) -> Option<rune::WindowPlacement> {
+    handle.placement()
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::c_void;
 
+    use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
     use rune::raw_window_handle::RawWindowHandle;
+    use rune::{WindowHandle, WindowPlacement};
 
     use super::*;
 
@@ -147,6 +155,55 @@ mod mac {
         unsafe {
             let _: () = msg_send![window, makeKeyWindow];
         }
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one place that asks, and keeps the keyboard"
+    )]
+    pub(crate) fn placement(handle: &WindowHandle) -> Option<WindowPlacement> {
+        let view = handle.with_raw_handle(|raw| raw.as_raw()).ok()?;
+        keeping_first_responder(&view, || handle.placement())
+    }
+
+    /// Winit makes its own view the first responder whenever it changes a window's style, which
+    /// it does to tell whether a window that cannot resize is maximized. A plugin's text field
+    /// then loses the keyboard.
+    fn keeping_first_responder<T>(view: &RawWindowHandle, ask: impl FnOnce() -> T) -> T {
+        let RawWindowHandle::AppKit(handle) = view else {
+            return ask();
+        };
+        let view = handle.ns_view.as_ptr().cast::<AnyObject>();
+        // SAFETY: a live view of ours, on the main thread; a view in no window gives nil. The
+        // responder is retained, so it outlives `ask`.
+        let (window, responder) = unsafe {
+            let window: *mut AnyObject = msg_send![view, window];
+            let responder: Option<Retained<AnyObject>> = window
+                .as_ref()
+                .and_then(|window| msg_send![window, firstResponder]);
+            (window, responder)
+        };
+        let answer = ask();
+        let Some(responder) = responder else {
+            return answer;
+        };
+        // SAFETY: the window of the view, and its responder of before `ask`, both alive.
+        unsafe {
+            let now: *mut AnyObject = msg_send![window, firstResponder];
+            let is_view: bool = msg_send![&*responder, isKindOfClass: class!(NSView)];
+            // A text field's editor leaves the window when its editing ends.
+            let in_window = !is_view || {
+                let its: *mut AnyObject = msg_send![&*responder, window];
+                its == window
+            };
+            if now != Retained::as_ptr(&responder).cast_mut()
+                && in_window
+                && !msg_send![window, makeFirstResponder: &*responder]
+            {
+                eprintln!("error: a plugin's view did not take the keyboard back");
+            }
+        }
+        answer
     }
 }
 
