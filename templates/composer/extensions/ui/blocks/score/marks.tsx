@@ -2,11 +2,11 @@ import { h, live, memo, type Num, type Pointer } from "../../../sdk";
 import { changeBars } from "../../../song/marks";
 import { BAR, barAt, barStarts, BEAT, tickOfBar } from "../../../song/time";
 import { GUTTER, HEAD, PLANE, type Page } from "../../../song/view";
-import { beatOf, signatureOf } from "../../../score/bars";
-import { bpmOf, chosenPassage, HOLD, HOLDS, playingAt, RIT, tempoMarks, type TempoMark, type Typing } from "../../../score/edits";
+import { signatureOf } from "../../../score/bars";
+import { beatAt, bpmOf, chosenPassage, HOLD, HOLDS, playingAt, RIT, tempoMarks, type TempoMark, type Typing } from "../../../score/edits";
 import { MenuList } from "../../menu";
 import { TextField } from "../../text-field";
-import { BarMenu, barsOf, type Score } from "./bar-menu";
+import { BarMenu, passageName, type Score } from "./bar-menu";
 
 /** The bars track over the music, its lines from the top: the sections, the tempo marks, the time signatures and the bar numbers. */
 export const [BAND, SECTIONS, TEMPOS, SIGNATURES, NUMBERS] = [100, 6, 32, 58, 62];
@@ -42,8 +42,8 @@ export const Marks = ({ page, score }: { page: Page; score: Score }) => {
           score.edits.choose(bar, p.shift);
           clock.jump(tickOfBar(runs, bar));
         }}
-        onDragEnd={(p) => score.edits.chooseAcross(barOf(p.x), barOf(p.x + p.dx))}>
-        {chosen && <box place={[tickOfBar(runs, chosen.first), 0, tickOfBar(runs, chosen.last + 1) - tickOfBar(runs, chosen.first), BAND]} fill="selected" inert />}
+        onDragEnd={(p) => score.edits.chooseAcross(p.x, p.x + p.dx, null, true)}>
+        {chosen && <box place={[chosen.from, 0, chosen.to - chosen.from, BAND]} fill="selected" inert />}
         <box place={[drag.x.min(drag.x.plus(drag.dx)), 0, drag.dx.abs(), BAND]} fill="selected" opacity={drag.active} inert />
         {memo("score-sections", [clock.sections, runs, end, memory.mark, memory.renamingSection], () => <Sections page={page} score={score} />)}
         {memo("score-tempos", [clock.tempo_map, end, memory.typing], () => <Tempos page={page} score={score} />)}
@@ -59,12 +59,13 @@ export const Marks = ({ page, score }: { page: Page; score: Score }) => {
 /** The head of the bars track: its name, and while bars are chosen, a button that opens their menu. */
 const Head = ({ page, score }: { page: Page; score: Score }) => {
   const chosen = chosenPassage(page.song);
+  const name = chosen && passageName(page.song.clock.tempo_map.time_signatures, chosen);
   return (
     <col w={HEAD} h="full" pad={[3, 2]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
       <text style="label" color="text-secondary">Bars</text>
-      {chosen ? (
-        <row key="bars-button" label={`What to do with ${barsOf(chosen.first, chosen.last).toLowerCase()}`} role="button" h={24} pad={[2, 0]} gap={1} align="center" radius="md" fill="fill" hover="fill-strong">
-          <text style="label" color="text">{barsOf(chosen.first, chosen.last)}</text>
+      {name ? (
+        <row key="bars-button" label={`What to do with ${name.toLowerCase()}`} role="button" h={24} pad={[2, 0]} gap={1} align="center" radius="md" fill="fill" hover="fill-strong">
+          <text style="label" color="text">{name}</text>
           <icon name="chevron-down" size={14} color="text-secondary" />
           <BarMenu page={page} score={score} id="bars-button-menu" open="press" />
         </row>
@@ -210,18 +211,19 @@ const Glide = ({ page, mark, glide, after, score }: { page: Page; mark: TempoMar
 /** A fermata over the end of the beat it holds, on the top line, clear of where a rit. goes: a press opens how long it holds, and takes it out. */
 const Fermata = ({ page, score, tick, hold }: { page: Page; score: Score; tick: number; hold: number }) => {
   const runs = page.song.clock.tempo_map.time_signatures;
+  const { end, number } = beatAt(runs, tick);
   const bar = barAt(runs, tick).bar;
-  const beat = beatOf(runs, bar);
+  const label = end === tickOfBar(runs, bar + 1) ? `Fermata at the end of bar ${bar}` : `Fermata on beat ${number} of bar ${bar}`;
   const id = `fermata-${tick}`;
   const items = [
     ...HOLDS.map((times) => ({ text: times === HOLD ? "Hold twice as long" : `Hold ${times} times as long`, checked: hold === times, onPress: () => score.edits.hold(tick, times) })),
     { text: "Remove the fermata", icon: "trash-2" as const, danger: true, line: true, onPress: () => score.edits.removeFermata(tick) },
   ];
   return (
-    <box place={[tick + beat, SECTIONS, 0, 0]}>
-      <row key={id} label={`Fermata at the end of bar ${bar}`} role="button" at={[-22, 1]} w={20} h={20} align="center" justify="center" radius="sm" hover="fill">
+    <box place={[end, SECTIONS, 0, 0]}>
+      <row key={id} label={label} role="button" at={[-22, 1]} w={20} h={20} align="center" justify="center" radius="sm" hover="fill">
         <icon name="fermata" size={18} color="text-secondary" />
-        <MenuList id={id} label={`Fermata at the end of bar ${bar}`} items={items} w={220} />
+        <MenuList id={id} label={label} items={items} w={220} />
       </row>
     </box>
   );

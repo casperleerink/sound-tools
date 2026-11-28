@@ -49,10 +49,10 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
           }}
           onDragEnd={(p) => {
             const [from, to] = [staffAt(p.y), staffAt(p.y + p.dy)];
-            if (from !== null && to !== null) score.edits.chooseAcross(barOf(p.x), barOf(p.x + p.dx), { from, to });
+            if (from !== null && to !== null) score.edits.chooseAcross(p.x, p.x + p.dx, { from, to });
           }}>
           <box place={[0, 0, end, height + 1]} />
-          {chosen && <box place={[tickOfBar(runs, chosen.first), top, tickOfBar(runs, chosen.last + 1) - tickOfBar(runs, chosen.first), bottom - top]} fill="selected" inert />}
+          {chosen && <box place={[chosen.from, top, chosen.to - chosen.from, bottom - top]} fill="selected" inert />}
           <box place={[drag.x.min(drag.x.plus(drag.dx)), drag.y.min(drag.y.plus(drag.dy)), drag.dx.abs(), drag.dy.abs()]} fill="selected" opacity={drag.active} inert />
           {rows.map((row) => (row.kind === "track" ? <Staff page={page} row={row} end={end} /> : null))}
           {laneGroups(rows).map((lanes) => <LaneTimes page={page} rows={lanes} />)}

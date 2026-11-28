@@ -42,8 +42,9 @@ export type Memory = {
   /** The mark of the score whose value is typed where it stands: a tempo, where a rit. or an accel. goes, a time signature. */
   typing: { kind: "tempo"; tick: number } | { kind: "target"; tick: number; end?: number } | { kind: "signature"; bar: number; last: number } | null;
   /**
-   * The chosen passage of the score: its bars from 1 and its staves by name, each where the choice
-   * started and where it goes to, either way; every staff when `staves` is null.
+   * The chosen passage of the score: from a beat line to before a later one, in ticks, and its
+   * staves by name, where the choice started and where it goes to, either way; every staff when
+   * `staves` is null.
    */
   passage: { from: number; to: number; staves: { from: string; to: string } | null } | null;
   /** The copied passage of the score: how many ticks it lasts, and what each staff plays from its start. */
