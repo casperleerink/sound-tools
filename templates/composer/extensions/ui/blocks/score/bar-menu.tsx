@@ -2,7 +2,7 @@ import { h } from "../../../sdk";
 import { tickOfBar } from "../../../song/time";
 import type { Page } from "../../../song/view";
 import { beatOf } from "../../../score/bars";
-import { chosenBars, scoreEdits } from "../../../score/edits";
+import { chosenPassage, scoreEdits } from "../../../score/edits";
 import { MenuList, type Item } from "../../menu";
 
 /** What the score's blocks share: where the piece ends and its edits. */
@@ -19,17 +19,22 @@ export const BarMenu = ({ page, score, id, open = "menu" }: { page: Page; score:
   const { song, edits } = page;
   const { clock, memory } = song;
   // The right press that opens it chooses its bar first, so the menu is there before a bar is.
-  const { first, last } = chosenBars(song) ?? { first: 1, last: 1 };
+  const chosen = chosenPassage(song) ?? { first: 1, last: 1, staves: [] };
+  const { first, last } = chosen;
   const runs = clock.tempo_map.time_signatures;
   const start = tickOfBar(runs, first);
   const fermata = (clock.tempo_map.fermatas ?? []).some((each) => each.tick === tickOfBar(runs, last + 1) - beatOf(runs, last));
   const all = first === 1 && tickOfBar(runs, last + 1) >= score.end;
   const one = first === last;
   const items: Item[] = [
-    { text: "Add a bar before", icon: "plus", onPress: () => score.edits.addBars(first) },
+    { text: "Cut", keys: song.shortcut("cut_passage"), onPress: () => score.edits.cut(chosen) },
+    { text: "Copy", icon: "copy", keys: song.shortcut("copy_passage"), onPress: () => score.edits.copy(chosen) },
+    { text: "Paste", icon: "copy", keys: song.shortcut("paste_passage"), ...(memory.copiedPassage ? {} : { disabled: "Nothing is copied" }), onPress: () => void score.edits.paste(chosen) },
+    { text: "Duplicate", icon: "copy", keys: song.shortcut("duplicate_passage"), onPress: () => score.edits.duplicate(chosen) },
+    { text: "Clear the notes", icon: "eraser", keys: song.shortcut("clear_passage"), onPress: () => score.edits.clearNotes(chosen) },
+    { text: "Add a bar before", icon: "plus", line: true, onPress: () => score.edits.addBars(first) },
     { text: "Add a bar after", icon: "plus", onPress: () => score.edits.addBars(last, 1, true) },
     { text: one ? "Remove the bar" : "Remove the bars", icon: "trash-2", danger: true, keys: song.shortcut("remove_bars"), ...(all ? { disabled: ONLY } : {}), onPress: () => score.edits.removeBars(first, last) },
-    { text: "Clear the notes", icon: "eraser", keys: song.shortcut("clear_bars"), onPress: () => score.edits.clearNotes(first, last) },
     { text: "Start a section here", icon: "section", line: true, ...(clock.sections.some((each) => each.bar === first) ? { disabled: HERE } : {}), onPress: () => edits.marks.addSection(start) },
     { text: "Change the time signature", icon: "time-signature", onPress: () => (memory.typing = { kind: "signature", bar: first, last }) },
     { text: "Change the tempo here", icon: "tempo-change", onPress: () => score.edits.addTempo(first) },

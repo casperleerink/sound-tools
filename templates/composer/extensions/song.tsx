@@ -16,7 +16,7 @@ export const song = tool({
   name: "song",
   title: "Song",
   when: "You change the score page: its instruments, bars, sections, time signatures, tempo marks, rit. and accel., fermatas, panel or mixer",
-  doc: "The piece as a score in one line: a staff for each `track` child, with the notes of its clips and no clip around them, under a bars track of the sections, tempo marks, rit. and accel., fermatas and time signatures of `project.json`; audio shows as its sound. The piece ends on the bar line after its last clip. `memory.bars` holds the chosen bars; what they do is in `score/edits.ts`, and bars added or taken out move everything after them (`score/bars.ts`). Each `track` and audio track `audio-*` plays into the fader `master`, then its limiter `limit` unless `limit_off`; `order`, `solo`, the returns `ret-*`, the sends and `sidechains` are in `song/model.ts`. Its keys are its `actions`, in `score/keys.ts` and `song/keys.ts`.",
+  doc: "The piece as a score in one line: a staff for each `track` child, with the notes of its clips and no clip around them, under a bars track of the sections, tempo marks, rit. and accel., fermatas and time signatures of `project.json`; audio shows as its sound. The piece ends on the bar line after its last clip. `memory.passage` holds the chosen bars and staves; what they do is in `score/edits.ts` and `score/passage.ts`, and bars added or taken out move everything after them (`score/bars.ts`). Each `track` and audio track `audio-*` plays into the fader `master`, then its limiter `limit` unless `limit_off`; `order`, `solo`, the returns `ret-*`, the sends and `sidechains` are in `song/model.ts`. Its keys are its `actions`, in `score/keys.ts` and `song/keys.ts`.",
   state: fields,
   children: parts,
   behaviour,

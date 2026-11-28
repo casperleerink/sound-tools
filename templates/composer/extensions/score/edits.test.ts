@@ -242,12 +242,12 @@ test("chosen bars across time signatures come out as one step, all after them mo
   const edits = scoreEdits(f.song);
   edits.choose(2);
   edits.choose(3, true);
-  expect(f.memory.bars).toEqual({ from: 2, to: 3 });
+  expect(f.memory.passage).toEqual({ from: 2, to: 3, staves: null });
   expect(edits.removeBars(2, 3)).toBe(true);
   expect(f.piece.tempo_map.time_signatures).toEqual([{ signature: "4/4", bars: 1 }, { signature: "3/4", bars: 1 }, { signature: "4/4", bars: 1 }]);
   // Bar 2 of 4/4 and bar 3 of 3/4 are a bar and three beats.
   expect(childOf(f.self, 0, 1)).toMatchObject({ state: { notes: [{ start: 4 * BAR - BAR - 3 * BEAT }] } });
-  expect([new Set(f.steps), f.memory.bars]).toEqual([new Set(["Remove bars"]), null]);
+  expect([new Set(f.steps), f.memory.passage]).toEqual([new Set(["Remove bars"]), null]);
   // A bar stays.
   expect(edits.removeBars(1, 99)).toBe(false);
 });
@@ -257,21 +257,47 @@ test("a bar added before the chosen bars moves the choice with them", () => {
   const edits = scoreEdits(f.song);
   edits.chooseAcross(4, 3);
   edits.addBars(3);
-  expect(f.memory.bars).toEqual({ from: 4, to: 5 });
+  expect(f.memory.passage).toEqual({ from: 4, to: 5, staves: null });
   edits.addBars(5, 1, true);
-  expect(f.memory.bars).toEqual({ from: 4, to: 5 });
+  expect(f.memory.passage).toEqual({ from: 4, to: 5, staves: null });
 });
 
-test("Delete clears the notes of the chosen bars and cuts one ringing into them; the bars stay", () => {
+test("Delete clears the notes of the chosen passage's staves and cuts one ringing into it; the bars stay", () => {
   const note = (start: number, length = BEAT) => ({ start, length, pitch: 60, velocity: 100 });
-  const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [note(BAR - BEAT, 2 * BEAT), note(BAR + BEAT), note(2 * BAR)])])] });
-  // With no bar chosen, and with notes chosen in the editor, the key is not theirs.
-  expect(actions.clear_bars!.run(f.song)).toBe(false);
-  scoreEdits(f.song).choose(2);
+  const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [note(BAR - BEAT, 2 * BEAT), note(BAR + BEAT), note(2 * BAR)])]), trackOf("t01", [clipOf("music", 0, 4 * BAR, [note(BAR + BEAT)])])] });
+  // With nothing chosen, and with notes chosen in the editor, the key is not theirs.
+  expect(press(f.song, "delete")).toBe(null);
+  scoreEdits(f.song).choose(2, false, "t00");
   f.memory.notes = ["0"];
-  expect(actions.clear_bars!.run(f.song)).toBe(false);
+  expect(press(f.song, "delete")).not.toBe("clear_passage");
   f.memory.notes = [];
-  actions.clear_bars!.run(f.song);
+  expect(press(f.song, "delete")).toBe("clear_passage");
   expect(childOf(f.self, 0, 1)).toMatchObject({ state: { length: 4 * BAR, notes: [note(BAR - BEAT), note(2 * BAR)] } });
+  expect(childOf(f.self, 1, 1)).toMatchObject({ state: { notes: [note(BAR + BEAT)] } });
   expect(f.steps).toEqual(["Clear the notes"]);
+});
+
+test("a copied passage of two staves pastes from the chosen bar and staff down, in place of what was there, as one step, and is chosen", () => {
+  const note = (start: number) => ({ start, length: BEAT, pitch: 60, velocity: 100 });
+  const staff = (name: string, notes: ReturnType<typeof note>[]) => trackOf(name, [clipOf("music", 0, 8 * BAR, notes)]);
+  const f = fakeSong({ children: [staff("t00", [note(BAR)]), staff("t01", [note(BAR + BEAT), note(4 * BAR + 2 * BEAT)]), staff("t02", [])] });
+  const edits = scoreEdits(f.song);
+  edits.chooseAcross(2, 2, { from: "t01", to: "t00" });
+  expect(press(f.song, "cmd-c")).toBe("copy_passage");
+  edits.choose(5, false, "t01");
+  expect(press(f.song, "cmd-v")).toBe("paste_passage");
+  const notes = (index: number) => (childOf(f.self, index, 1) as { state: { notes: unknown[] } }).state.notes;
+  expect([notes(1), notes(2)]).toEqual([[note(BAR + BEAT), note(4 * BAR)], [note(4 * BAR + BEAT)]]);
+  expect([f.steps, f.memory.passage]).toEqual([["Paste"], { from: 5, to: 5, staves: { from: "t01", to: "t02" } }]);
+});
+
+test("a passage duplicated past the end lands right after it, in a clip of its own, the piece longer and it chosen", () => {
+  const note = { start: 7 * BAR, length: BAR, pitch: 60, velocity: 100 };
+  const f = songOf();
+  (childOf(f.self, 0, 1) as { state: { notes: unknown[] } }).state.notes.push(note);
+  const edits = scoreEdits(f.song);
+  edits.choose(8, false, "t00");
+  expect(press(f.song, "cmd-d")).toBe("duplicate_passage");
+  expect(childOf(f.self, 0, 2)).toMatchObject({ state: { start: 8 * BAR, length: BAR, notes: [{ ...note, start: 0 }] } });
+  expect([edits.end(), f.memory.passage]).toEqual([9 * BAR, { from: 9, to: 9, staves: { from: "t00", to: "t00" } }]);
 });

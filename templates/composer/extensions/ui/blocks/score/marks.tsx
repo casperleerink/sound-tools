@@ -3,7 +3,7 @@ import { changeBars } from "../../../song/marks";
 import { BAR, barAt, barStarts, BEAT, tickOfBar } from "../../../song/time";
 import { GUTTER, HEAD, PLANE, type Page } from "../../../song/view";
 import { beatOf, signatureOf } from "../../../score/bars";
-import { bpmOf, chosenBars, HOLD, HOLDS, playingAt, RIT, tempoMarks, type TempoMark, type Typing } from "../../../score/edits";
+import { bpmOf, chosenPassage, HOLD, HOLDS, playingAt, RIT, tempoMarks, type TempoMark, type Typing } from "../../../score/edits";
 import { MenuList } from "../../menu";
 import { TextField } from "../../text-field";
 import { BarMenu, barsOf, type Score } from "./bar-menu";
@@ -28,7 +28,7 @@ export const Marks = ({ page, score }: { page: Page; score: Score }) => {
   const { clock, memory } = song;
   const end = score.end;
   const runs = clock.tempo_map.time_signatures;
-  const chosen = chosenBars(song);
+  const chosen = chosenPassage(song);
   const drag = live.drag("score-marks");
   const barOf = (tick: number) => barAt(runs, Math.min(Math.max(tick, 0), end - 1)).bar;
   return (
@@ -58,7 +58,7 @@ export const Marks = ({ page, score }: { page: Page; score: Score }) => {
 
 /** The head of the bars track: its name, and while bars are chosen, a button that opens their menu. */
 const Head = ({ page, score }: { page: Page; score: Score }) => {
-  const chosen = chosenBars(page.song);
+  const chosen = chosenPassage(page.song);
   return (
     <col w={HEAD} h="full" pad={[3, 2]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
       <text style="label" color="text-secondary">Bars</text>

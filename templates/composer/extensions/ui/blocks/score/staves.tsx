@@ -10,7 +10,7 @@ import { LaneTimes } from "../song/lanes";
 import { RegionWave, shownLength, tint } from "../song/regions";
 import { INSET, Playhead } from "../time";
 import { AFTER } from "../../../score/bars";
-import { chosenBars } from "../../../score/edits";
+import { chosenPassage } from "../../../score/edits";
 import { BarMenu, type Score } from "./bar-menu";
 
 /** How much further out than the DAW's tracks the score zooms, so a long piece shows whole: 256 bars of 4/4 in 250 points. */
@@ -24,19 +24,36 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
   const { memory } = song;
   const end = score.end;
   const runs = song.clock.tempo_map.time_signatures;
-  const chosen = chosenBars(song);
+  const chosen = chosenPassage(song);
+  const staves = rows.filter((row) => row.kind === "track");
+  const barOf = (x: number) => barAt(runs, Math.min(Math.max(x, 0), end - 1)).bar;
+  /** The staff at `y`, the nearest one past the first or the last. */
+  const staffAt = (y: number) => (staves.findLast((row) => row.top <= y) ?? staves[0])?.track.name ?? null;
+  const drag = live.drag(PLANE);
+  const shown = chosen && staves.filter((row) => chosen.staves.includes(row.track.name));
+  const [top, bottom] = shown && shown.length > 0 ? [shown[0]!.top, shown.at(-1)!.top + shown.at(-1)!.height] : [0, height];
   return (
     <col grow={1} h="full">
       <row grow={1} w="full">
         <box w={GUTTER} h="full" />
         <box key={PLANE} label="Score" grow={1} h="full" plane={{ x: [0, end + AFTER], y: TIME.y, zoom: [TIME.zoom[0] / ZOOM_OUT, TIME.zoom[1]], follow: live.playhead }}
+          drag={{ x: true, y: true }}
           onPress={(p) => {
-            if (p.right) return score.edits.chooseForMenu(barAt(runs, Math.min(Math.max(p.x, 0), end - 1)).bar);
             const row = rows.find((each) => p.y >= each.top && p.y < each.top + each.height);
-            if (row?.kind === "track") score.edits.openMusic(row.track.name, p.x);
+            const staff = row?.kind === "track" ? row.track.name : null;
+            if (p.right) return score.edits.chooseForMenu(barOf(p.x), staff);
+            if (staff === null) return;
+            if (p.clicks === 2) return score.edits.openMusic(staff, p.x);
+            score.edits.choose(barOf(p.x), p.shift, staff);
+            song.clock.jump(tickOfBar(runs, barOf(p.x)));
+          }}
+          onDragEnd={(p) => {
+            const [from, to] = [staffAt(p.y), staffAt(p.y + p.dy)];
+            if (from !== null && to !== null) score.edits.chooseAcross(barOf(p.x), barOf(p.x + p.dx), { from, to });
           }}>
           <box place={[0, 0, end, height + 1]} />
-          {chosen && <box place={[tickOfBar(runs, chosen.first), 0, tickOfBar(runs, chosen.last + 1) - tickOfBar(runs, chosen.first), height]} fill="selected" inert />}
+          {chosen && <box place={[tickOfBar(runs, chosen.first), top, tickOfBar(runs, chosen.last + 1) - tickOfBar(runs, chosen.first), bottom - top]} fill="selected" inert />}
+          <box place={[drag.x.min(drag.x.plus(drag.dx)), drag.y.min(drag.y.plus(drag.dy)), drag.dx.abs(), drag.dy.abs()]} fill="selected" opacity={drag.active} inert />
           {rows.map((row) => (row.kind === "track" ? <Staff page={page} row={row} end={end} /> : null))}
           {laneGroups(rows).map((lanes) => <LaneTimes page={page} rows={lanes} />)}
           {memo("score-lines", [song.clock.tempo_map.time_signatures, song.clock.sections, end, height], () => <Lines page={page} end={end} />)}

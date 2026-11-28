@@ -41,8 +41,13 @@ export type Memory = {
   renamingSection: { bar: number; tick: number } | null;
   /** The mark of the score whose value is typed where it stands: a tempo, where a rit. or an accel. goes, a time signature. */
   typing: { kind: "tempo"; tick: number } | { kind: "target"; tick: number; end?: number } | { kind: "signature"; bar: number; last: number } | null;
-  /** The chosen bars of the score, from 1: where the choice started and where it goes to, either way. */
-  bars: { from: number; to: number } | null;
+  /**
+   * The chosen passage of the score: its bars from 1 and its staves by name, each where the choice
+   * started and where it goes to, either way; every staff when `staves` is null.
+   */
+  passage: { from: number; to: number; staves: { from: string; to: string } | null } | null;
+  /** The copied passage of the score: how many ticks it lasts, and each staff's notes from its start. */
+  copiedPassage: { length: number; staves: Note[][] } | null;
   /** The chosen mark of the ruler, points of a lane and effect of a panel: delete and the keys act on it. */
   mark: Mark | null;
   /** The lane open for editing, whose points take the pointer, and its chosen points. */
@@ -82,7 +87,7 @@ export type Memory = {
 export const EDITOR = 352;
 
 export const memory = (): Memory => ({
-  selected: [], below: null, track: null, published: null, armed: [], recording: null, clipboard: null, renaming: null, renamingClip: null, renamingSection: null, typing: null, bars: null,
+  selected: [], below: null, track: null, published: null, armed: [], recording: null, clipboard: null, renaming: null, renamingClip: null, renamingSection: null, typing: null, passage: null, copiedPassage: null,
   mark: null, point: null, effect: null, lanes: [], tempoLane: false, returnsOpen: false, rulerMenu: { x: 0, mark: null }, repeatRange: null, snap: SNAP, editor: EDITOR, editorLarge: false, opened: false, regionMore: false,
   notes: [], rolls: {}, lane: "velocity", length: BEAT / 2, copied: null, strength: 1, swing: 0, humanized: 0,
 });
