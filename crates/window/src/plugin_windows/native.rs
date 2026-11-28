@@ -196,7 +196,9 @@ mod mac {
                 let its: *mut AnyObject = msg_send![&*responder, window];
                 its == window
             };
-            if now != Retained::as_ptr(&responder).cast_mut()
+            // (only what winit took: a plugin may hand the keyboard on among its own views)
+            if now == view
+                && now != Retained::as_ptr(&responder).cast_mut()
                 && in_window
                 && !msg_send![window, makeFirstResponder: &*responder]
             {
