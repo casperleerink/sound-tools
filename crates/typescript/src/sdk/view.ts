@@ -5,10 +5,10 @@
 import type theme from "../theme.json";
 import type { Clock, Offer as Offered } from "./clock";
 import { cards, type ToolFacts, type ToolFeeds } from "./feeds";
-import type { Fields, Inputs, Note, Unit, ValuesOf } from "./fields";
+import type { Fields, Inputs, Note, Preferences, Unit, ValuesOf } from "./fields";
 import type { IconName } from "./icons";
 import { defaultStates, type Tools } from "./records";
-import { registry, type ChildTools, type Context, type FilledStateOfTool, type InputsOfTool, type OwnedChild, type ProjectTool, type ToolSpec } from "./tools";
+import { registry, type ChildTools, type Context, type FilledStateOfTool, type InputsOfTool, type OwnedChild, type PreferencesOfTool, type ProjectTool, type ToolSpec } from "./tools";
 import { Live, type LiveNode, type Num } from "./values";
 
 // Design tokens: every name comes from theme.json, so a misspelled one is a type error.
@@ -294,7 +294,7 @@ export type Self<T> = Drawn<FilledStateOfTool<T>, KidsOf<T>, T>;
 /** An instance of the tool `T` as its view gets it: its record, every field filled, its children's, and its facts. */
 export type Drawn<State, K extends ChildTools = ChildTools, T = unknown> = { name: string; state: State; children: Seen<OwnedChild<K>>[]; facts: Facts<T> };
 /** A tool's `view`: what the window shows of an instance, run again whenever its records change. Its handlers use `ctx` as `tick` does: `update`, `send`, `play`, `clock`. */
-export type ToolView<S extends Fields, I extends Inputs, M, K extends ChildTools> = (self: Drawn<ValuesOf<S>, K>, ctx: Context<ValuesOf<S>, I, M, K>) => Node;
+export type ToolView<S extends Fields, I extends Inputs, M, K extends ChildTools, P extends Preferences = {}> = (self: Drawn<ValuesOf<S>, K>, ctx: Context<ValuesOf<S>, I, M, K, P>) => Node;
 
 type CardState<T> = T extends keyof Tools ? FilledStateOfTool<T> : Record<string, unknown>;
 /**
@@ -550,7 +550,7 @@ export const host = {
 const TESTED = "test";
 /** What a test answers when a handler asks: `confirm`, and the file `openFile` chose. */
 type Answers = { confirm?: boolean; openFile?: string | null };
-type Options<F> = { held?: string[]; facts?: Partial<F>; answers?: Answers };
+type Options<F, P = {}> = { held?: string[]; facts?: Partial<F>; answers?: Answers; preferences?: Partial<P> };
 /** `self` as a test gives it: its facts come from `render`, and those of a child and a grandchild are its own to give. */
 type Given<S> = S extends { children: readonly (infer C)[] } ? Omit<S, "facts" | "children"> & { children: readonly GivenChild<C>[] } : S;
 type GivenChild<C> = C extends { facts: infer F; children: readonly (infer G)[] } ? Omit<C, "facts" | "children"> & { facts?: Partial<F>; children: readonly Told<G>[] } : never;
@@ -562,6 +562,8 @@ type Tested = {
   memory: unknown;
   held: readonly string[];
   answers: Answers;
+  /** Its tool's preferences, as `prefer` leaves them. */
+  preferences: Record<string, unknown>;
   /** The changes of the last `act`, also those after an `await` in it. */
   ops: Op[];
   acting: boolean;
@@ -574,13 +576,14 @@ let tested: Tested | undefined;
  * Runs the view of a tool, or a `Card`, on `self` as the window does, and keeps it for `find`,
  * `press` and `act`. A card of a built-in tool takes `{ tool, state }`: its facts and the
  * defaults its state leaves out are the tool's. `held` names the numbers a lane moves; `facts`
- * are its own, a child's are in `self`; `answers` are what `confirm` and `openFile` get. Its
- * memory lasts while it is the same.
+ * are its own, a child's are in `self`; `answers` are what `confirm` and `openFile` get;
+ * `preferences` are what the composer chose, the rest at their defaults. Its memory lasts while
+ * it is the same.
  */
-export function render<T extends ProjectTool>(tool: T, self: Given<Self<T>>, options?: Options<Facts<T>>): Node;
+export function render<T extends ProjectTool>(tool: T, self: Given<Self<T>>, options?: Options<Facts<T>, PreferencesOfTool<T>>): Node;
 export function render<T extends keyof Tools, M extends object>(card: Card<T, M>, self: { tool: T; name?: string; state?: Partial<FilledStateOfTool<T>> }, options?: Options<Facts<T>>): Node;
 export function render<C extends (self: any, ctx: any) => Node>(card: C, self: Given<Parameters<C>[0]>, options?: Options<Parameters<C>[0]["facts"]>): Node;
-export function render(drawn: ProjectTool | ((self: any, ctx: any) => Node), given: unknown, { held = [], facts, answers = {} }: Options<Facts> = {}): Node {
+export function render(drawn: ProjectTool | ((self: any, ctx: any) => Node), given: unknown, { held = [], facts, answers = {}, preferences = {} }: Options<Facts, Record<string, unknown>> = {}): Node {
   const spec = typeof drawn === "function" ? undefined : registry.tools.get(String(drawn));
   const draw = (typeof drawn === "function" ? drawn : spec?.view) as Draw | undefined;
   if (!draw) throw new Error(`${String(drawn)} has no view`);
@@ -597,7 +600,8 @@ export function render(drawn: ProjectTool | ((self: any, ctx: any) => Node), giv
     children: told(children),
     facts: { ...(card ?? { title: spec?.title ?? name, fields: [] }), ...facts },
   } as unknown as Drawn<unknown>;
-  tested = { draw, spec, self, memory, held, answers, ops: [], acting: false };
+  const defaults = Object.entries((spec?.preferences ?? {}) as Preferences).map(([name, field]) => [name, field.default ?? (field.kind === "text" ? "" : field.kind === "number" ? field.min : undefined)]);
+  tested = { draw, spec, self, memory, held, answers, preferences: { ...Object.fromEntries(defaults), ...preferences }, ops: [], acting: false };
   return redraw(tested);
 }
 
@@ -654,6 +658,13 @@ function contextOf(at: Tested): Context<any> {
     get state() { return tested!.self.state; }, get children() { return tested!.self.children; }, memory: at.memory, update, held: (name: string) => at.held.includes(name), clock, time: 0,
     send: nothing, play: nothing, select: nothing, addOffer: nothing, openWindow: nothing, show: nothing, catalog: [],
     shortcut: (name: string) => drawnKey(at.spec?.actions?.[name]?.keys?.[0]),
+    get preferences() { return tested!.preferences; },
+    prefer: (name: string, value: unknown) => {
+      const at = tested!;
+      if (!(name in at.preferences)) throw new Error(`${at.spec?.name ?? "it"} has no preference ${name}`);
+      at.preferences = { ...at.preferences, [name]: value };
+      if (!at.acting) redraw(at);
+    },
     openFile: async () => at.answers.openFile ?? null, confirm: async () => at.answers.confirm ?? false, render: async () => null, exportNotes: async () => false,
   } as unknown as Context<any>;
 }

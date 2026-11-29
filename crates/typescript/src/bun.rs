@@ -147,6 +147,8 @@ pub(crate) enum Request<'a> {
         catalog: &'a Value,
         /// The key of each action now, by `<tool>.<action>`, or none.
         keys: &'a BTreeMap<String, Option<String>>,
+        /// Every preference of each tool that has some, by tool.
+        preferences: &'a BTreeMap<String, Map<String, Value>>,
     },
     /// An action on the element `key` of the view of `instance`: `press`, `drag` with `{dx, dy}`,
     /// or one the element names, such as `toggle` or `set` with a number.
@@ -401,6 +403,12 @@ pub(crate) enum Event {
     },
     /// The code of `instance` opens the window of its own of its child at `path`.
     OpenWindow { instance: InstanceId, path: String },
+    /// The code of `instance` changes the preference `name` of its tool.
+    Prefer {
+        instance: InstanceId,
+        name: String,
+        value: Value,
+    },
     /// The code of `instance` shows a range of the plane `key` of its view, across and down.
     ShowRange {
         instance: InstanceId,

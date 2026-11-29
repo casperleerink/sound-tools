@@ -83,6 +83,10 @@ export interface ListField<I extends Field | ObjectItem = Field | ObjectItem> {
 export type Field = NumberField | BooleanField | ChoiceField | TextField | FileField | ListField;
 export type Fields = Record<string, Field>;
 
+/** A preference of a tool: a `choice`, `boolean`, `number` or `text` field. */
+export type Preference = NumberField | BooleanField | ChoiceField | TextField;
+export type Preferences = Record<string, Preference>;
+
 /** A note of a `notes()` list. */
 export interface Note {
   /** In ticks from where it is played from. */
