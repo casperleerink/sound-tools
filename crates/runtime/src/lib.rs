@@ -64,7 +64,7 @@ sound-tools . --analyze
 sound-tools . --render <file>
 ```
 
-- `--inspect` prints where each time signature starts, the tempo, the bars and ticks of each section, every instance with its record, the connections and the problems.
+- `--inspect` prints where each time signature starts, the tempo, every instance with its record, the connections and the problems.
 - `--analyze` plays the piece and its tail offline, prints what it measures of the whole and writes the rest to a report file. Use it after a change, to check that it sounds as you meant.
 - `--render` writes the piece as the file is named, `.wav` or `.mp3` (320 kbps), and prints its peak. A WAV is 48 kHz 32-bit float unless `--rate 44100` or `--depth 16` or `24` say otherwise. `--loudness streaming` (-14 LUFS) or `broadcast` (-23 LUFS) brings it there by gain alone, its true peak under -1 dB, and prints a `note:` when it cannot.
 
@@ -306,6 +306,7 @@ pub fn open_with_loaded(
     extensions: Option<FirstLoad>,
 ) -> Result<(Project, Option<Extensions>)> {
     let (registry, extensions) = registry_of(plugins, extensions)?;
+    templates::move_sections(folder, &registry)?;
     let mut project = Project::open(folder, registry, control)?;
     if let Some(extensions) = &extensions {
         extensions.report(&mut project);
@@ -411,8 +412,8 @@ pub fn open_read_only_at(
     Ok((project, engine))
 }
 
-/// What `--inspect` prints: the time, the sections, every instance with its record and sound
-/// ports beyond `audio`, the connections and the problems.
+/// What `--inspect` prints: the time, every instance with its record and sound ports beyond
+/// `audio`, the connections and the problems.
 pub fn summary(project: &Project) -> String {
     let project_file = project.project_file();
     let tempo_map = &project_file.tempo_map;
@@ -440,7 +441,6 @@ pub fn summary(project: &Project) -> String {
             change.tick.0
         ));
     }
-    lines.extend(sections(project));
 
     for (id, tool) in project.instances() {
         let indent = "  ".repeat(id.as_str().matches('/').count());
@@ -469,41 +469,6 @@ pub fn summary(project: &Project) -> String {
     }
     lines.push(problems(project));
     lines.join("\n")
-}
-
-/// One line per section with its bars, and its ticks up to where it ends. The last section ends
-/// on the bar line at or after the end of the project.
-fn sections(project: &Project) -> Vec<String> {
-    let time_signatures = project.project_file().tempo_map.time_signatures();
-    let end = project.end();
-    let sections = project.project_file().sections.spans();
-    sections
-        .map(|(section, next)| {
-            let name = section.name.as_str();
-            let Some(start) = time_signatures.bar(section.bar.get()) else {
-                return format!("section {name:?}: from bar {}", section.bar);
-            };
-            let last = match next {
-                Some(next) => time_signatures.bar(next.get() - 1),
-                None => end
-                    .filter(|end| *end > start.start)
-                    .map(|end| time_signatures.bar_at(end.saturating_sub(Ticks(1)))),
-            };
-            match last {
-                Some(last) => format!(
-                    "section {name:?}: bars {} to {}, ticks {} to {}",
-                    start.number,
-                    last.number,
-                    start.start.0,
-                    last.end().0
-                ),
-                None => format!(
-                    "section {name:?}: from bar {} (tick {}) to the end",
-                    start.number, start.start.0
-                ),
-            }
-        })
-        .collect()
 }
 
 /// What `--plugin-params` prints: every parameter of one plugin of this machine that a host may

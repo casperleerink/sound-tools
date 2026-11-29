@@ -7,7 +7,7 @@ import { trimsOf } from "./regions";
 import { BAR, BEAT } from "../../../song/time";
 
 type Song = Self<typeof song>;
-const songOf = (children: unknown[]) => ({ name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false }, children }) as unknown as Song;
+const songOf = (children: unknown[]) => ({ name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false, sections: [] }, children }) as unknown as Song;
 /** A region `name` at `start` that plays `seconds` of a file `file` seconds long, or whose file is `lost`. */
 const region = (name: string, start: number, seconds: number, file = seconds, lost?: "missing") => ({
   ...regionOf(name, start, seconds === file ? null : seconds),

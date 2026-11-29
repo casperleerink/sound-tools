@@ -457,6 +457,11 @@ impl Project {
         (self.registry.definition(tool)).map_or(&[], |tool| &tool.required_children)
     }
 
+    /// See [`JsonTool::content_fields`].
+    pub fn content_fields(&self, tool: &str) -> &[String] {
+        (self.registry.definition(tool)).map_or(&[], |tool| &tool.content_fields)
+    }
+
     /// Resolves a saved reference. `None` when the instance does not exist or belongs to
     /// another tool. A reference owns nothing and keeps nothing alive.
     pub fn resolve<S: State>(&self, id: &InstanceId) -> Option<Instance<S>> {

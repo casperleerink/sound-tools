@@ -3,7 +3,7 @@
 //! files a new project starts with. One layout for both, so a saved template can later be
 //! shared as it is.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
@@ -17,8 +17,9 @@ use super::{ABOUT_FILE, TEMPLATES, files_under, make_room};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Keep {
     /// The project's tools and, by their ids, the records at the top and the children their
-    /// tools require; no asset. A song keeps its master and no track.
-    Tools(BTreeSet<String>),
+    /// tools require, each without the content fields of its tool; no asset. A song keeps its
+    /// master and no track.
+    Tools(BTreeMap<String, Vec<String>>),
     /// The whole project as it is, assets too.
     Everything,
 }
@@ -50,7 +51,7 @@ impl Keep {
         }
         let kept = (project.instances())
             .filter(|(id, _)| required(id))
-            .map(|(id, _)| id.to_string())
+            .map(|(id, tool)| (id.to_string(), project.content_fields(tool).to_vec()))
             .collect();
         Ok(Self::Tools(kept))
     }
@@ -215,12 +216,21 @@ fn copy_project(saving: &Path, project: &Path, name: &str, keep: &Keep) -> Resul
         }
         let to = saving.join(&path);
         make_room(&to)?;
-        match (path == crate::PROJECT_FILE, keep) {
-            (true, Keep::Tools(ids)) => {
-                let file = std::fs::read_to_string(project.join(&path))
-                    .with_context(|| format!("could not read {path}"))?;
-                std::fs::write(&to, project_file_of_tools(&file, ids)?)
+        let read = || {
+            std::fs::read_to_string(project.join(&path))
+                .with_context(|| format!("could not read {path}"))
+        };
+        let content = match keep {
+            Keep::Tools(ids) => {
+                (record_id(&path).and_then(|id| ids.get(id))).filter(|content| !content.is_empty())
             }
+            Keep::Everything => None,
+        };
+        match (keep, content) {
+            (Keep::Tools(ids), _) if path == crate::PROJECT_FILE => {
+                std::fs::write(&to, project_file_of_tools(&read()?, ids)?)
+            }
+            (_, Some(content)) => std::fs::write(&to, record_without(&read()?, content)?),
             _ => std::fs::copy(project.join(&path), &to).map(drop),
         }
         .with_context(|| format!("could not copy {path} into the template"))?;
@@ -243,15 +253,15 @@ fn copy_project(saving: &Path, project: &Path, name: &str, keep: &Keep) -> Resul
 }
 
 /// The `project.json` in `file` with its tools only: no connection that names an instance not
-/// in `ids`, which would be a problem in every new project, no section, and the first tempo and
-/// time signature alone.
-fn project_file_of_tools(file: &str, ids: &BTreeSet<String>) -> Result<String> {
+/// in `ids`, which would be a problem in every new project, no sections an older project kept
+/// there, and the first tempo and time signature alone.
+fn project_file_of_tools(file: &str, ids: &BTreeMap<String, Vec<String>>) -> Result<String> {
     use serde_json::Value;
     let mut project: Value = serde_json::from_str(file).context("project.json is no JSON")?;
     let names_another = |connection: &Value| {
         ["from", "to"].iter().any(|end| {
             let instance = connection[end]["instance"].as_str();
-            instance.is_some_and(|instance| !ids.contains(instance))
+            instance.is_some_and(|instance| !ids.contains_key(instance))
         })
     };
     if let Some(connections) = project["connections"].as_array_mut() {
@@ -266,6 +276,16 @@ fn project_file_of_tools(file: &str, ids: &BTreeSet<String>) -> Result<String> {
         }
     }
     Ok(serde_json::to_string_pretty(&project)?)
+}
+
+/// The record in `file` without the fields `content` of its state.
+fn record_without(file: &str, content: &[String]) -> Result<String> {
+    let mut record: serde_json::Value =
+        serde_json::from_str(file).context("a record is no JSON")?;
+    if let Some(state) = record["state"].as_object_mut() {
+        state.retain(|name, _| !content.contains(name));
+    }
+    Ok(serde_json::to_string(&record)?)
 }
 
 /// The id of the instance whose record or folder is at `path` in a project, such as
@@ -286,7 +306,7 @@ fn kept(path: &str, keep: &Keep) -> bool {
     match (parts.as_slice(), keep) {
         ([crate::PROJECT_FILE | "instructions.md"] | ["extensions", ..], _) => true,
         (["state" | "assets", ..], Keep::Everything) => true,
-        (["state", ..], Keep::Tools(ids)) => record_id(path).is_some_and(|id| ids.contains(id)),
+        (["state", ..], Keep::Tools(ids)) => record_id(path).is_some_and(|id| ids.contains_key(id)),
         _ => false,
     }
 }
@@ -331,7 +351,9 @@ mod tests {
     use crate::templates::{named, write};
 
     /// A DAW project with a sound file, an export dropped in its folder, what the runtime
-    /// writes, and the device input into its first track.
+    /// writes, the device input into its first track, and a section.
+    const SONG: &str = r#"{"tool": "song", "state": {"limit_off": true, "sections": [{"bar": 1, "name": "Intro"}]}}"#;
+
     fn project() -> tempfile::TempDir {
         let folder = tempfile::tempdir().unwrap();
         write(folder.path(), named("DAW").unwrap()).unwrap();
@@ -352,6 +374,7 @@ mod tests {
             ("instructions.md", "Keep it slow."),
             ("AGENTS.md", ""),
             ("extensions/sdk.ts", ""),
+            ("state/song/instance.json", SONG),
         ] {
             make_room(&folder.path().join(path)).unwrap();
             std::fs::write(folder.path().join(path), contents).unwrap();
@@ -370,7 +393,11 @@ mod tests {
     fn tools_only_keep_the_records_it_names_and_everything_keeps_the_whole_project() {
         let project = project();
         let root = tempfile::tempdir().unwrap();
-        let tools = Keep::Tools(["song", "song/master"].map(String::from).into());
+        let content = |fields: &[&str]| fields.iter().map(|field| field.to_string()).collect();
+        let tools = Keep::Tools(BTreeMap::from([
+            ("song".to_string(), content(&["sections"])),
+            ("song/master".to_string(), content(&[])),
+        ]));
         save_in(root.path(), project.path(), "Spectral", &tools).unwrap();
         let everything = save_in(root.path(), project.path(), "Full", &Keep::Everything).unwrap();
 
@@ -393,7 +420,7 @@ mod tests {
         assert!(new.path().join("extensions/song.tsx").exists());
         assert!(!new.path().join("extensions/sdk.ts").exists());
         // The input into the track it left out is left out too; the song still plays out. The
-        // sections and the later tempo were the piece's.
+        // sections and the later tempo were the piece's; the song's setup is the tool's.
         let project_file = |folder: &Path| -> serde_json::Value {
             let file = std::fs::read_to_string(folder.join(crate::PROJECT_FILE)).unwrap();
             serde_json::from_str(&file).unwrap()
@@ -405,8 +432,9 @@ mod tests {
                 .len()
         };
         assert_eq!(connections(new.path()), 1);
+        let song = std::fs::read_to_string(new.path().join("state/song/instance.json")).unwrap();
+        assert_eq!(song, r#"{"tool":"song","state":{"limit_off":true}}"#);
         let tools_only = project_file(new.path());
-        assert!(tools_only.get("sections").is_none());
         assert_eq!(
             tools_only["tempo_map"]["tempo_changes"]
                 .as_array()
@@ -415,7 +443,7 @@ mod tests {
             1
         );
         // An instance may be called `state`.
-        let named_state = Keep::Tools(["state".to_string()].into());
+        let named_state = Keep::Tools(BTreeMap::from([("state".to_string(), Vec::new())]));
         assert!(kept("state/state/instance.json", &named_state));
         // A problem of a folder whose record is missing names it so.
         assert_eq!(record_id("state/song"), Some("song"));
@@ -438,7 +466,7 @@ mod tests {
         assert!(!exists_in(root.path(), "Mine").unwrap());
         save_in(root.path(), project.path(), "Mine", &Keep::Everything).unwrap();
         assert!(exists_in(root.path(), " Mine ").unwrap());
-        let tools = Keep::Tools(BTreeSet::new());
+        let tools = Keep::Tools(BTreeMap::new());
         save_in(root.path(), project.path(), "Mine", &tools).unwrap();
         let [mine] = <[Saved; 1]>::try_from(saved_in(root.path()).unwrap()).unwrap();
         assert!(!mine.folder.join("assets").exists());

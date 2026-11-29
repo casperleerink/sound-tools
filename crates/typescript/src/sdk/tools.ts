@@ -530,7 +530,7 @@ export interface Context<State, I extends Inputs = Inputs, M = unknown, K extend
   openWindow(path: string): void;
   /** The clock of the sound, in seconds: where it is now. Play `at` a little after it. */
   time: number;
-  /** Where the piece plays, its tempo and its sections, and what plays, stops and moves it. */
+  /** Where the piece plays and its tempo, and what plays, stops and moves it. */
   clock: Clock;
 }
 
