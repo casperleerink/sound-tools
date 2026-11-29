@@ -39,7 +39,7 @@ export type {
 } from "./sdk/tools";
 // the clock and keys
 export type {
-  ActionKey, Clock, KeyName, Modifiers, PlainKey, Section, TempoMap
+  ActionKey, Clock, KeyName, Modifiers, PlainKey, TempoMap
 } from "./sdk/clock";
 // live values: what moves every frame without running a view
 export {

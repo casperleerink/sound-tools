@@ -101,6 +101,7 @@ pub(crate) fn json_tool() -> JsonTool {
         asset_folders: Vec::new(),
         owns_children: false,
         required_children: Vec::new(),
+        content_fields: Vec::new(),
         end: Some(Box::new(|_, state| end(state))),
     }
 }

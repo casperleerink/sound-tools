@@ -36,7 +36,8 @@ This is the main rule of the codebase.
 - The core has no track, clip, note, effect, plugin or audio file type, and depends on no workspace crate (`tooling/workspace-rules`).
 - Three layers: the core knows no music; extensions build blocks in Rust through core hooks, and a block names no DAW idea; tools of the project, in TypeScript, own the structure (tracks, clips, a mixer layout, what play and record mean), so a project can change them. The app knows no extension but where it registers them.
 - Tools find each other by port names, not by type, so a parent depends on no instrument, effect or plugin.
-- The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension. Sections (named bar ranges) live next to it in `project.json` for the same reason, not in a tool.
+- The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension.
+- `project.json` holds only what the core and the app use (`tooling/workspace-rules`); a song's sections live in its record. Rejected: sections beside the clock for the song alone.
 
 ## Tools, instances and behaviours
 
@@ -97,12 +98,12 @@ A project is a folder of JSON records and assets. Together with its extensions i
 The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). `crates/core/src` (`engine.rs`, `processor.rs`, `clock.rs`, `transport.rs`).
 
 - The audio thread plays at real-time priority, also on Linux. Without it a slow laptop played a piece at 2.5 times the cost and dropped out.
-- Every audio port is stereo: no channel negotiation, no half-connected cable, and a plugin's stereo output fits one port.
+- Every audio port is stereo: no channel negotiation, no half-connected cable; a plugin's stereo output fits one port.
 - Time signatures are runs of whole bars and sections start at a bar number, so neither falls inside a bar. Rejected: ticks.
 - Changing the time signatures moves bar lines and sections, never notes. Rejected: keeping bar positions, which moves every clip and breaks those off the bar lines.
-- Bar math lives in `TimeSignatures`, so no extension assumes a fixed bar length.
+- Bar math lives in `TimeSignatures`: no extension assumes a bar length.
 - The loop, and a jump at a tick, go back on the frame of their end, and each processor ahead of the device on its own frame first, so processors need no loop code. Rejected: a seek when the device gets there, which with latency cut what rang one latency early: a click on every repeat.
-- The engine runs every processor every block, playing or not, so live keys and effect tails keep sounding while stopped.
+- The engine runs every processor every block, playing or not: live keys and effect tails sound while stopped.
 - Removing a processor is a hard switch.
 - The graph has no cycles. Which connection of a cycle is left out is fixed, so the same one goes on every open and a sidechain mistake usually mutes only a detector.
 - Latency compensation leads instead of delaying: each processor sees the transport ahead by the latency after it. Rejected: delaying, which also delays a keyboard played into a track.
@@ -114,13 +115,13 @@ The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). 
 `templates/`, `crates/runtime/src/templates.rs`.
 
 - A project keeps its own copy of the template's code. Rejected: the template loaded from the app, which makes a project look different under two releases and needs an "eject" to change one file; hashes of the files, which leave a merge nothing to merge from.
-- A saved template is a folder in the support folder, laid out as one of `templates/`, so it can be shared as it is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no sections or later tempo: the core cannot tell a tool's setup from its music, but a tool says which children it must have. A project made from one keeps no template code: nothing newer to update from.
+- A saved template is a folder in the support folder, laid out as one of `templates/`, so it can be shared as it is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no later tempo: the core cannot tell a tool's setup from its music, but a tool says which children it must have and which fields are its content (a song's sections). A project made from one keeps no template code: nothing newer to update from.
 
 ## Audio files and the Sampler
 
 `crates/media`, `extensions/sampler`.
 
-- Audio files a record names are held in memory, shared, and dropped when nothing names them. Not streamed: the audio thread never waits for a disk, seeks are instant, renders repeat to the byte.
+- Audio files a record names are held in memory, shared, dropped when unnamed. Not streamed: the audio thread never waits for a disk, seeks are instant, renders repeat to the byte.
 - Library samples are memory-mapped and read ahead off the audio thread. Rejected: our own disk streaming with ring buffers per voice, far more code for the same result on an SSD.
 - Library instruments download only when the composer asks, never for an agent's record: a guess must not cost hundreds of megabytes.
 
@@ -196,7 +197,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - **The composer's own keys are one file in the support folder**, by action id (`song.record`), for every project: they are the composer's habits, not part of a piece. An agent gives a key by changing an action's defaults in the tool's code, and the composer's keys win. Rejected: a file in the project, which an agent could change under the composer and every project would need again.
 - **Actions of one tool may share a key** and are tried in order until one has something to do, so delete takes out notes, else clips. Rejected: a condition per key, a second language beside the code.
 - **An action gets no key event**, so anything can run it later: a list, MIDI. `onKey` stays for keys that are held.
-- **A tool's preferences are the composer's, per machine**, as keys are: fields it declares, kept in the support folder. Settings builds a section from them; its code reads and changes them; an agent only reads them (`--inspect`). Rejected: record fields, which travel with the piece and its history.
+- **A tool's preferences are the composer's, per machine**, as keys are: fields it declares, in the support folder. Settings shows them; a press in its view changes them; agents only read them (`--inspect`). Rejected: record fields, which travel with the piece.
 - The app's keys win over a tool's on the same key, and tab is no action: the focus can always move on.
 - A key an action declares works on every system: `cmd` is ctrl on Windows and Linux, and there is no `ctrl`. The composer's own keys may be any they press.
 

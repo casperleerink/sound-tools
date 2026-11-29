@@ -33,7 +33,7 @@ const cutoff = laneOf("lane-cut", [{ tick: 0, value: 400 }, { tick: 2 * BAR, val
 const lfo = { name: "lfo-cut", tool: "lfo", state: { shape: "sine", rate: "1/2", low: 500, high: 4000, scale: "log" }, children: [] };
 const song = () => ({
   name: "song",
-  state: { order: ["t00", "t01", "audio-1"], solo: [], sidechains: [], limit_off: false },
+  state: { order: ["t00", "t01", "audio-1"], solo: [], sidechains: [], limit_off: false, sections: [] },
   children: [
     trackOf("t00", [synth, clipOf("c00", 0, BAR), volume, cutoff], [{ lane: "lane-vol", target: "mix.gain_db" }, { lane: "lane-cut", target: "synth.cutoff_hz" }]),
     trackOf("t01", [synth, lfo], [{ lane: "lfo-cut", target: "synth.cutoff_hz" }]),

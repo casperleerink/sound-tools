@@ -78,6 +78,8 @@ export interface ListField<I extends Field | ObjectItem = Field | ObjectItem> {
   label?: string;
   /** Made by `pattern`: a card shows it as a row of steps. */
   pattern?: true;
+  /** It holds what was made with the tool, not its setup, such as the sections of a song: a template of the project's tools alone leaves it out. */
+  content?: true;
 }
 
 export type Field = NumberField | BooleanField | ChoiceField | TextField | FileField | ListField;
@@ -135,7 +137,7 @@ type ItemOf<I extends Field | Fields> = I extends Field ? I : I extends Fields ?
  */
 export function list<const I extends Field | Fields>(
   item: I,
-  options: { max?: number; label?: string; default?: ValueOf<ListField<ItemOf<I>>, false> } = {},
+  options: { max?: number; label?: string; content?: true; default?: ValueOf<ListField<ItemOf<I>>, false> } = {},
 ): ListField<ItemOf<I>> {
   const field = typeof item.kind === "string" ? item : { kind: "object", fields: item };
   return { kind: "list", item: field as ItemOf<I>, ...options };

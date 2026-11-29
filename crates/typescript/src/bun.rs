@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use sound_core::{InstanceId, Sections, TempoMap};
+use sound_core::{InstanceId, TempoMap};
 use sound_signals::Graph;
 
 use crate::tools::ToolInfo;
@@ -72,12 +72,8 @@ pub(crate) enum Request<'a> {
         #[serde(flatten)]
         clock: Clock,
     },
-    /// The tempo map and the sections, as `project.json` holds them: at the start and when they
-    /// change.
-    Song {
-        tempo_map: &'a TempoMap,
-        sections: &'a Sections,
-    },
+    /// The tempo map, as `project.json` holds it: at the start and when it changes.
+    TempoMap { tempo_map: &'a TempoMap },
     /// One step of the control loop of every instance whose tool has one.
     Frame {
         /// Seconds since the last frame.
@@ -427,13 +423,11 @@ pub(crate) enum Event {
         #[serde(flatten)]
         op: TransportOp,
     },
-    /// The code of an instance changed the tempo map and the sections, as one edit called
-    /// `label`: both as `project.json` holds them.
-    SongEdit {
+    /// The code of an instance changed the tempo map, as one edit called `label`.
+    TempoMapEdit {
         instance: InstanceId,
         label: String,
         tempo_map: Value,
-        sections: Value,
         #[serde(default)]
         gesture: bool,
     },

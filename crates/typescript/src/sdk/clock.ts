@@ -5,7 +5,7 @@ import type { Frozen } from "./tools";
 
 /**
  * The clock of the project, one for all tools: where the piece plays and how fast. A binding
- * that reads `playing`, `repeat`, `click`, `computerKeys`, `tempo_map` or `sections` runs
+ * that reads `playing`, `repeat`, `click`, `computerKeys` or `tempo_map` runs
  * again when it changes. `tick`, `bar`, `beat` and `bpm` move on every frame: read them in a
  * handler, `tick` or `onKey`, and show them with `now.tick` and `now.bpm`.
  */
@@ -28,8 +28,6 @@ export interface Clock {
   readonly writeAutomation: boolean;
   /** As `project.json` holds them: the time signatures and the tempo changes. */
   readonly tempo_map: Frozen<TempoMap>;
-  /** As `project.json` holds them: the named parts of the piece, sorted by bar. */
-  readonly sections: Frozen<Section[]>;
   play(): void;
   pause(): void;
   /** Pauses and goes back to the start. */
@@ -42,22 +40,16 @@ export interface Clock {
   setComputerKeys(on: boolean): void;
   setWriteAutomation(on: boolean): void;
   /**
-   * Changes the tempo map and the sections: `change` gets a copy to edit, and what `project.json`
-   * does not accept is refused whole. Updates of one `label` in a row are one undo step.
+   * Changes the tempo map: `change` gets a copy to edit, and what `project.json` does not accept
+   * is refused whole. Updates of one `label` in a row are one undo step.
    */
-  update(label: string, change: (song: { tempo_map: TempoMap; sections: Section[] }) => void): void;
+  update(label: string, change: (song: { tempo_map: TempoMap }) => void): void;
 }
 
 /** The time signatures, as runs of bars, and the tempo from a tick on, as steps. */
 export interface TempoMap {
   time_signatures: { signature: string; bars: number }[];
   tempo_changes: { tick: number; bpm: number }[];
-}
-
-/** A part of the piece from the start of `bar`, counted from 1, up to the next section. */
-export interface Section {
-  bar: number;
-  name: string;
 }
 
 /** The keys that type a character other than a letter. */

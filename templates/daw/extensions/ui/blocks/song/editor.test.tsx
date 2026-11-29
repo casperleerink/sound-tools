@@ -21,7 +21,7 @@ function shown(notes: Shown[], { length = BAR as number | null, track = trackOf(
     const clock = { ...ctx.clock, tempo_map: { ...ctx.clock.tempo_map, time_signatures: signatures } };
     return <Editor page={pageOf(self, Object.assign(Object.create(ctx), { clock }))} clip="t00/c00" />;
   };
-  let self = { name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false }, children: [track] } as unknown as Drawn;
+  let self = { name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false, sections: [] }, children: [track] } as unknown as Drawn;
   render(draw, self);
   return {
     get memory() { return memory; },

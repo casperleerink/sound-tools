@@ -177,6 +177,9 @@ pub(crate) enum Field {
         /// Made by `pattern`: a card shows it as a row of steps.
         #[serde(default)]
         pattern: bool,
+        /// See [`sound_core::JsonTool::content_fields`].
+        #[serde(default)]
+        content: bool,
     },
     /// An item of a list that holds several fields.
     Object { fields: Named<Field> },
@@ -944,6 +947,10 @@ impl Sounds {
             required_children: (info.children.iter().flat_map(|named| &named.0))
                 .map(|(name, _)| name.clone())
                 .filter(|name| !name.ends_with(ANY_NAME))
+                .collect(),
+            content_fields: (info.fields.0.iter())
+                .filter(|(_, field)| matches!(field, Field::List { content: true, .. }))
+                .map(|(name, _)| name.clone())
                 .collect(),
             end: None,
         }

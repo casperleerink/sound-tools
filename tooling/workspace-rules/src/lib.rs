@@ -7,6 +7,8 @@
 //! The core depends on no other crate of the workspace, so it knows no music.
 //!
 //! The top-level docs stay within a word limit, and code never points at them.
+//!
+//! `project.json` holds only what the core and the app use.
 
 #[cfg(test)]
 mod tests {
@@ -177,6 +179,40 @@ mod tests {
         assert!(
             violations.is_empty(),
             "code must not point at the top-level docs: {violations:?}"
+        );
+        Ok(())
+    }
+
+    /// The fields of `ProjectFile`, each read by the core or the app but `old_sections`, which an
+    /// older project keeps there until the runtime moves them.
+    const PROJECT_FILE_FIELDS: [&str; 6] = [
+        "format",
+        "extensions",
+        "tempo_map",
+        "old_sections",
+        "connections",
+        "main",
+    ];
+
+    /// The sections of a song once lived in `project.json`: the core stored them only to hand
+    /// them to the tools of the project. What a template needs belongs in a record of its tool,
+    /// so a new field of `project.json` is a choice made here, on purpose.
+    #[test]
+    fn project_json_holds_only_what_the_core_and_the_app_use() -> anyhow::Result<()> {
+        let file = fs::read_to_string(workspace_root().join("crates/core/src/project/file.rs"))?;
+        let body = file
+            .split("pub struct ProjectFile {")
+            .nth(1)
+            .unwrap_or_default();
+        let fields: Vec<&str> = (body.split("\n}").next().unwrap_or_default().lines())
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//") && !line.starts_with('#'))
+            .filter_map(|line| line.trim_start_matches("pub ").split_once(':'))
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            fields, PROJECT_FILE_FIELDS,
+            "project.json holds only what the core and the app use: keep a tool's data in its record"
         );
         Ok(())
     }

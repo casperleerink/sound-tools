@@ -1,5 +1,5 @@
 import { h, live, memo, type Color, type Drag, type Num } from "../../../sdk";
-import { changeBars } from "../../../song/marks";
+import { changeBars, sectionsOf } from "../../../song/marks";
 import { repeatOf, type Mark } from "../../../song/model";
 import { barAt, barNear, barStarts, BAR, BEAT, dragGrid, linesAround, linesIn, SNAPS, stepped, type Runs } from "../../../song/time";
 import { GUTTER, HEAD, PLANE, RULER, TIME, type Page } from "../../../song/view";
@@ -53,7 +53,7 @@ const Bars = ({ page }: RulerProps) => {
       onPress={(p) => (p.right ? pointed(page, p.x) : edits.marks.press(p))} onDragEnd={(p) => edits.marks.loop(p)}>
       <Shades page={page} id="ruler" tall={RULER} />
       {memo("ruler-bars", [runs, end], () => <Grid runs={runs} end={end} />)}
-      {memo("ruler-sections", [clock.sections, runs, end, memory.mark, memory.renamingSection], () => <Sections page={page} />)}
+      {memo("ruler-sections", [song.state.sections, runs, end, memory.mark, memory.renamingSection], () => <Sections page={page} />)}
       {memo("ruler-marks", [runs, clock.tempo_map.tempo_changes, memory.mark, memory.tempoLane, memory.snap], () => <Changes page={page} />)}
       <Repeat page={page} />
       <box place={[from.min(to), RULER - 6, to.minus(from).abs(), 3]} radius="sm" fill="text" opacity={loop.active} inert />
@@ -126,10 +126,12 @@ const Sections = ({ page }: RulerProps) => {
   const { clock, memory } = song;
   const runs = clock.tempo_map.time_signatures;
   const view = live.plane(PLANE);
+  const sections = sectionsOf(song.state.sections);
+  const starts = barStarts(runs, end);
   return (
     <box>
-      {clock.sections.map((section, index) => {
-        const [from, to] = [barStarts(runs, end)[section.bar - 1] ?? end, barStarts(runs, end)[(clock.sections[index + 1]?.bar ?? Infinity) - 1] ?? end];
+      {sections.map((section, index) => {
+        const [from, to] = [starts[section.bar - 1] ?? end, starts[(sections[index + 1]?.bar ?? Infinity) - 1] ?? end];
         const mark: Mark = { kind: "section", bar: section.bar, tick: from };
         const key = `section-${section.bar}`;
         const moved = live.drag(key).dx.plus(from);

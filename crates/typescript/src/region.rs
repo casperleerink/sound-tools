@@ -75,6 +75,7 @@ pub(crate) fn json_tool() -> JsonTool {
         asset_folders: vec![AUDIO_FOLDER],
         owns_children: false,
         required_children: Vec::new(),
+        content_fields: Vec::new(),
         end: Some(Box::new(end)),
     }
 }
