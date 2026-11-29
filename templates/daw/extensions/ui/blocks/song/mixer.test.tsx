@@ -25,7 +25,7 @@ const track = (name: string, title: string, mix = fader(), sends: Record<string,
 const back = (name: string, title: string) => ({ name, tool: "bus", state: { title, colour: "teal", pre_fader: false }, children: [{ name: "mix", tool: "fader", state: fader(), children: [] }] });
 const master = { name: "master", tool: "fader", state: fader(), children: [] };
 const songOf = (children: { name: string; tool: string }[], order = children.flatMap((each) => (each.tool === "bus" ? [] : [each.name]))) =>
-  ({ name: "song", state: { order, solo: [], sidechains: [], limit_off: false }, children: [...children, master] }) as unknown as Song;
+  ({ name: "song", state: { order, solo: [], sidechains: [], limit_off: false, keys: [] }, children: [...children, master] }) as unknown as Song;
 
 /** The song with its mixer shown. */
 const mixer = (self: Song, held: string[] = []) => {

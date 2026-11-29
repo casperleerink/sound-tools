@@ -78,13 +78,17 @@ export function withBars({ tempo_map, sections }: Frozen<Piece>, bar: number, co
   const index = changeBars(runs).findLastIndex((first) => first <= bar);
   // The last run goes on, so only a run before it counts its bars; runs of one time signature side by side are one.
   const time_signatures = merged(runs.map((run, each) => (each === index && each < runs.length - 1 ? { ...run, bars: run.bars + count } : run)));
-  const moved = sections.flatMap((section) => {
-    if (section.bar < at) return [{ ...section }];
-    if (count > 0) return [{ ...section, bar: section.bar + count }];
-    // A section that started in a taken-out bar starts at the bar after it, unless one does.
-    return section.bar < at - count && sections.some((each) => each.bar === at - count) ? [] : [{ ...section, bar: Math.max(section.bar + count, at) }];
+  return { tempo_map: shifted({ ...tempo_map, time_signatures }, from, by), sections: movedMarks(sections, at, count) };
+}
+
+/** Marks that start at a bar, such as sections and keys, with `count` bars added at bar `at` or taken out from it. */
+export function movedMarks<M extends { bar: number }>(marks: readonly M[], at: number, count: number): M[] {
+  return marks.flatMap((mark) => {
+    if (mark.bar < at) return [{ ...mark }];
+    if (count > 0) return [{ ...mark, bar: mark.bar + count }];
+    // A mark that started in a taken-out bar starts at the bar after it, unless one does.
+    return mark.bar < at - count && marks.some((each) => each.bar === at - count) ? [] : [{ ...mark, bar: Math.max(mark.bar + count, at) }];
   });
-  return { tempo_map: shifted({ ...tempo_map, time_signatures }, from, by), sections: moved };
 }
 
 /**

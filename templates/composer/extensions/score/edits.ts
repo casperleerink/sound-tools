@@ -8,7 +8,8 @@ import { isRow, rowsOf, type Draft, type Memory, type Pitches, type Song } from 
 import { barAt, tickOfBar } from "../song/time";
 import type { Clef } from "../track";
 import { isOneClip, oneClip, playedIn, putIn } from "./passage";
-import { beatOf, endLine, inSignature, moveMusic, pieceEnd, placesOf, retimed, signatureOf, ticksOfSignature, withBars } from "./bars";
+import { keyAt, keyFrom } from "./key";
+import { beatOf, endLine, inSignature, moveMusic, movedMarks, pieceEnd, placesOf, retimed, signatureOf, ticksOfSignature, withBars } from "./bars";
 
 type Changes = TempoMap["tempo_changes"];
 type Read = Frozen<TempoMap>;
@@ -57,7 +58,7 @@ function inserted(changes: Changes, change: Changes[number]): Changes {
 
 /** Whether two marks being typed are the same mark. */
 const sameTyping = (one: Typing | null, other: Typing) =>
-  one !== null && (one.kind === "signature" ? other.kind === "signature" && one.bar === other.bar : other.kind === one.kind && one.tick === other.tick);
+  one !== null && (one.kind === "signature" || one.kind === "key" ? other.kind === one.kind && one.bar === other.bar : other.kind === one.kind && one.tick === other.tick);
 
 /** The beat `tick` is in: where it starts and ends. */
 export function beatAt(runs: Read["time_signatures"], tick: number) {
@@ -107,8 +108,9 @@ export const scoreEdits = (song: Song) => {
     // How long the audio plays, which what an update gets of a region does not say.
     const audio = placesOf(song.children, clock.tempo_map, ["region"]);
     clock.update(label, (draft) => Object.assign(draft, piece));
-    song.update(label, ({ children }) => {
+    song.update(label, ({ children, state }) => {
       moveMusic(children, from, by);
+      state.keys = movedMarks(state.keys, after ? bar + 1 : bar, count);
       // The end line moves by the bars too: each instrument's clip reaches it.
       const clips = children.filter(isRow).flatMap((row) => row.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])));
       const ends = [...clips.map((clip) => clip.start + lengthOf(clip)), ...audio.map(({ start, length }) => (retimed(start, from, by) ?? from) + length)];
@@ -209,6 +211,21 @@ export const scoreEdits = (song: Song) => {
       };
       put(copy ? "Copy notes" : "Move notes", moved, from, target, true, copy ? null : passage);
     },
+    /**
+     * The key from bar `bar` as `text` names it, as one undo step; nothing typed takes the change
+     * out, and words that name no key change nothing. A key the bars before it are in adds none.
+     */
+    setKey(bar: number, text: string) {
+      const key = text.trim() === "" ? null : keyFrom(text);
+      if (key === null && text.trim() !== "") return;
+      song.update("Change the key", ({ state }) => {
+        const others = state.keys.filter((each) => each.bar !== bar);
+        const added = key !== null && key !== keyAt(others, bar - 1) ? [{ bar, key }] : [];
+        const all = [...others, ...added].sort((a, b) => a.bar - b.bar);
+        // A change to the key already playing says nothing.
+        state.keys = all.filter((each, index) => each.key !== keyAt(all.slice(0, index), each.bar - 1));
+      });
+    },
     /** The track `track`'s staves: their clefs, the top first, and from which pitch a note goes on the top one of two. */
     setStaves(track: string, staves: readonly Clef[], split?: number) {
       song.update(staves.length === 2 ? "Change the staves" : "Change the clef", ({ children }) =>
@@ -294,6 +311,7 @@ export const scoreEdits = (song: Song) => {
       if (sameTyping(memory.typing, typing)) memory.typing = null;
       if (text === null) return;
       if (typing.kind === "signature") return this.signature(typing.bar, typing.last, text);
+      if (typing.kind === "key") return this.setKey(typing.bar, text);
       const { tick } = typing;
       const was = clock.tempo_map.tempo_changes.find((change) => change.tick === tick);
       if (text.trim() === "") {

@@ -3,6 +3,7 @@ import { changeBars } from "../../../song/marks";
 import { BAR, barAt, barStarts, BEAT, tickOfBar } from "../../../song/time";
 import { GUTTER, HEAD, PLANE, type Page } from "../../../song/view";
 import { signatureOf } from "../../../score/bars";
+import { keyAt, keyName } from "../../../score/key";
 import { beatAt, bpmOf, chosenPassage, HOLD, HOLDS, playingAt, RIT, tempoMarks, type TempoMark, type Typing } from "../../../score/edits";
 import { MenuList } from "../../menu";
 import { TextField } from "../../text-field";
@@ -49,6 +50,7 @@ export const Marks = ({ page, score }: { page: Page; score: Score }) => {
         {memo("score-tempos", [clock.tempo_map, end, memory.typing], () => <Tempos page={page} score={score} />)}
         {memo("score-numbers", [runs, end], () => <Numbers starts={barStarts(runs, end)} changes={changeBars(runs)} />)}
         {memo("score-signatures", [runs, end, memory.typing], () => <Signatures page={page} score={score} />)}
+        {memo("score-keys", [song.state.keys, runs, end, memory.typing], () => <Keys page={page} score={score} />)}
         <box place={[live.playhead, BAND - 5]} w={7} h={7} radius="full" fill="text" inert />
         <BarMenu page={page} score={score} id="marks-menu" />
       </box>
@@ -133,7 +135,7 @@ const Tempos = ({ page, score }: { page: Page; score: Score }) => {
   const { song } = page;
   const { clock, memory } = song;
   const marks = tempoMarks(clock.tempo_map.tempo_changes);
-  const typing = memory.typing;
+  const typing = memory.typing?.kind === "tempo" || memory.typing?.kind === "target" ? memory.typing : null;
   const typed = (target: Typing) => (text: string | null) => score.edits.typed(target, text);
   return (
     <box>
@@ -159,7 +161,7 @@ const Tempos = ({ page, score }: { page: Page; score: Score }) => {
           </box>
         );
       })}
-      {typing && typing.kind !== "signature" && !marks.some((mark) => mark.tick === typing.tick && (typing.kind === "tempo" || mark.glide)) && (
+      {typing && !marks.some((mark) => mark.tick === typing.tick && (typing.kind === "tempo" || mark.glide)) && (
         <box place={[typing.tick, TEMPOS - 2, 0, 0]}>
           <row at={[4, 0]} gap={1} align="center" pad={[1, 0]} radius="sm" fill="background">
             {typing.kind === "tempo" ? (
@@ -287,6 +289,44 @@ const Signatures = ({ page, score }: { page: Page; score: Score }) => {
         );
       })}
       {typing && !firsts.includes(typing.bar) && field(typing)}
+    </box>
+  );
+};
+
+/** Where a key's name stands: under the bar numbers. */
+const KEY_ROW = NUMBERS + 16;
+
+/** The key from bar 1 and each change of key, named under its bar number: a press types another from that bar. */
+const Keys = ({ page, score }: { page: Page; score: Score }) => {
+  const { song } = page;
+  const { memory } = song;
+  const runs = song.clock.tempo_map.time_signatures;
+  const firsts = changeBars(runs);
+  const typing = memory.typing?.kind === "key" ? memory.typing : null;
+  const shown = [{ bar: 1, key: keyAt(song.state.keys, 1) }, ...song.state.keys.filter((each) => each.bar > 1)];
+  const field = (bar: number) => (
+    <box place={[tickOfBar(runs, bar), KEY_ROW - 4, 0, 0]}>
+      <box at={[4, 0]}>
+        <TextField id="key-field" label={`Key from bar ${bar}`} value={keyName(keyAt(song.state.keys, bar))} focus size="sm" w={96} onCommit={(text) => score.edits.typed({ kind: "key", bar }, text)} />
+      </box>
+    </box>
+  );
+  return (
+    <box>
+      {shown.map(({ bar, key }) => {
+        const from = tickOfBar(runs, bar);
+        if (from >= score.end) return null;
+        if (typing?.bar === bar) return field(bar);
+        return (
+          <box place={[from, KEY_ROW, 0, 0]}>
+            <row key={`key-${bar}`} label={`${keyName(key)} from bar ${bar}`} role="button" at={[firsts.includes(bar) ? SIGNATURE + 8 : 2, 0]} h={18} pad={[1, 0]} align="center" radius="sm" hover="fill"
+              onPress={(p) => (p.right ? score.edits.chooseForMenu(bar) : (memory.typing = { kind: "key", bar }))}>
+              <text style="label" color="text-secondary">{keyName(key)}</text>
+            </row>
+          </box>
+        );
+      })}
+      {typing && !shown.some((each) => each.bar === typing.bar) && field(typing.bar)}
     </box>
   );
 };

@@ -43,6 +43,7 @@ export const BarMenu = ({ page, score, id, open = "menu" }: { page: Page; score:
     { text: one ? "Remove the bar" : "Remove the bars", icon: "trash-2", danger: true, keys: song.shortcut("remove_bars"), ...(all ? { disabled: ONLY } : {}), onPress: () => score.edits.removeBars(first, last) },
     { text: "Start a section here", icon: "section", line: true, ...(clock.sections.some((each) => each.bar === first) ? { disabled: HERE } : {}), onPress: () => edits.marks.addSection(tickOfBar(runs, first)) },
     { text: "Change the time signature", icon: "time-signature", onPress: () => (memory.typing = { kind: "signature", bar: first, last }) },
+    { text: "Change the key", icon: "sharp", onPress: () => (memory.typing = { kind: "key", bar: first }) },
     { text: "Change the tempo here", icon: "tempo-change", onPress: () => score.edits.addTempo(from) },
     { text: `rit. or accel. over ${over}`, icon: "tempo-change", onPress: () => score.edits.addGlide(from, to) },
     { text: held === from ? "Fermata on the beat" : whole ? `Fermata at the end of ${over}` : "Fermata on the last beat", icon: "fermata", checked: fermata, onPress: () => score.edits.toggleFermata(held) },

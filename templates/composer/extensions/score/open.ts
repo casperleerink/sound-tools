@@ -1,24 +1,18 @@
 // An open track of the score: its notes on staves, each on the line or space a score writes it
-// on, as long as it plays. A step is a line to the space over it: C, D, E and on, a sharp on the
-// step of its natural.
+// on in the key at its time, as long as it plays. A step is a line to the space over it.
 import type { Note } from "../sdk";
 import { lengthOf } from "../song/clips";
 import { ROW, type Track } from "../song/view";
 import type { Clef, track } from "../track";
+import { spell } from "./key";
 
 /** Points a step, the steps a staff keeps over and under its lines, the points between two staves, and over the first, for the button that closes the track. */
 export const [STEP, ROOM, GAP, HEAD] = [7, 3, 12, 24];
 
-const LETTER = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
-const NATURAL = [0, 2, 4, 5, 7, 9, 11];
-/** The step `pitch` is written on, counted from C-1. */
-export const stepOf = (pitch: number) => Math.floor(pitch / 12) * 7 + LETTER[pitch % 12]!;
-/** The pitch of step `step` with no sharp. */
-export const naturalOf = (step: number) => Math.floor(step / 7) * 12 + NATURAL[((step % 7) + 7) % 7]!;
-/** Whether `pitch` is written with a sharp. */
-export const isSharp = (pitch: number) => pitch !== naturalOf(stepOf(pitch));
+/** The step of a natural pitch: C, D, E and on from C-1. */
+const stepOf = (pitch: number) => spell(pitch, 0).step;
 /** The step of each clef's bottom line: E4, E3, F3, D3 and G2. */
-const BOTTOM: Record<Clef, number> = { treble: stepOf(64), treble_8vb: stepOf(52), alto: stepOf(53), tenor: stepOf(50), bass: stepOf(43) };
+export const BOTTOM: Record<Clef, number> = { treble: stepOf(64), treble_8vb: stepOf(52), alto: stepOf(53), tenor: stepOf(50), bass: stepOf(43) };
 
 /**
  * The sign of each clef, a glyph of Leland: its icon, the line it marks counted in steps from the
@@ -35,8 +29,11 @@ export const SIGNS: Record<Clef, { icon: "treble-clef" | "treble-8vb-clef" | "c-
 
 /** One staff of an open track: its clef, its top in rows down the track, its highest and lowest step, its bottom line, and how tall it is in rows. */
 export type Staff = { index: number; clef: Clef; top: number; high: number; low: number; bottom: number; tall: number };
-/** An open track: its staves, the top first; how tall it is in rows; and from which pitch a note goes on the top staff of two. */
-export type Layout = { staves: Staff[]; tall: number; split: number };
+/**
+ * An open track: its staves, the top first; how tall it is in rows; from which pitch a note goes
+ * on the top staff of two; and the key signature at a tick, which spells its notes.
+ */
+export type Layout = { staves: Staff[]; tall: number; split: number; fifthsAt: (tick: number) => number };
 
 /** The notes of a track as they sound: from the start of the piece, as long as their clip lets them. */
 export function notesOf(track: Track): Note[] {
@@ -52,7 +49,7 @@ export type Instrument = Extract<Track, { tool: typeof track }>;
 export const isInstrument = (each: Track): each is Instrument => each.tool === "track";
 
 /** The staves of an instrument's track: its clefs, or one picked from its notes, as tall as its notes and lines need. */
-export function layoutOf(track: Instrument): Layout {
+export function layoutOf(track: Instrument, fifthsAt: (tick: number) => number): Layout {
   const notes = notesOf(track);
   const pitches = notes.map((note) => note.pitch).sort((a, b) => a - b);
   const middle = pitches[Math.floor(pitches.length / 2)] ?? 60;
@@ -60,7 +57,7 @@ export function layoutOf(track: Instrument): Layout {
   const split = track.state.split;
   let top = HEAD / ROW;
   const staves = clefs.map((clef, index) => {
-    const steps = notes.filter((note) => staffOf(clefs.length, split, note.pitch) === index).map((note) => stepOf(note.pitch));
+    const steps = notes.filter((note) => staffOf(clefs.length, split, note.pitch) === index).map((note) => spell(note.pitch, fifthsAt(note.start)).step);
     const [bottom, sign] = [BOTTOM[clef], SIGNS[clef]];
     const high = Math.max(bottom + 8 + ROOM, Math.ceil(bottom + sign.line + sign.above), ...steps.map((step) => step + 2));
     const low = Math.min(bottom - ROOM, Math.floor(bottom + sign.line - sign.below), ...steps.map((step) => step - 2));
@@ -69,7 +66,7 @@ export function layoutOf(track: Instrument): Layout {
     top += tall + GAP / ROW;
     return staff;
   });
-  return { staves, tall: top - GAP / ROW, split };
+  return { staves, tall: top - GAP / ROW, split, fifthsAt };
 }
 
 /** Which staff of `count` a note of `pitch` goes on: the top one from `split` up. */
@@ -83,8 +80,20 @@ export function stepAt(layout: Layout, y: number) {
   const staff = staffAt(layout, y);
   return Math.min(Math.max(staff.high - Math.round((y - staff.top) * (ROW / STEP) - 1), staff.low), staff.high);
 }
+/** How an open track spells `note`: its step and sign in the key at its start, and its staff. */
+export const spelled = (layout: Layout, note: Note) => ({ ...spell(note.pitch, layout.fifthsAt(note.start)), staff: layout.staves[staffOf(layout.staves.length, layout.split, note.pitch)]! });
 /** The note of an open track's `notes` at `x` and `y`: on the step there, of the staff there. */
 export function noteAt(layout: Layout, notes: readonly Note[], x: number, y: number) {
   const [staff, step] = [staffAt(layout, y), stepAt(layout, y)];
-  return notes.find((note) => stepOf(note.pitch) === step && staffOf(layout.staves.length, layout.split, note.pitch) === staff.index && note.start <= x && x < note.start + note.length);
+  return notes.find((note) => note.start <= x && x < note.start + note.length && ((each) => each.step === step && each.staff === staff)(spelled(layout, note)));
+}
+
+/** The sharps (above 0) or flats of a key signature on a staff of `clef`, in the order a score writes them: each one's step from the bottom line, in the shape it has on a treble staff. */
+export function signatureSteps(clef: Clef, fifths: number): number[] {
+  const treble = fifths > 0 ? [8, 5, 9, 6, 3, 7, 4] : [4, 7, 3, 6, 2, 5, 1];
+  return treble.slice(0, Math.abs(fifths)).map((step) => {
+    const absolute = BOTTOM.treble + step;
+    const shift = Math.round((BOTTOM[clef] + step - absolute) / 7) * 7;
+    return absolute + shift - BOTTOM[clef];
+  });
 }

@@ -141,6 +141,20 @@ test("a fermata's menu takes out that fermata, also one a longer bar left off it
   expect(f.piece.tempo_map.fermatas).toEqual([]);
 });
 
+test("a key typed at a bar holds from it, one the music is already in adds nothing, and keys move with bars", () => {
+  const f = songOf();
+  const edits = scoreEdits(f.song);
+  edits.typed({ kind: "key", bar: 1 }, "G");
+  edits.typed({ kind: "key", bar: 5 }, "e minor");
+  edits.typed({ kind: "key", bar: 3 }, "D");
+  edits.typed({ kind: "key", bar: 3 }, "Bb major");
+  edits.typed({ kind: "key", bar: 6 }, "nonsense");
+  expect(f.self.state.keys).toEqual([{ bar: 1, key: "G major" }, { bar: 3, key: "Bb major" }, { bar: 5, key: "e minor" }]);
+  edits.typed({ kind: "key", bar: 3 }, "");
+  edits.addBars(2);
+  expect(f.self.state.keys).toEqual([{ bar: 1, key: "G major" }, { bar: 6, key: "e minor" }]);
+});
+
 test("a value typed in one field lands on its own mark, whichever field is open", () => {
   const f = songOf();
   const edits = scoreEdits(f.song);

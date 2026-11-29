@@ -7,7 +7,7 @@ type Records = { state?: Partial<Song["state"]>; children: unknown[] };
 type Piece = { tempo_map: TempoMap; sections: Section[] };
 
 export function fakeSong(records: Records, { tick = 0, piece, answers = {} }: { tick?: number; piece?: Partial<Piece>; answers?: { confirm?: boolean; render?: string | null } } = {}) {
-  let self = { state: { order: [], solo: [], sidechains: [], limit_off: false, ...records.state }, children: structuredClone(records.children) };
+  let self = { state: { order: [], solo: [], sidechains: [], limit_off: false, keys: [], ...records.state }, children: structuredClone(records.children) };
   let song: Piece = { tempo_map: { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 120 }] }, sections: [], ...piece };
   const steps: string[] = [];
   const sent: [unknown, number][] = [];

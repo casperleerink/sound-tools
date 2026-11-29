@@ -1,6 +1,6 @@
 // What the song is made of and what its code keeps: its fields and children, the one memory
 // the view and the keys share, and what each part of it is called and coloured.
-import { boolean, choice, list, text, type Color, type Context, type FilledStateOfTool, type Note, type Part, type ValuesOf } from "../sdk";
+import { boolean, choice, list, number, text, type Color, type Context, type FilledStateOfTool, type Note, type Part, type ValuesOf } from "../sdk";
 import { bus } from "../bus";
 import { tape } from "../tape";
 import { isMover, track } from "../track";
@@ -9,11 +9,20 @@ import type { NoteLane } from "./notes";
 import { SNAP, BEAT } from "./time";
 
 export const parts = { master: "fader", limit: "limiter", quiet: "lane", "audio-*": tape, "ret-*": bus, "*": track } as const;
+/** The keys a score can be in, by their key signature from seven flats to seven sharps, major then minor, and none. */
+export const KEYS = [
+  "Cb major", "Gb major", "Db major", "Ab major", "Eb major", "Bb major", "F major", "C major", "G major", "D major", "A major", "E major", "B major", "F# major", "C# major",
+  "ab minor", "eb minor", "bb minor", "f minor", "c minor", "g minor", "d minor", "a minor", "e minor", "b minor", "f# minor", "c# minor", "g# minor", "d# minor", "a# minor",
+  "none",
+] as const;
+export type Key = (typeof KEYS)[number];
+
 export const fields = {
   order: list(text(), { max: 128 }),
   solo: list(text(), { max: 64 }),
   sidechains: list({ effect: text(), from: text(), tap: choice({ options: ["pre_fx", "post_fx", "post_fader"], default: "post_fader" }) }, { max: 64 }),
   limit_off: boolean({ default: false }),
+  keys: list({ bar: number({ min: 1, max: 100000, integer: true, unit: "plain" }), key: choice({ options: KEYS, default: "C major" }) }, { max: 256 }),
 };
 
 /** What shows under the timeline, one at a time: a track's or a return's panel, the master's, a clip's notes or the mixer. */
@@ -39,8 +48,8 @@ export type Memory = {
   renaming: string | null;
   renamingClip: string | null;
   renamingSection: { bar: number; tick: number } | null;
-  /** The mark of the score whose value is typed where it stands: a tempo, where a rit. or an accel. goes, a time signature. */
-  typing: { kind: "tempo"; tick: number } | { kind: "target"; tick: number; end?: number } | { kind: "signature"; bar: number; last: number } | null;
+  /** The mark of the score whose value is typed where it stands: a tempo, where a rit. or an accel. goes, a time signature, a key. */
+  typing: { kind: "tempo"; tick: number } | { kind: "target"; tick: number; end?: number } | { kind: "signature"; bar: number; last: number } | { kind: "key"; bar: number } | null;
   /**
    * The chosen passage of the score: from a beat line to before a later one, in ticks, its tracks
    * by name, where the choice started and where it goes to, either way, every track when `tracks`

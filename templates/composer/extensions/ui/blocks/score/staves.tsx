@@ -11,7 +11,8 @@ import { RegionWave, shownLength, tint } from "../song/regions";
 import { INSET, Playhead } from "../time";
 import { AFTER } from "../../../score/bars";
 import { beatAt, chosenPassage, type Passage } from "../../../score/edits";
-import { isInstrument, isSharp, layoutOf, SIGNS, naturalOf, noteAt, notesOf, staffOf, STEP, stepAt, stepOf, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
+import { isInstrument, layoutOf, noteAt, notesOf, signatureSteps, SIGNS, spelled, staffOf, STEP, stepAt, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
+import { fifthsAtOf, keyAt, fifthsOf, pitchOf, spell, type Sign } from "../../../score/key";
 import { CLEFS, type Clef } from "../../../track";
 import { MenuList, type Item } from "../../menu";
 import { BarMenu, type Score } from "./bar-menu";
@@ -33,7 +34,8 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
   /** The track row at `y`, the nearest one past the first or the last. */
   const rowAt = (y: number) => trackRows.findLast((row) => row.top <= y) ?? trackRows[0];
   /** The staves of an open instrument's row; null when it is closed. */
-  const openOf = (row: Row) => (isInstrument(row.track) && memory.open.includes(row.track.name) ? layoutOf(row.track) : null);
+  const fifthsAt = fifthsAtOf(song.state.keys, runs);
+  const openOf = (row: Row) => (isInstrument(row.track) && memory.open.includes(row.track.name) ? layoutOf(row.track, fifthsAt) : null);
   const drag = live.drag(PLANE);
   const [top, bottom] = chosen ? spanOf(chosen, trackRows, openOf) : [0, 0];
   // A drag that starts in the chosen passage moves it; one elsewhere chooses.
@@ -59,7 +61,7 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
             const open = openOf(row);
             if (open) {
               const note = noteAt(open, notesOf(row.track), p.x, p.y - row.top);
-              if (p.clicks === 2) return note ? score.edits.removeNote(track, note) : score.edits.addNote(track, p.x, naturalOf(stepAt(open, p.y - row.top)));
+              if (p.clicks === 2) return note ? score.edits.removeNote(track, note) : score.edits.addNote(track, p.x, pitchOf(stepAt(open, p.y - row.top), fifthsAt(p.x)));
               if (note) return score.edits.chooseNote(track, note, p.shift);
             } else if (p.clicks === 2) return score.edits.toggleOpen(track);
             score.edits.choose(barOf(p.x), p.shift, track);
@@ -71,14 +73,15 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
             const open = openOf(from);
             if (chosen && isInside(p.x, p.y)) {
               const tracks = instruments.indexOf(to) < 0 || instruments.indexOf(from) < 0 ? 0 : instruments.indexOf(to) - instruments.indexOf(from);
-              // In its own open track a drag goes up and down the steps of the staves; to another track, the notes keep their pitches.
+              // In its own open track a drag goes up and down the steps of the staves in the key; to another track, the notes keep their pitches.
               const steps = open && from === to ? stepAt(open, p.y + p.dy - from.top) - stepAt(open, p.y - from.top) : 0;
-              const pitch = (each: number) => (steps === 0 ? each : naturalOf(stepOf(each) + steps));
+              const fifths = fifthsAt(chosen.from);
+              const pitch = (each: number) => (steps === 0 ? each : pitchOf(spell(each, fifths).step + steps, fifths));
               return score.edits.move(chosen, nearest(chosen.from + p.dx, chosen.whole) - chosen.from, tracks, pitch, p.alt);
             }
             if (open && from === to) {
               const [high, low] = [stepAt(open, Math.min(p.y, p.y + p.dy) - from.top), stepAt(open, Math.max(p.y, p.y + p.dy) - from.top)];
-              return score.edits.chooseAcross(p.x, p.x + p.dx, { from: from.track.name, to: from.track.name }, false, { low: naturalOf(low), high: naturalOf(high) + 1 });
+              return score.edits.chooseAcross(p.x, p.x + p.dx, { from: from.track.name, to: from.track.name }, false, { low: pitchOf(low, fifthsAt(p.x)) - 1, high: pitchOf(high, fifthsAt(p.x)) + 1 });
             }
             score.edits.chooseAcross(p.x, p.x + p.dx, { from: from.track.name, to: to.track.name });
           }}>
@@ -134,8 +137,8 @@ function spanOf(chosen: Passage, rows: readonly Row[], openOf: (row: Row) => Lay
   const open = shown.length === 1 && chosen.pitches ? openOf(first) : null;
   if (!open || !chosen.pitches) return [first.top, last.top + last.height];
   const { high, low } = chosen.pitches;
-  const at = (pitch: number) => open.staves[staffOf(open.staves.length, open.split, pitch)]!;
-  return [first.top + yOf(at(high), stepOf(high)) - STEP / ROW, first.top + yOf(at(low), stepOf(low)) + STEP / ROW];
+  const y = (pitch: number) => yOf(open.staves[staffOf(open.staves.length, open.split, pitch)]!, spell(pitch, open.fifthsAt(chosen.from)).step);
+  return [first.top + y(high) - STEP / ROW, first.top + y(low) + STEP / ROW];
 }
 
 /**
@@ -183,10 +186,16 @@ const Staff = ({ page, score, row, end, open, chosen }: { page: Page; score: Sco
 
 /** What a clef is called. */
 const CLEF_NAMES: Record<Clef, string> = { treble: "Treble", treble_8vb: "Treble, an octave down", alto: "Alto", tenor: "Tenor", bass: "Bass" };
-/** The sharp's icon, a little smaller than a score's, and how wide its glyph is: points. */
-const SHARP = { size: 5.34 * STEP * 0.85, width: 1.95 * STEP * 0.85 };
+/** The icon of each sign before a note, a little smaller than a score's: its size and how wide its glyph is, in points. */
+const ACCIDENTALS: Record<NonNullable<Sign>, { icon: "sharp" | "flat" | "natural"; size: number; width: number }> = {
+  1: { icon: "sharp", size: 5.34 * STEP * 0.85, width: 1.95 * STEP * 0.85 },
+  [-1]: { icon: "flat", size: 7.25 * STEP * 0.85, width: 1.62 * STEP * 0.85 },
+  0: { icon: "natural", size: 5.2 * STEP * 0.85, width: 1.37 * STEP * 0.85 },
+};
 /** Points of the column of clefs while a track is open: the brace, then the signs. */
 const [BRACE, CLEF_W] = [12, 56];
+/** Points from one sharp or flat of a key signature to the next. */
+const KEY_STEP = 10;
 /** A brace from top to bottom of a box: two curves that meet in a point at its middle left. */
 const BRACE_POINTS = (() => {
   const curve = (p0: number[], p1: number[], p2: number[], p3: number[]) =>
@@ -206,16 +215,27 @@ const BRACE_POINTS = (() => {
  * across. A clef opens the menu of the track's staves.
  */
 const Clefs = ({ page, score, openOf }: { page: Page; score: Score; openOf: (row: Row) => Layout | null }) => {
+  const { song } = page;
   const opened = page.rows.flatMap((row) => ((open) => (open ? [{ row, open }] : []))(row.kind === "track" ? openOf(row) : null));
   if (opened.length === 0) return <box w={GUTTER} h="full" />;
+  // Each key from where it starts, the first from before the piece; the column is as wide as the one with most signs.
+  const runs = song.clock.tempo_map.time_signatures;
+  const changes = song.state.keys.filter((each) => each.bar > 1);
+  const keys = [{ from: -Infinity, fifths: fifthsOf(keyAt(song.state.keys, 1)) }, ...changes.map((each) => ({ from: tickOfBar(runs, each.bar), fifths: fifthsOf(each.key) }))];
+  const regions = keys.map((key, index) => ({ ...key, to: keys[index + 1]?.from ?? Infinity }));
+  const most = Math.max(...regions.map((region) => Math.abs(region.fifths)));
+  const width = CLEF_W + (most > 0 ? most * KEY_STEP + 6 : 0);
   return (
-    <box key="score-clefs" label="Clefs" w={CLEF_W} h="full" plane={{ y: PLANE }}>
-      {opened.map(({ row, open }) => <TrackClefs page={page} score={score} row={row} open={open} />)}
+    <box key="score-clefs" label="Clefs" w={width} h="full" plane={{ y: PLANE }}>
+      {opened.map(({ row, open }) => <TrackClefs page={page} score={score} row={row} open={open} width={width} regions={regions} />)}
     </box>
   );
 };
 
-const TrackClefs = ({ page, score, row, open }: { page: Page; score: Score; row: Row; open: Layout }) => {
+/** Where each key holds, in ticks, and its sharps (above 0) or flats. */
+type KeyRegion = { from: number; to: number; fifths: number };
+
+const TrackClefs = ({ page, score, row, open, width, regions }: { page: Page; score: Score; row: Row; open: Layout; width: number; regions: readonly KeyRegion[] }) => {
   const { track } = row;
   const title = titleOf(track);
   const clefs = open.staves.map((staff) => staff.clef);
@@ -229,8 +249,21 @@ const TrackClefs = ({ page, score, row, open }: { page: Page; score: Score; row:
         </row>
       </box>
       {open.staves.map((staff) => (
-        <shapes place={[BRACE, at(staff, staff.bottom + 8), CLEF_W - BRACE, at(staff, staff.bottom) - at(staff, staff.bottom + 8)]} units={[1, 4]} lines={[{ color: "text-muted", width: 1, points: [0, 1, 2, 3, 4].flatMap((line) => [0, line, 1, line]) }]} />
+        <shapes place={[BRACE, at(staff, staff.bottom + 8), width - BRACE, at(staff, staff.bottom) - at(staff, staff.bottom + 8)]} units={[1, 4]} lines={[{ color: "text-muted", width: 1, points: [0, 1, 2, 3, 4].flatMap((line) => [0, line, 1, line]) }]} />
       ))}
+      {open.staves.flatMap((staff) =>
+        regions.flatMap((region) => {
+          // The signature of the key that holds at the left edge of the view.
+          const view = live.plane(PLANE);
+          const shows = view.left.ge(region.from === -Infinity ? -1e9 : region.from).times(view.left.lt(region.to === Infinity ? 1e12 : region.to));
+          const glyph = ACCIDENTALS[region.fifths > 0 ? 1 : -1];
+          return signatureSteps(staff.clef, region.fifths).map((step, index) => (
+            <box place={[CLEF_W + index * KEY_STEP + glyph.width / 2, at(staff, staff.bottom + step), 0, 0]} opacity={shows} inert>
+              <box at={[-glyph.size / 2, -glyph.size / 2]}><icon name={glyph.icon} size={glyph.size} color="text" /></box>
+            </box>
+          ));
+        }),
+      )}
       {first && second && <shapes place={[3, at(first, first.bottom + 8), BRACE - 5, at(second, second.bottom) - at(first, first.bottom + 8)]} units={[1, 1]} lines={[{ color: "text-secondary", width: 2, points: BRACE_POINTS }]} />}
       {open.staves.map((staff) => {
         const sign = SIGNS[staff.clef];
@@ -262,22 +295,20 @@ const TrackClefs = ({ page, score, row, open }: { page: Page; score: Score; row:
 const SPLITS = [55, 57, 60, 62, 64];
 
 /**
- * An open track: its notes on staves, each on its line or space as long as it plays, a sharp
- * beside one that has it, ledger lines past the staff, a brace joining two staves, a clef that
- * opens its menu, and a button that closes the track.
+ * An open track: its notes on staves, each on its line or space in the key at its time as long
+ * as it plays, the sign before one outside the key, and ledger lines past the staff.
  */
 const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page: Page; score: Score; row: Row; end: number; open: Layout; chosen: Passage | null; colour: Color; dim: number }) => {
   const track = row.track;
   const tall = row.height * ROW;
   const notes = notesOf(track);
   const picked = (note: Note) => chosen !== null && note.start >= chosen.from && note.start < chosen.to && (!chosen.pitches || (note.pitch >= chosen.pitches.low && note.pitch <= chosen.pitches.high));
-  const staffOfNote = (note: Note) => open.staves[staffOf(open.staves.length, open.split, note.pitch)]!;
   const y = (staff: Lines5, step: number) => yOf(staff, step) * ROW;
-  const rects = (each: Note[]) => each.flatMap((note) => [note.start, y(staffOfNote(note), stepOf(note.pitch)) - STEP * 0.55, note.length, STEP * 1.1]);
+  const rects = (each: Note[]) => each.flatMap((note) => ((at) => [note.start, y(at.staff, at.step) - STEP * 0.55, note.length, STEP * 1.1])(spelled(open, note)));
   const lines = open.staves.flatMap((staff) => [0, 2, 4, 6, 8].flatMap((line) => [0, y(staff, staff.bottom + line), end, y(staff, staff.bottom + line)]));
   // A ledger line under the start of a note past its staff's lines: 3 ticks wide at any zoom is too thin, so a beat's eighth.
   const ledgers = notes.flatMap((note) => {
-    const [staff, step] = [staffOfNote(note), stepOf(note.pitch)];
+    const { staff, step } = spelled(open, note);
     const past = step < staff.bottom ? range(staff.bottom - 2, step, -2) : step > staff.bottom + 8 ? range(staff.bottom + 10, step, 2) : [];
     return past.flatMap((line) => [note.start - 60, y(staff, line), note.start + 240, y(staff, line)]);
   });
@@ -286,11 +317,16 @@ const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page:
       <box place={[0, row.top, end, row.height]} fill="fill" opacity={0.25} inert />
       <shapes place={[0, row.top, end, row.height]} units={[end, tall]} lines={[{ color: "text-muted", width: 1, points: lines }, { color: "text-muted", width: 1, points: ledgers }]} />
       <shapes key={`notes-${track.name}`} place={[0, row.top, end, row.height]} units={[end, tall]} opacity={dim} rects={[{ color: colour, rects: rects(notes.filter((note) => !picked(note))) }, { color: "text", rects: rects(notes.filter(picked)) }]} />
-      {notes.filter((note) => isSharp(note.pitch)).map((note) => (
-        <box place={[note.start, row.top + yOf(staffOfNote(note), stepOf(note.pitch)), 0, 0]} inert>
-          <box at={[-2 - SHARP.width / 2 - SHARP.size / 2, -SHARP.size / 2]}><icon name="sharp" size={SHARP.size} color="text" /></box>
-        </box>
-      ))}
+      {notes.map((note) => {
+        const { staff, step, sign } = spelled(open, note);
+        if (sign === null) return null;
+        const glyph = ACCIDENTALS[sign];
+        return (
+          <box place={[note.start, row.top + yOf(staff, step), 0, 0]} inert>
+            <box at={[-2 - glyph.width / 2 - glyph.size / 2, -glyph.size / 2]}><icon name={glyph.icon} size={glyph.size} color="text" /></box>
+          </box>
+        );
+      })}
       <box place={[0, row.top + row.height, end, 0]} border="border" borderSides={[1, 0, 0, 0]} inert />
     </box>
   );
