@@ -11,11 +11,10 @@ import { RegionWave, shownLength, tint } from "../song/regions";
 import { INSET, Playhead } from "../time";
 import { AFTER } from "../../../score/bars";
 import { beatAt, chosenPassage, type Passage } from "../../../score/edits";
-import { isInstrument, isSharp, layoutOf, naturalOf, noteAt, notesOf, staffOf, STEP, stepAt, stepOf, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
+import { isInstrument, isSharp, layoutOf, SIGNS, naturalOf, noteAt, notesOf, staffOf, STEP, stepAt, stepOf, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
 import { CLEFS, type Clef } from "../../../track";
 import { MenuList, type Item } from "../../menu";
 import { BarMenu, type Score } from "./bar-menu";
-import { pinned } from "./marks";
 
 /** How much further out than the DAW's tracks the score zooms, so a long piece shows whole: 256 bars of 4/4 in 250 points. */
 const ZOOM_OUT = 10;
@@ -49,7 +48,7 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
   return (
     <col grow={1} h="full">
       <row grow={1} w="full">
-        <box w={GUTTER} h="full" />
+        <Clefs page={page} score={score} openOf={openOf} />
         <box key={PLANE} label="Score" grow={1} h="full" plane={{ x: [0, end + AFTER], y: TIME.y, zoom: [TIME.zoom[0] / ZOOM_OUT, TIME.zoom[1]], follow: live.playhead }}
           drag={{ x: true, y: true }}
           onPress={(p) => {
@@ -182,14 +181,83 @@ const Staff = ({ page, score, row, end, open, chosen }: { page: Page; score: Sco
   });
 };
 
-/** What a clef is called, its sign, and the step of the line its sign marks, from its bottom line: G, C or F. */
-const CLEF_NAMES: Record<Clef, { text: string; icon: "treble-clef" | "bass-clef" | "c-clef"; line: number; octave?: true }> = {
-  treble: { text: "Treble", icon: "treble-clef", line: 2 },
-  treble_8vb: { text: "Treble, an octave down", icon: "treble-clef", line: 2, octave: true },
-  alto: { text: "Alto", icon: "c-clef", line: 4 },
-  tenor: { text: "Tenor", icon: "c-clef", line: 6 },
-  bass: { text: "Bass", icon: "bass-clef", line: 6 },
+/** What a clef is called. */
+const CLEF_NAMES: Record<Clef, string> = { treble: "Treble", treble_8vb: "Treble, an octave down", alto: "Alto", tenor: "Tenor", bass: "Bass" };
+/** The sharp's icon, a little smaller than a score's, and how wide its glyph is: points. */
+const SHARP = { size: 5.34 * STEP * 0.85, width: 1.95 * STEP * 0.85 };
+/** Points of the column of clefs while a track is open: the brace, then the signs. */
+const [BRACE, CLEF_W] = [12, 56];
+/** A brace from top to bottom of a box: two curves that meet in a point at its middle left. */
+const BRACE_POINTS = (() => {
+  const curve = (p0: number[], p1: number[], p2: number[], p3: number[]) =>
+    Array.from({ length: 17 }, (_, index) => {
+      const t = index / 16;
+      const at = (axis: number) => (1 - t) ** 3 * p0[axis]! + 3 * (1 - t) ** 2 * t * p1[axis]! + 3 * (1 - t) * t ** 2 * p2[axis]! + t ** 3 * p3[axis]!;
+      return [at(0), at(1)];
+    });
+  const points = [...curve([1, 0], [0.1, 0.04], [0.75, 0.44], [0, 0.5]), ...curve([0, 0.5], [0.75, 0.56], [0.1, 0.96], [1, 1]).slice(1)];
+  // Lines are drawn a pair of points at a time.
+  return points.slice(1).flatMap((point, index) => [...points[index]!, ...point]);
+})();
+
+/**
+ * The column left of the music while a track is open: each open track's brace, clefs and the
+ * button that closes it, before its notes as a score's are, and still while the music scrolls
+ * across. A clef opens the menu of the track's staves.
+ */
+const Clefs = ({ page, score, openOf }: { page: Page; score: Score; openOf: (row: Row) => Layout | null }) => {
+  const opened = page.rows.flatMap((row) => ((open) => (open ? [{ row, open }] : []))(row.kind === "track" ? openOf(row) : null));
+  if (opened.length === 0) return <box w={GUTTER} h="full" />;
+  return (
+    <box key="score-clefs" label="Clefs" w={CLEF_W} h="full" plane={{ y: PLANE }}>
+      {opened.map(({ row, open }) => <TrackClefs page={page} score={score} row={row} open={open} />)}
+    </box>
+  );
 };
+
+const TrackClefs = ({ page, score, row, open }: { page: Page; score: Score; row: Row; open: Layout }) => {
+  const { track } = row;
+  const title = titleOf(track);
+  const clefs = open.staves.map((staff) => staff.clef);
+  const at = (staff: Lines5, step: number) => row.top + yOf(staff, step);
+  const [first, second] = open.staves;
+  return (
+    <box>
+      <box place={[0, row.top, 0, 0]}>
+        <row key={`close-${track.name}`} label={`Close the notes of ${title}`} role="button" at={[4, 2]} w={20} h={20} align="center" justify="center" radius="sm" hover="fill" onPress={() => (page.song.memory.open = page.song.memory.open.filter((each) => each !== track.name))}>
+          <icon name="chevron-up" size={14} color="text-secondary" />
+        </row>
+      </box>
+      {open.staves.map((staff) => (
+        <shapes place={[BRACE, at(staff, staff.bottom + 8), CLEF_W - BRACE, at(staff, staff.bottom) - at(staff, staff.bottom + 8)]} units={[1, 4]} lines={[{ color: "text-muted", width: 1, points: [0, 1, 2, 3, 4].flatMap((line) => [0, line, 1, line]) }]} />
+      ))}
+      {first && second && <shapes place={[3, at(first, first.bottom + 8), BRACE - 5, at(second, second.bottom) - at(first, first.bottom + 8)]} units={[1, 1]} lines={[{ color: "text-secondary", width: 2, points: BRACE_POINTS }]} />}
+      {open.staves.map((staff) => {
+        const sign = SIGNS[staff.clef];
+        const size = sign.side * STEP;
+        const id = `clef-${track.name}-${staff.index}`;
+        const choose = (clef: Clef) => score.edits.setStaves(track.name, clefs.map((each, index) => (index === staff.index ? clef : each)));
+        const items: Item[] = [
+          ...CLEFS.map((clef) => ({ text: CLEF_NAMES[clef], checked: clef === staff.clef, onPress: () => choose(clef) })),
+          clefs.length === 1
+            ? { text: "Add a staff below", icon: "plus" as const, line: true, onPress: () => score.edits.setStaves(track.name, [staff.clef, "bass"]) }
+            : { text: "Remove this staff", icon: "trash-2" as const, line: true, onPress: () => score.edits.setStaves(track.name, clefs.filter((_, index) => index !== staff.index)) },
+          ...(clefs.length === 2 ? SPLITS.map((pitch, index) => ({ text: `Top staff from ${nameOf(pitch)}`, checked: pitch === open.split, ...(index === 0 ? { line: true } : {}), onPress: () => score.edits.setStaves(track.name, clefs, pitch) })) : []),
+        ];
+        const w = CLEF_W - BRACE;
+        return (
+          <box place={[0, at(staff, staff.bottom + sign.line), 0, 0]}>
+            <box key={id} label={`${CLEF_NAMES[staff.clef]} clef of ${title}`} role="button" at={[BRACE, -sign.above * STEP]} w={w} h={(sign.above + sign.below) * STEP} radius="sm" hover="fill">
+              <box at={[w / 2 - size / 2, sign.above * STEP - size / 2]} inert><icon name={sign.icon} size={size} color="text" /></box>
+              <MenuList id={id} label={`Staves of ${title}`} items={items} open="press" w={240} />
+            </box>
+          </box>
+        );
+      })}
+    </box>
+  );
+};
+
 /** Where a second staff can split from: the pitch from which a note goes on the top staff. */
 const SPLITS = [55, 57, 60, 62, 64];
 
@@ -213,9 +281,6 @@ const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page:
     const past = step < staff.bottom ? range(staff.bottom - 2, step, -2) : step > staff.bottom + 8 ? range(staff.bottom + 10, step, 2) : [];
     return past.flatMap((line) => [note.start - 60, y(staff, line), note.start + 240, y(staff, line)]);
   });
-  const title = titleOf(track);
-  const edits = page.song.memory;
-  const clefs = open.staves.map((staff) => staff.clef);
   return (
     <box>
       <box place={[0, row.top, end, row.height]} fill="fill" opacity={0.25} inert />
@@ -223,40 +288,10 @@ const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page:
       <shapes key={`notes-${track.name}`} place={[0, row.top, end, row.height]} units={[end, tall]} opacity={dim} rects={[{ color: colour, rects: rects(notes.filter((note) => !picked(note))) }, { color: "text", rects: rects(notes.filter(picked)) }]} />
       {notes.filter((note) => isSharp(note.pitch)).map((note) => (
         <box place={[note.start, row.top + yOf(staffOfNote(note), stepOf(note.pitch)), 0, 0]} inert>
-          <text at={[-11, -10]} style="label" color="text">♯</text>
+          <box at={[-2 - SHARP.width / 2 - SHARP.size / 2, -SHARP.size / 2]}><icon name="sharp" size={SHARP.size} color="text" /></box>
         </box>
       ))}
       <box place={[0, row.top + row.height, end, 0]} border="border" borderSides={[1, 0, 0, 0]} inert />
-      {open.staves.length === 2 && <box place={[0, row.top + yOf(open.staves[0]!, open.staves[0]!.bottom + 8), 0, yOf(open.staves[1]!, open.staves[1]!.bottom) - yOf(open.staves[0]!, open.staves[0]!.bottom + 8)]} inert><box at={[pinned(0, 30), 0]} w={4} h="full" border="text-secondary" borderSides={[1, 0, 1, 2]} radius="sm" /></box>}
-      {open.staves.map((staff) => {
-        const id = `clef-${track.name}-${staff.index}`;
-        const choose = (clef: Clef) => score.edits.setStaves(track.name, clefs.map((each, index) => (index === staff.index ? clef : each)));
-        const items: Item[] = [
-          ...CLEFS.map((clef) => ({ text: CLEF_NAMES[clef].text, checked: clef === staff.clef, onPress: () => choose(clef) })),
-          clefs.length === 1
-            ? { text: "Add a staff below", icon: "plus" as const, line: true, onPress: () => score.edits.setStaves(track.name, [staff.clef, "bass"]) }
-            : { text: "Remove this staff", icon: "trash-2" as const, line: true, onPress: () => score.edits.setStaves(track.name, clefs.filter((_, index) => index !== staff.index)) },
-          ...(clefs.length === 2 ? SPLITS.map((pitch, index) => ({ text: `Top staff from ${nameOf(pitch)}`, checked: pitch === open.split, ...(index === 0 ? { line: true } : {}), onPress: () => score.edits.setStaves(track.name, clefs, pitch) })) : []),
-        ];
-        const { text, icon, line, octave } = CLEF_NAMES[staff.clef];
-        // The sign is drawn round the line it marks: a treble clef curls round G, a bass clef's dots sit round F.
-        const size = 8 * STEP + 18;
-        const centre = icon === "treble-clef" ? 0.62 : icon === "bass-clef" ? 0.42 : 0.5;
-        return (
-          <box place={[0, row.top + yOf(staff, staff.bottom + line), 0, 0]}>
-            <col key={id} label={`${text} clef of ${title}`} role="button" at={[pinned(0, 34), -size * centre]} w={size * 0.6} h={size} align="center" justify="center" radius="sm" hover="fill">
-              <icon name={icon} size={size} color="text" />
-              {octave && <text style="label" color="text-secondary">8</text>}
-              <MenuList id={id} label={`Staves of ${title}`} items={items} w={240} />
-            </col>
-          </box>
-        );
-      })}
-      <box place={[0, row.top, 0, 0]}>
-        <row key={`close-${track.name}`} label={`Close the notes of ${title}`} role="button" at={[pinned(0, 4), 4]} w={22} h={22} align="center" justify="center" radius="sm" fill="background" hover="fill" onPress={() => (edits.open = edits.open.filter((each) => each !== track.name))}>
-          <icon name="chevron-up" size={14} color="text-secondary" />
-        </row>
-      </box>
     </box>
   );
 };
