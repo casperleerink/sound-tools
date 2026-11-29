@@ -345,7 +345,7 @@ struct Span {
     available: u64,
 }
 
-/// What a [`AudioPlayer`] gets from its behaviour on every change of its track.
+/// What an [`AudioPlayer`] gets from its behaviour on every change of its track.
 pub struct AudioUpdate {
     snapshot: Arc<AudioSnapshot>,
     /// Room for the place of every clip, made here so the audio thread never grows it.
