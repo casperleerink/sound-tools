@@ -65,7 +65,8 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
               if (note) return score.edits.chooseNote(track, note, p.shift);
             } else if (p.clicks === 2) return score.edits.toggleOpen(track);
             score.edits.choose(barOf(p.x), p.shift, track);
-            song.clock.jump(tickOfBar(runs, barOf(p.x)));
+            // While it plays, a press on the music only chooses: the bars track moves the playhead.
+            if (!song.clock.playing) song.clock.jump(tickOfBar(runs, barOf(p.x)));
           }}
           onDragEnd={(p) => {
             const [from, to] = [rowAt(p.y), rowAt(p.y + p.dy)];
@@ -222,13 +223,8 @@ const Clefs = ({ page, score, openOf }: { page: Page; score: Score; openOf: (row
   const { song } = page;
   const opened = page.rows.flatMap((row) => ((open) => (open ? [{ row, open }] : []))(row.kind === "track" ? openOf(row) : null));
   if (opened.length === 0) return <box w={GUTTER} h="full" />;
-  // Each key from where it starts, the first from before the piece; the column is as wide as the one with most signs.
-  const runs = song.clock.tempo_map.time_signatures;
-  const changes = song.state.keys.filter((each) => each.bar > 1);
-  const keys = [{ from: -Infinity, fifths: fifthsOf(keyAt(song.state.keys, 1)) }, ...changes.map((each) => ({ from: tickOfBar(runs, each.bar), fifths: fifthsOf(each.key) }))];
-  const regions = keys.map((key, index) => ({ ...key, to: keys[index + 1]?.from ?? Infinity }));
-  const most = Math.max(...regions.map((region) => Math.abs(region.fifths)));
-  const width = CLEF_W + (most > 0 ? most * KEY_STEP + 6 : 0);
+  const regions = keyRegions(song);
+  const width = clefsWidth(page, regions);
   return (
     <box key="score-clefs" label="Clefs" w={width} h="full" plane={{ y: PLANE }}>
       {opened.map(({ row, open }) => <TrackClefs page={page} score={score} row={row} open={open} width={width} regions={regions} />)}
@@ -238,6 +234,22 @@ const Clefs = ({ page, score, openOf }: { page: Page; score: Score; openOf: (row
 
 /** Where each key holds, in ticks, and its sharps (above 0) or flats. */
 type KeyRegion = { from: number; to: number; fifths: number };
+/** Each key from where it starts, the first from before the piece. */
+function keyRegions(song: Page["song"]): KeyRegion[] {
+  const runs = song.clock.tempo_map.time_signatures;
+  const changes = song.state.keys.filter((each) => each.bar > 1);
+  const keys = [{ from: -Infinity, fifths: fifthsOf(keyAt(song.state.keys, 1)) }, ...changes.map((each) => ({ from: tickOfBar(runs, each.bar), fifths: fifthsOf(each.key) }))];
+  return keys.map((key, index) => ({ ...key, to: keys[index + 1]?.from ?? Infinity }));
+}
+/**
+ * How wide the column left of the music is: a gutter, or while a track is open its clefs and the
+ * key signature with most signs. The bars track leaves as wide a gap, so both are in one time.
+ */
+export function clefsWidth(page: Page, regions = keyRegions(page.song)) {
+  if (!page.rows.some((row) => isInstrument(row.track) && page.song.memory.open.includes(row.track.name))) return GUTTER;
+  const most = Math.max(...regions.map((region) => Math.abs(region.fifths)));
+  return CLEF_W + (most > 0 ? most * KEY_STEP + 6 : 0);
+}
 
 const TrackClefs = ({ page, score, row, open, width, regions }: { page: Page; score: Score; row: Row; open: Layout; width: number; regions: readonly KeyRegion[] }) => {
   const { track } = row;

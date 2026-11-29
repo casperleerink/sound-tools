@@ -1,13 +1,14 @@
 import { h, live, memo, type Num, type Pointer } from "../../../sdk";
 import { changeBars, sectionsOf } from "../../../song/marks";
 import { BAR, barAt, barStarts, BEAT, tickOfBar } from "../../../song/time";
-import { GUTTER, HEAD, PLANE, type Page } from "../../../song/view";
+import { HEAD, PLANE, type Page } from "../../../song/view";
 import { signatureOf } from "../../../score/bars";
 import { keyAt, keyName } from "../../../score/key";
 import { beatAt, bpmOf, chosenPassage, HOLD, HOLDS, playingAt, RIT, tempoMarks, type TempoMark, type Typing } from "../../../score/edits";
 import { MenuList } from "../../menu";
 import { TextField } from "../../text-field";
 import { BarMenu, passageName, type Score } from "./bar-menu";
+import { clefsWidth } from "./staves";
 
 /** The bars track over the music, its lines from the top: the sections, the tempo marks, the time signatures and the bar numbers. */
 export const [BAND, SECTIONS, TEMPOS, SIGNATURES, NUMBERS] = [100, 6, 32, 58, 62];
@@ -35,7 +36,7 @@ export const Marks = ({ page, score }: { page: Page; score: Score }) => {
   return (
     <row w="full" h={BAND} border="border" borderSides={[0, 0, 1, 0]}>
       <Head page={page} score={score} />
-      <box w={GUTTER} />
+      <box w={clefsWidth(page)} />
       <box key="score-marks" label="Bars" grow={1} h={BAND} plane={{ x: PLANE }} drag={{ x: true }}
         onPress={(p) => {
           const bar = barOf(p.x);
