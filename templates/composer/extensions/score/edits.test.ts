@@ -329,7 +329,7 @@ test("a chosen note dragged to another track lands there at its pitch, added to 
   const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [note(0, 72), note(0, 60)])]), trackOf("t01", [clipOf("music", 0, 4 * BAR, [note(BAR, 48)])])] });
   const edits = scoreEdits(f.song);
   edits.chooseNote("t00", note(0, 72));
-  edits.move(chosenPassage(f.song)!, BAR, 1, 0, false);
+  edits.move(chosenPassage(f.song)!, BAR, 1, (pitch) => pitch, false);
   const notes = (index: number) => (childOf(f.self, index, 1) as { state: Music }).state.notes;
   expect([notes(0), notes(1)]).toEqual([[note(0, 60)], [note(BAR, 48), note(BAR, 72)]]);
   expect([f.steps, f.memory.passage]).toEqual([["Move notes"], { from: BAR, to: BAR + BEAT, tracks: { from: "t01", to: "t01" }, pitches: { low: 72, high: 72 } }]);

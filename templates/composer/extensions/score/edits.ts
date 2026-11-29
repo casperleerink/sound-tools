@@ -6,6 +6,7 @@ import { choose, lengthOf } from "../song/clips";
 import { FASTEST, SLOWEST } from "../song/marks";
 import { isRow, rowsOf, type Draft, type Memory, type Pitches, type Song } from "../song/model";
 import { barAt, tickOfBar } from "../song/time";
+import type { Clef } from "../track";
 import { isOneClip, oneClip, playedIn, putIn } from "./passage";
 import { beatOf, endLine, inSignature, moveMusic, pieceEnd, placesOf, retimed, signatureOf, ticksOfSignature, withBars } from "./bars";
 
@@ -187,25 +188,35 @@ export const scoreEdits = (song: Song) => {
       this.chooseAcross(Math.min(note.start, same?.from ?? note.start), Math.max(note.start + note.length - 1, (same?.to ?? 0) - 1), { from: track, to: track }, false, { low, high });
     },
     /**
-     * The passage moved `ticks` later, `tracks` instruments down and `semitones` up, or copied
-     * there with `copy`: added to what is there, as one undo step, and chosen.
+     * The passage moved `ticks` later and `tracks` instruments down, each note to the pitch `pitch`
+     * gives it, or copied there with `copy`: added to what is there, as one undo step, and chosen.
+     * A pitch no note can have moves none.
      */
-    move(passage: Passage, ticks: number, tracks: number, semitones: number, copy: boolean) {
+    move(passage: Passage, ticks: number, tracks: number, pitch: (pitch: number) => number, copy: boolean) {
       const names = instruments();
       const index = names.findIndex((name) => passage.tracks.includes(name));
       const target = names[Math.min(Math.max(index + tracks, 0), names.length - 1)];
       if (index < 0 || target === undefined) return;
       const copied = take(passage);
-      const pitches = copied.tracks.flatMap((music) => music.notes.map((note) => note.pitch));
-      const up = pitches.length === 0 ? 0 : Math.min(Math.max(semitones, -Math.min(...pitches)), 127 - Math.max(...pitches));
+      const notes = copied.tracks.flatMap((music) => music.notes);
+      const to = notes.every((note) => pitch(note.pitch) >= 0 && pitch(note.pitch) <= 127) ? pitch : (each: number) => each;
       const from = Math.max(passage.from + ticks, 0);
-      if (from === passage.from && target === names[index] && up === 0) return;
+      if (from === passage.from && target === names[index] && notes.every((note) => to(note.pitch) === note.pitch)) return;
       const moved = {
         ...copied,
-        tracks: copied.tracks.map((music) => ({ ...music, notes: music.notes.map((note) => ({ ...note, pitch: note.pitch + up })) })),
-        pitches: copied.pitches && { low: copied.pitches.low + up, high: copied.pitches.high + up },
+        tracks: copied.tracks.map((music) => ({ ...music, notes: music.notes.map((note) => ({ ...note, pitch: to(note.pitch) })) })),
+        pitches: copied.pitches && { low: to(copied.pitches.low), high: to(copied.pitches.high) },
       };
       put(copy ? "Copy notes" : "Move notes", moved, from, target, true, copy ? null : passage);
+    },
+    /** The track `track`'s staves: their clefs, the top first, and from which pitch a note goes on the top one of two. */
+    setStaves(track: string, staves: readonly Clef[], split?: number) {
+      song.update(staves.length === 2 ? "Change the staves" : "Change the clef", ({ children }) =>
+        children.forEach((child) => {
+          if (child.tool !== "track" || child.name !== track) return;
+          child.state.staves = [...staves];
+          if (split !== undefined) child.state.split = split;
+        }));
     },
     /** A note of the length new notes have at `pitch` on `track`, from the step of that length at `tick`, added and chosen. */
     addNote(track: string, tick: number, pitch: number) {

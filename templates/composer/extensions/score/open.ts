@@ -1,14 +1,29 @@
-// An open track of the score: tall enough to choose, add and move single notes, a row of the
-// plane `PITCH` points a pitch over the pitches it holds.
+// An open track of the score: its notes on staves, each on the line or space a score writes it
+// on, as long as it plays. A step is a line to the space over it: C, D, E and on, a sharp on the
+// step of its natural.
 import type { Note } from "../sdk";
 import { lengthOf } from "../song/clips";
-import type { Pitches } from "../song/model";
 import { ROW, type Track } from "../song/view";
+import type { Clef, track } from "../track";
 
-/** Points a pitch, the room over and under the pitches, and the fewest pitches an open track shows: two octaves. */
-export const [PITCH, EDGE, FEWEST] = [8, 4, 25];
-/** What an open track shows with no notes: C3 to C5. */
-const EMPTY: Pitches = { low: 48, high: 72 };
+/** Points a step, the steps a staff keeps over and under its lines, and the points between two staves. */
+export const [STEP, ROOM, GAP] = [7, 3, 12];
+
+const LETTER = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+const NATURAL = [0, 2, 4, 5, 7, 9, 11];
+/** The step `pitch` is written on, counted from C-1. */
+export const stepOf = (pitch: number) => Math.floor(pitch / 12) * 7 + LETTER[pitch % 12]!;
+/** The pitch of step `step` with no sharp. */
+export const naturalOf = (step: number) => Math.floor(step / 7) * 12 + NATURAL[((step % 7) + 7) % 7]!;
+/** Whether `pitch` is written with a sharp. */
+export const isSharp = (pitch: number) => pitch !== naturalOf(stepOf(pitch));
+/** The step of each clef's bottom line: E4, E3, F3, D3 and G2. */
+const BOTTOM: Record<Clef, number> = { treble: stepOf(64), treble_8vb: stepOf(52), alto: stepOf(53), tenor: stepOf(50), bass: stepOf(43) };
+
+/** One staff of an open track: its clef, its top in rows down the track, its highest and lowest step, its bottom line, and how tall it is in rows. */
+export type Staff = { index: number; clef: Clef; top: number; high: number; low: number; bottom: number; tall: number };
+/** An open track: its staves, the top first; how tall it is in rows; and from which pitch a note goes on the top staff of two. */
+export type Layout = { staves: Staff[]; tall: number; split: number };
 
 /** The notes of a track as they sound: from the start of the piece, as long as their clip lets them. */
 export function notesOf(track: Track): Note[] {
@@ -19,18 +34,43 @@ export function notesOf(track: Track): Note[] {
   });
 }
 
-/** The pitches an open track shows: its notes and two over and under them, at least two octaves. */
-export function shownOf(notes: readonly Note[]): Pitches {
-  if (notes.length === 0) return EMPTY;
-  const [lowest, highest] = [Math.min(...notes.map((note) => note.pitch)) - 2, Math.max(...notes.map((note) => note.pitch)) + 2];
-  const more = Math.max(FEWEST - (highest - lowest + 1), 0);
-  const low = Math.max(lowest - Math.floor(more / 2), 0);
-  return { low, high: Math.min(Math.max(highest + Math.ceil(more / 2), low + FEWEST - 1), 127) };
+/** A track of notes, which a score draws on staves. */
+export type Instrument = Extract<Track, { tool: typeof track }>;
+export const isInstrument = (each: Track): each is Instrument => each.tool === "track";
+
+/** The staves of an instrument's track: its clefs, or one picked from its notes, as tall as its notes and lines need. */
+export function layoutOf(track: Instrument): Layout {
+  const notes = notesOf(track);
+  const pitches = notes.map((note) => note.pitch).sort((a, b) => a - b);
+  const middle = pitches[Math.floor(pitches.length / 2)] ?? 60;
+  const clefs: readonly Clef[] = track.state.staves.length > 0 ? track.state.staves : [middle >= 57 ? "treble" : "bass"];
+  const split = track.state.split;
+  let top = 0;
+  const staves = clefs.map((clef, index) => {
+    const steps = notes.filter((note) => staffOf(clefs.length, split, note.pitch) === index).map((note) => stepOf(note.pitch));
+    const bottom = BOTTOM[clef];
+    const [high, low] = [Math.max(bottom + 8 + ROOM, ...steps.map((step) => step + 2)), Math.min(bottom - ROOM, ...steps.map((step) => step - 2))];
+    const tall = ((high - low + 2) * STEP) / ROW;
+    const staff = { index, clef, top, high, low, bottom, tall };
+    top += tall + GAP / ROW;
+    return staff;
+  });
+  return { staves, tall: top - GAP / ROW, split };
 }
 
-/** How tall an open track is, in rows of a track. */
-export const tallOf = ({ low, high }: Pitches) => ((high - low + 1) * PITCH + 2 * EDGE) / ROW;
-/** The pitch at `y` rows down an open track, from its top. */
-export const pitchAt = ({ low, high }: Pitches, y: number) => Math.min(Math.max(high - Math.floor((y * ROW - EDGE) / PITCH), low), high);
-/** Where pitch `pitch` starts down an open track, in rows from its top. */
-export const yOf = ({ high }: Pitches, pitch: number) => ((high - pitch) * PITCH + EDGE) / ROW;
+/** Which staff of `count` a note of `pitch` goes on: the top one from `split` up. */
+export const staffOf = (count: number, split: number, pitch: number) => (count === 2 && pitch < split ? 1 : 0);
+/** Where step `step` is down an open track, in rows from its top. */
+export const yOf = (staff: Staff, step: number) => staff.top + ((staff.high - step + 1) * STEP) / ROW;
+/** The staff at `y` rows down an open track: the one it is in, or the nearest. */
+export const staffAt = ({ staves }: Layout, y: number) => staves.findLast((staff) => staff.top <= y) ?? staves[0]!;
+/** The step at `y` rows down an open track, on the staff there. */
+export function stepAt(layout: Layout, y: number) {
+  const staff = staffAt(layout, y);
+  return Math.min(Math.max(staff.high - Math.round((y - staff.top) * (ROW / STEP) - 1), staff.low), staff.high);
+}
+/** The note of an open track's `notes` at `x` and `y`: on the step there, of the staff there. */
+export function noteAt(layout: Layout, notes: readonly Note[], x: number, y: number) {
+  const [staff, step] = [staffAt(layout, y), stepAt(layout, y)];
+  return notes.find((note) => stepOf(note.pitch) === step && staffOf(layout.staves.length, layout.split, note.pitch) === staff.index && note.start <= x && x < note.start + note.length);
+}
