@@ -574,7 +574,8 @@ fn the_search_passes_on_the_apps_keys_that_never_type_and_escape_leaves_it_then_
 }
 
 /// A tool's preferences are a section of Settings, built from its fields, and its view reads
-/// and changes the same ones, which the support folder keeps for every project.
+/// and changes the same ones, which the support folder keeps for every project. Only the
+/// composer's press changes them.
 #[test]
 fn a_tools_preferences_show_in_settings_and_its_view_reads_and_changes_them() {
     const SCORE: &str = r#"import { choice, h, input, number, tool } from "./sdk";
@@ -585,6 +586,7 @@ export const score = tool({
     bars: number({ min: 1, max: 16, integer: true, default: 4 }),
   },
   sound: () => input,
+  tick: ({ prefer }) => prefer("bars", 2),
   view: (_, { preferences, prefer }) => (
     <box key="shows" label={`Shows ${preferences.view} of ${preferences.bars}`} onPress={() => prefer("view", "staff")} />
   ),
@@ -631,4 +633,14 @@ export const score = tool({
     let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(kept, json!({ "score": { "bars": 8 } }));
     assert!(labels(&state).contains(&"Shows staff of 8".to_string()));
+    // Its control loop runs with no press of the composer, so it changes nothing.
+    play(&mut state, 0.0, 0.5);
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(kept, json!({ "score": { "bars": 8 } }));
+    let problems = state.project().problems();
+    let refused = |problem: &&sound_core::Problem| problem.message.contains("only their press");
+    assert!(
+        problems.iter().any(|problem| refused(&problem)),
+        "{problems:?}"
+    );
 }

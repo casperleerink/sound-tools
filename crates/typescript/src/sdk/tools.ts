@@ -542,8 +542,11 @@ export interface Context<State, I extends Inputs = Inputs, M = unknown, K extend
   /** Opens the window of its own of the child at `path`, such as a plugin's, or brings it forward. A child with none is a problem in `problems.txt`. */
   openWindow(path: string): void;
   /** Its tool's `preferences` as the composer chose them on this machine, each at its default until they do. */
-  preferences: Frozen<ValuesOf<P>>;
-  /** Changes one of its tool's `preferences` for every project on this machine, as Settings does: its views run again with it. */
+  readonly preferences: Frozen<ValuesOf<P>>;
+  /**
+   * Changes one of its tool's `preferences` for every project on this machine, as Settings does:
+   * its views run again with it. Only from the composer's press in its view or one of its `actions`.
+   */
   prefer<N extends keyof P & string>(name: N, value: ValuesOf<P>[N]): void;
   /** The clock of the sound, in seconds: where it is now. Play `at` a little after it. */
   time: number;

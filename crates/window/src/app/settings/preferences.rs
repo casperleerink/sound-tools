@@ -39,24 +39,6 @@ impl State {
         (self.tools.as_ref()).map_or_else(Vec::new, |tools| tools.preferring())
     }
 
-    /// The words of each number and text of the tool at `tool`, as they are now.
-    pub(super) fn type_preferences(&mut self, tool: usize) {
-        let Some(declared) = self.preferring().into_iter().nth(tool) else {
-            return;
-        };
-        let values = (self.tools.as_ref()).map(|tools| tools.preferred(&declared));
-        let values = values.unwrap_or_default();
-        self.settings.typed.clear();
-        for (name, preference) in &declared.preferences {
-            let words = match (preference, values.get(name)) {
-                (Preference::Text { .. }, Some(Value::String(words))) => words.clone(),
-                (Preference::Number { .. }, Some(number)) => number.to_string(),
-                _ => continue,
-            };
-            (self.settings.typed).insert(key(&declared, name), TextEdit::new(words));
-        }
-    }
-
     /// The composer prefers `value` for the preference at `preference` of the tool at `tool`.
     /// The page says when it is not kept.
     fn prefer(&mut self, tool: usize, preference: usize, value: Value) {
@@ -97,6 +79,14 @@ impl State {
         if let Some(value) = typed_value(kind, &edit.text) {
             self.prefer(tool, preference, value);
         }
+    }
+}
+
+/// A number or a text as its field shows it before the composer types.
+fn words_of(value: &Value) -> String {
+    match value {
+        Value::String(words) => words.clone(),
+        value => value.to_string(),
     }
 }
 
@@ -177,8 +167,9 @@ pub(super) fn view(state: &State, page: &Page, tool: usize) -> El {
                 })
                 .build(kit),
             Preference::Number { .. } | Preference::Text { .. } => {
-                let edit =
-                    (state.settings.typed.get(&key).cloned()).unwrap_or_else(|| TextEdit::new(""));
+                let words = words_of(&value);
+                let edit = (state.settings.typed.get(&key).cloned())
+                    .unwrap_or_else(|| TextEdit::new(&words));
                 let invalid = typed_value(preference, &edit.text).is_none();
                 let typed = key.clone();
                 let mut input = TextInput::new(&edit)
@@ -186,7 +177,8 @@ pub(super) fn view(state: &State, page: &Page, tool: usize) -> El {
                     .invalid(invalid)
                     .width(Some(200.0))
                     .on_edit(move |s: &mut State| {
-                        (s.settings.typed.entry(typed.clone())).or_insert_with(|| TextEdit::new(""))
+                        (s.settings.typed.entry(typed.clone()))
+                            .or_insert_with(|| TextEdit::new(&words))
                     })
                     .on_change(move |s: &mut State, _| s.typed_preference(tool, at));
                 if let Some(range) = range(preference) {
@@ -275,7 +267,7 @@ pub(super) fn controls(state: &State, tool: usize) -> Vec<Control> {
                 };
                 let words = (state.settings.typed.get(&key)).map(|edit| edit.text.clone());
                 controls.push(Control {
-                    value: words.map(Value::String),
+                    value: Some(Value::String(words.unwrap_or_else(|| words_of(&value)))),
                     actions: vec!["commit".into()],
                     ..control(key, &label, "textbox", act(typed))
                 });

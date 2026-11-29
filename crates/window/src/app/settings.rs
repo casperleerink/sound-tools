@@ -206,7 +206,7 @@ impl State {
         page.error = None;
         match section {
             Section::Audio => self.list_devices(),
-            Section::Tool(tool) => self.type_preferences(tool),
+            Section::Tool(_) => self.settings.typed.clear(),
             Section::Agents | Section::Shortcuts => {}
         }
     }

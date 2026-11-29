@@ -662,8 +662,8 @@ function contextOf(at: Tested): Context<any> {
     prefer: (name: string, value: unknown) => {
       const at = tested!;
       if (!(name in at.preferences)) throw new Error(`${at.spec?.name ?? "it"} has no preference ${name}`);
+      if (!at.acting) throw new Error("prefer changes what the composer prefers, so only their press or action calls it");
       at.preferences = { ...at.preferences, [name]: value };
-      if (!at.acting) redraw(at);
     },
     openFile: async () => at.answers.openFile ?? null, confirm: async () => at.answers.confirm ?? false, render: async () => null, exportNotes: async () => false,
   } as unknown as Context<any>;

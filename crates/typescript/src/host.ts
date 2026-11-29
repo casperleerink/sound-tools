@@ -1234,7 +1234,10 @@ function doers(instance: string, spec: Spec) {
     openWindow: (path: string) => say({ type: "open_window", instance, path }),
     show: shower(instance),
     shortcut: shortcutOf(spec.name),
-    prefer: (name: string, value: unknown) => say({ type: "prefer", instance, name, value }),
+    prefer: (name: string, value: unknown) => {
+      if (acting !== instance) throw new Error("prefer changes what the composer prefers, so only their press or action calls it");
+      say({ type: "prefer", instance, name, value });
+    },
     ...askers(instance),
     ...performer(instance),
   };
