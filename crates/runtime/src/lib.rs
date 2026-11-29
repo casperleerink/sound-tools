@@ -284,7 +284,6 @@ pub fn load_tools(folder: &Path, make_tools_folder: bool) -> Result<Option<First
     if let Err(error) = templates::update(folder) {
         eprintln!("error: {error:#}");
     }
-    templates::move_sections(folder)?;
     Ok(Extensions::load(folder, &built_in()?, true))
 }
 
@@ -311,6 +310,7 @@ pub fn open_with_loaded(
     if let Some(extensions) = &extensions {
         extensions.report(&mut project);
     }
+    templates::move_sections(&mut project)?;
     Ok((project, extensions))
 }
 

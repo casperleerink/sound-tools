@@ -37,7 +37,7 @@ This is the main rule of the codebase.
 - Three layers: the core knows no music; extensions build blocks in Rust through core hooks, and a block names no DAW idea; tools of the project, in TypeScript, own the structure (tracks, clips, a mixer layout, what play and record mean), so a project can change them. The app knows no extension but where it registers them.
 - Tools find each other by port names, not by type, so a parent depends on no instrument, effect or plugin.
 - The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension.
-- Tools read nothing of `project.json` the core does not (`tooling/workspace-rules`): a template's idea, such as a song's sections, lives in its tool's record. Rejected: sections beside the clock for the song alone.
+- `project.json` holds only what the core and the app use (`tooling/workspace-rules`); a song's sections live in its record. Rejected: sections beside the clock for the song alone.
 
 ## Tools, instances and behaviours
 

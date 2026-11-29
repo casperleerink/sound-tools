@@ -19,6 +19,10 @@ pub struct ProjectFile {
     /// untouched and are reported.
     pub extensions: Vec<String>,
     pub tempo_map: TempoMap,
+    /// The sections of a project from before its song kept them, written back as they are and
+    /// never read: an older project opens with none lost until the runtime moves them.
+    #[serde(default, rename = "sections", skip_serializing_if = "Option::is_none")]
+    old_sections: Option<serde_json::Value>,
     /// Core-owned connections. Routing that a tool makes by itself, such as a parent to its
     /// children or to the device, is not listed here.
     pub connections: Vec<SavedConnection>,
@@ -33,6 +37,7 @@ impl ProjectFile {
             format: FORMAT,
             extensions,
             tempo_map: TempoMap::default(),
+            old_sections: None,
             connections: Vec::new(),
             main: None,
         }

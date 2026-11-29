@@ -8,7 +8,7 @@
 //!
 //! The top-level docs stay within a word limit, and code never points at them.
 //!
-//! The tools of a project read nothing of `project.json` that the core does not use.
+//! `project.json` holds only what the core and the app use.
 
 #[cfg(test)]
 mod tests {
@@ -183,72 +183,38 @@ mod tests {
         Ok(())
     }
 
-    /// The fields of `ProjectFile` in `file`, its definition.
-    fn project_file_fields(file: &str) -> Vec<&str> {
+    /// The fields of `ProjectFile`, each read by the core or the app but `old_sections`, which an
+    /// older project keeps there until the runtime moves them.
+    const PROJECT_FILE_FIELDS: [&str; 6] = [
+        "format",
+        "extensions",
+        "tempo_map",
+        "old_sections",
+        "connections",
+        "main",
+    ];
+
+    /// The sections of a song once lived in `project.json`: the core stored them only to hand
+    /// them to the tools of the project. What a template needs belongs in a record of its tool,
+    /// so a new field of `project.json` is a choice made here, on purpose.
+    #[test]
+    fn project_json_holds_only_what_the_core_and_the_app_use() -> anyhow::Result<()> {
+        let file = fs::read_to_string(workspace_root().join("crates/core/src/project/file.rs"))?;
         let body = file
             .split("pub struct ProjectFile {")
             .nth(1)
             .unwrap_or_default();
-        let body = body.split("\n}").next().unwrap_or_default();
-        (body.lines())
-            .filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':'))
+        let fields: Vec<&str> = (body.split("\n}").next().unwrap_or_default().lines())
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//") && !line.starts_with('#'))
+            .filter_map(|line| line.trim_start_matches("pub ").split_once(':'))
             .map(|(name, _)| name)
-            .collect()
-    }
-
-    /// Whether `code` reads `.field`, not only writes it with `=`.
-    fn reads(code: &str, field: &str) -> bool {
-        let pattern = format!(".{field}");
-        code.match_indices(&pattern).any(|(at, _)| {
-            let rest = &code[at + pattern.len()..];
-            let longer = rest.starts_with(|next: char| next.is_alphanumeric() || next == '_');
-            let written =
-                (rest.trim_start().strip_prefix('=')).is_some_and(|after| !after.starts_with('='));
-            !longer && !written
-        })
-    }
-
-    /// The sections of a song once lived in `project.json`: the core stored them only to hand
-    /// them to the tools of the project. What a template needs belongs in a record of its tool.
-    /// `crates/typescript` hands the project to those tools, so it reads no field the core
-    /// does not read itself.
-    #[test]
-    fn tools_read_nothing_of_project_json_the_core_does_not_use() -> anyhow::Result<()> {
-        let definition = workspace_root().join("crates/core/src/project/file.rs");
-        let definition_text = fs::read_to_string(&definition)?;
-        let fields = project_file_fields(&definition_text);
-        assert!(fields.contains(&"tempo_map"), "no fields found: {fields:?}");
-        let code_of = |folder: &str| -> anyhow::Result<String> {
-            let mut code = String::new();
-            for path in files(&[folder])? {
-                if path.extension().is_some_and(|extension| extension == "rs")
-                    && !path.ends_with("crates/core/src/project/file.rs")
-                {
-                    code.push_str(&fs::read_to_string(&path)?);
-                }
-            }
-            Ok(code)
-        };
-        let (core, tools) = (
-            code_of("crates/core/src")?,
-            code_of("crates/typescript/src")?,
-        );
-        let unused: Vec<&str> = (fields.into_iter())
-            .filter(|field| reads(&tools, field) && !reads(&core, field))
             .collect();
-        assert!(
-            unused.is_empty(),
-            "tools of a project read {unused:?} of project.json, which the core does not use: keep it in the record of the tool that needs it"
+        assert_eq!(
+            fields, PROJECT_FILE_FIELDS,
+            "project.json holds only what the core and the app use: keep a tool's data in its record"
         );
         Ok(())
-    }
-
-    #[test]
-    fn storing_a_field_is_not_reading_it() {
-        assert!(!reads("self.project_file.sections = sections;", "sections"));
-        assert!(!reads("file.sections_shown", "sections"));
-        assert!(reads("file.sections == sections", "sections"));
-        assert!(reads("let spans = file.sections.spans();", "sections"));
     }
 
     #[test]

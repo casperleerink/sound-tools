@@ -127,10 +127,11 @@ const Sections = ({ page }: RulerProps) => {
   const runs = clock.tempo_map.time_signatures;
   const view = live.plane(PLANE);
   const sections = sectionsOf(song.state.sections);
+  const starts = barStarts(runs, end);
   return (
     <box>
       {sections.map((section, index) => {
-        const [from, to] = [barStarts(runs, end)[section.bar - 1] ?? end, barStarts(runs, end)[(sections[index + 1]?.bar ?? Infinity) - 1] ?? end];
+        const [from, to] = [starts[section.bar - 1] ?? end, starts[(sections[index + 1]?.bar ?? Infinity) - 1] ?? end];
         const mark: Mark = { kind: "section", bar: section.bar, tick: from };
         const key = `section-${section.bar}`;
         const moved = live.drag(key).dx.plus(from);
