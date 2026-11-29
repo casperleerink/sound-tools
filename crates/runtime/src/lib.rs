@@ -306,11 +306,11 @@ pub fn open_with_loaded(
     extensions: Option<FirstLoad>,
 ) -> Result<(Project, Option<Extensions>)> {
     let (registry, extensions) = registry_of(plugins, extensions)?;
+    templates::move_sections(folder, &registry)?;
     let mut project = Project::open(folder, registry, control)?;
     if let Some(extensions) = &extensions {
         extensions.report(&mut project);
     }
-    templates::move_sections(&mut project)?;
     Ok((project, extensions))
 }
 

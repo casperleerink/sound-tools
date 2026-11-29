@@ -51,11 +51,6 @@ export interface ToolSpec<S extends Fields, I extends Inputs, M, K extends Child
    */
   children?: K & LiteralTools<K>;
   /**
-   * The fields that hold what was made with it, not its setup, such as the sections of a song:
-   * a template of the project's tools alone leaves them out.
-   */
-  content?: readonly (keyof NoInfer<S>)[];
-  /**
    * What the control loop and the view of an instance keep, and nothing saves: positions of
    * a simulation, the last thing played. Made new for each instance, and when the code loads.
    */

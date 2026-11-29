@@ -141,7 +141,7 @@ const MAX_SOUNDS = 256;
 /** Every key of a tool, so a misspelled or an old one is a problem instead of left out. */
 const KEYS = {
   name: true, title: true, when: true, doc: true, voices: true, state: true, inputs: true, outputs: true, sound: true,
-  behaviour: true, children: true, content: true, memory: true, tick: true, view: true, actions: true, onKey: true,
+  behaviour: true, children: true, memory: true, tick: true, view: true, actions: true, onKey: true,
   keys: true, globalKeys: true, onNotes: true, onTake: true,
 } satisfies Record<keyof Spec, true>;
 /** The keys the app keeps, on macOS and elsewhere: no tool takes them. */
@@ -316,7 +316,6 @@ function described(spec: Spec, file: string) {
       on_take: spec.onTake !== undefined,
       behaviour: spec.behaviour !== undefined,
       children: spec.children,
-      content: spec.content ?? [],
     },
     sounds,
     view,

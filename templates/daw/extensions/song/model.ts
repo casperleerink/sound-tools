@@ -14,7 +14,7 @@ export const fields = {
   solo: list(text(), { max: 64 }),
   sidechains: list({ effect: text(), from: text(), tap: choice({ options: ["pre_fx", "post_fx", "post_fader"], default: "post_fader" }) }, { max: 64 }),
   limit_off: boolean({ default: false }),
-  sections: list({ bar: number({ min: 1, max: 100_000, integer: true }), name: text() }, { max: 256 }),
+  sections: list({ bar: number({ min: 1, max: 100_000, integer: true }), name: text() }, { max: 256, content: true }),
 };
 
 /** What shows under the timeline, one at a time: a track's or a return's panel, the master's, a clip's notes or the mixer. */

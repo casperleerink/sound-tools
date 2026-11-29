@@ -493,6 +493,12 @@ impl Registry {
         self.tools.get(tool)
     }
 
+    /// Whether a record of `tool` with this `state` loads, as a file of it is checked.
+    pub fn accepts(&self, tool: &str, state: serde_json::Value) -> bool {
+        self.definition(tool)
+            .is_some_and(|definition| (definition.decode)(state).is_ok())
+    }
+
     /// The extensions of the runtime, which `project.json` enables. A tool of the project has
     /// none.
     pub fn extensions(&self) -> BTreeSet<&'static str> {

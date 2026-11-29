@@ -2243,6 +2243,7 @@ fn field_schema(field: &Field) -> Option<Value> {
             label,
             default,
             pattern: true,
+            ..
         } => {
             json!({ "type": "array", "items": field_schema(item)?, "maxItems": max, "default": default, "title": label, "x-pattern": true })
         }

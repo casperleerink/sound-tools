@@ -90,9 +90,6 @@ pub(crate) struct ToolInfo {
     /// The tools of its children by name, when it names them. An empty map allows none.
     #[serde(default)]
     pub children: Option<Named<String>>,
-    /// See [`sound_core::JsonTool::content_fields`].
-    #[serde(default)]
-    pub content: Vec<String>,
 }
 
 /// Something a tool does on a key, as its code declares it.
@@ -177,6 +174,9 @@ pub(crate) enum Field {
         /// Made by `pattern`: a card shows it as a row of steps.
         #[serde(default)]
         pattern: bool,
+        /// See [`sound_core::JsonTool::content_fields`].
+        #[serde(default)]
+        content: bool,
     },
     /// An item of a list that holds several fields.
     Object { fields: Named<Field> },
@@ -936,7 +936,10 @@ impl Sounds {
                 .map(|(name, _)| name.clone())
                 .filter(|name| !name.ends_with(ANY_NAME))
                 .collect(),
-            content_fields: info.content.clone(),
+            content_fields: (info.fields.0.iter())
+                .filter(|(_, field)| matches!(field, Field::List { content: true, .. }))
+                .map(|(name, _)| name.clone())
+                .collect(),
             end: None,
         }
     }

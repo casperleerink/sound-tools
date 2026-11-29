@@ -1,22 +1,22 @@
 //! What a project made by an older release keeps where this one does not look, moved once as
 //! it opens.
 
+use std::path::{Path, PathBuf};
+
 use anyhow::{Context as _, Result};
-use serde_json::{Value, json};
-use sound_core::{Changes, InstanceId, Project};
+use serde_json::Value;
+use sound_core::Registry;
 
 use crate::PROJECT_FILE;
 
-/// Moves the `sections` that `project.json` held before the song kept them into the record of
-/// the song, with those the record has winning at their bar, once the song's code takes them.
-/// Until then they stay where they are, which the core keeps unread, so none is lost and the
-/// song plays on. The song is the one `main` names, else the only one at the top.
-pub(crate) fn move_sections(project: &mut Project) -> Result<()> {
-    let file = project.root().join(PROJECT_FILE);
-    let Ok(text) = std::fs::read_to_string(&file) else {
-        return Ok(());
-    };
-    let Ok(mut project_file) = serde_json::from_str::<Value>(&text) else {
+/// Moves the `sections` that `project.json` in `folder` held before the song kept them into
+/// the record of the song, with those the record has winning at their bar, once the song's
+/// code takes them. Until then they stay where they are, which the core keeps unread, so none
+/// is lost and the song plays on. The song is the one `main` names, else the only one at the
+/// top. Before the project opens, so the move is part of opening and no point of its own.
+pub(crate) fn move_sections(folder: &Path, registry: &Registry) -> Result<()> {
+    let file = folder.join(PROJECT_FILE);
+    let Some(mut project_file) = read(&file) else {
         return Ok(());
     };
     let Some(sections) = project_file
@@ -25,21 +25,18 @@ pub(crate) fn move_sections(project: &mut Project) -> Result<()> {
     else {
         return Ok(());
     };
-    let songs: Vec<&InstanceId> = (project.instances())
-        .filter(|(id, tool)| *tool == "song" && id.parent().is_none())
-        .map(|(id, _)| id)
-        .collect();
+    let songs = songs(folder);
     let main = songs
         .iter()
-        .find(|id| Some(id.as_str()) == project_file["main"].as_str());
-    let Some(song) = main
-        .or(songs.first().filter(|_| songs.len() == 1))
-        .map(|id| (*id).clone())
+        .find(|(name, _, _)| Some(name.as_str()) == project_file["main"].as_str());
+    let Some((_, path, mut record)) = main.or(songs.first().filter(|_| songs.len() == 1)).cloned()
     else {
         return Ok(());
     };
-    let mut state: Value = serde_json::from_str(&project.state_json(&song).unwrap_or_default())?;
-    let kept = state["sections"].as_array().cloned().unwrap_or_default();
+    let kept = record["state"]["sections"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let mut merged = kept.clone();
     let old = sections.as_array().into_iter().flatten();
     merged.extend(
@@ -47,32 +44,40 @@ pub(crate) fn move_sections(project: &mut Project) -> Result<()> {
             .cloned(),
     );
     merged.sort_by_key(|section| section["bar"].as_u64());
-    let mut changed = vec![file.clone()];
     if merged != kept {
-        state["sections"] = Value::Array(merged);
-        if project
-            .set_json(&mut Changes::new(), song.clone(), "song", state.clone())
-            .is_err()
-        {
+        record["state"]["sections"] = Value::Array(merged);
+        if !registry.accepts("song", record["state"].clone()) {
             return Ok(());
         }
-        let record = project
-            .root()
-            .join("state")
-            .join(song.as_str())
-            .join("instance.json");
-        let moved = json!({ "tool": "song", "state": state }).to_string();
-        sound_core::write_atomically(&record, moved.as_bytes())
-            .with_context(|| format!("could not write {}", record.display()))?;
-        changed.push(record);
+        sound_core::write_atomically(&path, record.to_string().as_bytes())
+            .with_context(|| format!("could not write {}", path.display()))?;
     }
     sound_core::write_atomically(
         &file,
         serde_json::to_string_pretty(&project_file)?.as_bytes(),
     )
-    .with_context(|| format!("could not write {}", file.display()))?;
-    project.apply_outside_changes(&changed)?;
-    Ok(())
+    .with_context(|| format!("could not write {}", file.display()))
+}
+
+fn read(path: &Path) -> Option<Value> {
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// The songs at the top of the project in `folder`: name, record file and record.
+fn songs(folder: &Path) -> Vec<(String, PathBuf, Value)> {
+    let Ok(entries) = std::fs::read_dir(folder.join("state")) else {
+        return Vec::new();
+    };
+    let mut songs: Vec<_> = (entries.flatten())
+        .map(|entry| entry.path().join("instance.json"))
+        .filter_map(|path| {
+            let name = path.parent()?.file_name()?.to_str()?.to_string();
+            let record = read(&path).filter(|record| record["tool"] == "song")?;
+            Some((name, path, record))
+        })
+        .collect();
+    songs.sort_by(|a, b| a.0.cmp(&b.0));
+    songs
 }
 
 #[cfg(test)]
@@ -82,6 +87,8 @@ mod tests {
     use std::path::Path;
 
     use plugin_host::{Plugins, ScanCache, ScanCommand};
+    use serde_json::json;
+    use sound_core::{InstanceId, Project};
 
     use super::*;
 
@@ -120,10 +127,12 @@ mod tests {
         json!([{ "bar": 1, "name": "Intro" }, { "bar": 9, "name": "Chorus" }])
     }
 
+    /// As part of opening: the first undo is not the move.
     #[test]
     fn the_sections_of_an_older_project_move_into_its_song() {
         let (folder, project) = older(None, None);
         assert_eq!(project.problems(), []);
+        assert_eq!(project.undo_label(), None);
         let song = project
             .state_json(&InstanceId::new("song").unwrap())
             .unwrap();
@@ -142,7 +151,7 @@ mod tests {
             .find(|(path, _)| *path == "extensions/song/model.ts")
             .unwrap();
         let without = model.replace(
-            "  sections: list({ bar: number({ min: 1, max: 100_000, integer: true }), name: text() }, { max: 256 }),\n",
+            "  sections: list({ bar: number({ min: 1, max: 100_000, integer: true }), name: text() }, { max: 256, content: true }),\n",
             "",
         );
         assert_ne!(without, *model);
