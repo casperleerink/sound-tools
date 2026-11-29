@@ -94,13 +94,13 @@ test("a time signature changes only its bars: a shorter bar loses its last beats
   expect([f.steps.length, new Set(f.steps)]).toEqual([steps, new Set(["Change the time signature"])]);
 });
 
-test("the last bars in another time signature leave none of the old after the end, and a press in the beats they gain opens a clip after the one there", () => {
+test("the last bars in another time signature leave none of the old after the end, and a press in the beats they gain opens the staff's clip, grown to the end", () => {
   const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR)])] });
   const edits = scoreEdits(f.song);
   edits.signature(4, 4, "5/4");
   expect(f.piece.tempo_map.time_signatures).toEqual([{ signature: "4/4", bars: 3 }, { signature: "5/4", bars: 1 }]);
   edits.openMusic("t00", 4 * BAR + BEAT / 2);
-  expect(childOf(f.self, 0, 2)).toMatchObject({ state: { start: 4 * BAR, length: BEAT } });
+  expect([f.memory.below, childOf(f.self, 0, 1)]).toMatchObject([{ kind: "editor", clip: "t00/music" }, { state: { start: 0, length: 4 * BAR + BEAT } }]);
 });
 
 test("a staff's notes closed, Delete takes no clip the score does not draw; a chosen section takes the key from the chosen bars", () => {
@@ -173,11 +173,11 @@ test("a bar added at the end line makes the piece longer, also when its music en
   expect(edits.end()).toBe(5 * BAR);
 });
 
-test("a bar added after the last keeps the last clip's end, so its last note does not ring on, and an empty clip holds the end line", () => {
+test("a bar added after the last grows the staff's clip to the end line, and its last note does not ring on", () => {
   const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [{ start: 3 * BAR, length: 2 * BAR, pitch: 60, velocity: 100 }])])] });
   const edits = scoreEdits(f.song);
   edits.addBars(4, 1, true);
-  expect(childOf(f.self, 0, 1)).toMatchObject({ state: { length: 4 * BAR } });
+  expect(childOf(f.self, 0, 1)).toMatchObject({ state: { length: 5 * BAR, notes: [{ start: 3 * BAR, length: BAR }] } });
   expect(edits.end()).toBe(5 * BAR);
 });
 
@@ -209,13 +209,15 @@ test("taking out the bar of the last clip moves the end line one bar, and no not
   const edits = scoreEdits(f.song);
   edits.removeBars(3, 3);
   expect(edits.end()).toBe(2 * BAR);
-  expect(childOf(f.self, 0, 1)).toMatchObject({ state: { length: BAR } });
+  expect(childOf(f.self, 0, 1)).toMatchObject({ state: { length: 2 * BAR, notes: [{ ...held, length: BAR }] } });
 });
 
-test("a press after a clip that is as long as its notes opens what is there, not that clip", () => {
-  const f = fakeSong({ children: [trackOf("t00", [clipOf("short", 0, null, [{ start: 0, length: BEAT, pitch: 60, velocity: 100 }]), clipOf("long", 4 * BAR, 4 * BAR)])] });
+test("a press opens a staff's clips made one, from the start to the end, with all their notes", () => {
+  const note = { start: 0, length: BEAT, pitch: 60, velocity: 100 };
+  const f = fakeSong({ children: [trackOf("t00", [clipOf("short", 0, null, [note]), clipOf("long", 4 * BAR, 4 * BAR, [note])])] });
   scoreEdits(f.song).openMusic("t00", 4 * BAR + BEAT);
-  expect(f.memory.below).toEqual({ kind: "editor", clip: "t00/long" });
+  expect(f.memory.below).toEqual({ kind: "editor", clip: "t00/short" });
+  expect((f.self as { children: { children: unknown[] }[] }).children[0]?.children).toMatchObject([{ tool: "fader" }, { name: "short", state: { start: 0, length: 8 * BAR, notes: [note, { ...note, start: 4 * BAR }] } }]);
 });
 
 test("a piece with no music still gains and loses bars, and a press past its end makes no clip", () => {
@@ -229,13 +231,13 @@ test("a piece with no music still gains and loses bars, and a press past its end
   expect(f.memory.below).toBe(null);
 });
 
-test("a press on a staff opens the notes there, in a new clip from that bar to the end when there is none", () => {
+test("a press on a staff opens its notes, in a new clip over the whole piece when it has none", () => {
   const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR)]), trackOf("t01")] });
   const edits = scoreEdits(f.song);
   edits.openMusic("t00", 2 * BAR + 100);
   expect(f.memory.below).toEqual({ kind: "editor", clip: "t00/music" });
   edits.openMusic("t01", 2 * BAR + 100);
-  expect(f.memory.below).toEqual({ kind: "editor", clip: "t01/clip" });
+  expect(f.memory.below).toEqual({ kind: "editor", clip: "t01/music" });
   expect(childOf(f.self, 1, 1)).toMatchObject({ state: { start: 0, length: 4 * BAR } });
 });
 
@@ -308,6 +310,20 @@ test("beats pasted on another beat replace only as many beats as were copied", (
   expect(f.memory.passage).toEqual({ from: 2 * BAR + BEAT, to: 2 * BAR + 3 * BEAT, staves: staff });
 });
 
+test("a copy takes a take recorded over the staff's clip along, and a paste leaves the staff one clip", () => {
+  const note = (start: number, pitch: number) => ({ start, length: BEAT, pitch, velocity: 100 });
+  const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [note(BAR, 60)]), clipOf("take", BAR, BAR, [note(BEAT, 64)])])] });
+  const edits = scoreEdits(f.song);
+  edits.choose(2, false, "t00");
+  edits.copy(chosenPassage(f.song)!);
+  edits.choose(3, false, "t00");
+  edits.paste(chosenPassage(f.song)!);
+  expect((f.self as { children: { children: unknown[] }[] }).children[0]?.children).toMatchObject([
+    { tool: "fader" },
+    { name: "music", state: { start: 0, length: 4 * BAR, notes: [note(BAR, 60), note(BAR + BEAT, 64), note(2 * BAR, 60), note(2 * BAR + BEAT, 64)] } },
+  ]);
+});
+
 test("a pasted passage brings its pedal and lanes, and what plays after it goes on as it did", () => {
   const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 5 * BAR)])] });
   const clip = () => (childOf(f.self, 0, 1) as { state: Music }).state;
@@ -326,13 +342,13 @@ test("a pasted passage brings its pedal and lanes, and what plays after it goes 
   expect(clip().controllers).toEqual({ 11: [{ tick: BAR + BEAT, value: 100 }, { tick: 3 * BAR - 1, value: 100 }, { tick: 3 * BAR + BEAT, value: 100 }, { tick: 4 * BAR - 1, value: 100 }] });
 });
 
-test("a passage duplicated past the end lands right after it, in a clip of its own, the piece longer and it chosen", () => {
+test("a passage duplicated past the end lands right after it, the staff's clip and the piece longer, and it chosen", () => {
   const note = { start: 7 * BAR, length: BAR, pitch: 60, velocity: 100 };
   const f = songOf();
   (childOf(f.self, 0, 1) as { state: { notes: unknown[] } }).state.notes.push(note);
   const edits = scoreEdits(f.song);
   edits.choose(8, false, "t00");
   expect(press(f.song, "cmd-d")).toBe("duplicate_passage");
-  expect(childOf(f.self, 0, 2)).toMatchObject({ state: { start: 8 * BAR, length: BAR, notes: [{ ...note, start: 0 }] } });
+  expect(childOf(f.self, 0, 1)).toMatchObject({ state: { start: 0, length: 9 * BAR, notes: [note, { ...note, start: 8 * BAR }] } });
   expect([edits.end(), f.memory.passage]).toEqual([9 * BAR, { from: 8 * BAR, to: 9 * BAR, staves: { from: "t00", to: "t00" } }]);
 });

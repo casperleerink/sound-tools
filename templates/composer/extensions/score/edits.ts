@@ -2,12 +2,11 @@
 // out and cleared, tempo marks, rit. and accel., fermatas and time signatures typed on the music,
 // and an instrument's notes opened. Each is one undo step, the tempo map and the records together.
 import { tempoSteps, type Frozen, type TempoMap } from "../sdk";
-import { freeName } from "../track";
-import { addClip, choose, lengthOf } from "../song/clips";
+import { choose, lengthOf } from "../song/clips";
 import { FASTEST, SLOWEST } from "../song/marks";
 import { isRow, rowsOf, type Memory, type Song } from "../song/model";
 import { barAt, tickOfBar } from "../song/time";
-import { playedIn, putIn } from "./passage";
+import { isOneClip, oneClip, playedIn, putIn } from "./passage";
 import { beatOf, endLine, inSignature, moveMusic, pieceEnd, placesOf, retimed, signatureOf, ticksOfSignature, withBars } from "./bars";
 
 type Changes = TempoMap["tempo_changes"];
@@ -109,16 +108,11 @@ export const scoreEdits = (song: Song) => {
     clock.update(label, (draft) => Object.assign(draft, piece));
     song.update(label, ({ children }) => {
       moveMusic(children, from, by);
-      // The end line moves by the bars too: held by an empty clip at the end, else a new one on the first instrument, so no note plays longer.
-      const rows = children.filter(isRow);
-      const clips = rows.flatMap((row) => row.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])));
-      const reach = Math.max(0, ...clips.map((clip) => clip.start + lengthOf(clip)));
+      // The end line moves by the bars too: each instrument's clip reaches it.
+      const clips = children.filter(isRow).flatMap((row) => row.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])));
       const ends = [...clips.map((clip) => clip.start + lengthOf(clip)), ...audio.map(({ start, length }) => (retimed(start, from, by) ?? from) + length)];
       if (ends.length > 0 && endLine(ends, piece.tempo_map.time_signatures) >= last + by) return;
-      const empty = clips.find((clip) => clip.start + lengthOf(clip) === reach && clip.notes.length === 0 && [clip.pedal, clip.bend, clip.mod_wheel, clip.pressure].every((points) => !points?.length) && Object.keys(clip.controllers ?? {}).length === 0);
-      const first = children.find((child) => child.tool === "track");
-      if (empty) empty.length = last + by - empty.start;
-      else if (first?.tool === "track") first.children.push({ name: freeName(first.children.map((child) => child.name), "music"), tool: "timeline", state: { start: reach, length: last + by - reach, notes: [] } });
+      children.forEach((child) => child.tool === "track" && oneClip(child, last + by));
     });
   };
   /** What the passage holds: its length, and what each of its instruments' staves plays. */
@@ -128,20 +122,21 @@ export const scoreEdits = (song: Song) => {
   };
   /** `copied` put from `from`, from the staff `top` down over the instruments, as one undo step, and chosen. */
   const put = (label: string, copied: NonNullable<Memory["copiedPassage"]>, from: number, top: string) => {
+    const last = end();
     const rows = rowsOf(song.children, song.state.order);
     const targets = rows.slice(Math.max(rows.findIndex((row) => row.name === top), 0)).filter((row) => row.tool === "track").slice(0, copied.staves.length).map((row) => row.name);
     if (targets.length === 0) return;
     song.update(label, ({ children }) =>
       targets.forEach((name, index) => {
         const staff = children.find((child) => child.name === name);
-        if (staff?.tool === "track") putIn(staff, from, copied.length, copied.staves[index] ?? null);
+        if (staff?.tool === "track") putIn(staff, from, copied.length, copied.staves[index] ?? null, last);
       }));
     memory.passage = { from, to: from + copied.length, staves: { from: targets[0]!, to: targets.at(-1)! } };
   };
   /** Nothing played in the passage's staves, and a note ringing into it cut short; the bars stay. */
   const clear = (label: string, passage: Passage) => {
-    const { from, to } = passage;
-    song.update(label, ({ children }) => children.forEach((staff) => staff.tool === "track" && passage.staves.includes(staff.name) && putIn(staff, from, to - from, null)));
+    const [{ from, to }, last] = [passage, end()];
+    song.update(label, ({ children }) => children.forEach((staff) => staff.tool === "track" && passage.staves.includes(staff.name) && putIn(staff, from, to - from, null, last)));
   };
   return {
     /** Where the piece ends: the final bar line. */
@@ -298,20 +293,15 @@ export const scoreEdits = (song: Song) => {
       // The beats move; the chosen bars stay chosen, whole.
       if (chosen && memory.passage) memory.passage = { ...memory.passage, from: tickOfBar(runs(), chosen.first), to: tickOfBar(runs(), chosen.last + 1) };
     },
-    /** The notes of `track` at `tick`, open in the editor below: of the clip there, or of a new one from that bar to the end of the piece. */
+    /** The notes of `track` open in the editor below, when `tick` is in the piece: of its one clip, made first. */
     openMusic(track: string, tick: number) {
-      const owner = song.children.find((child) => child.name === track);
-      if (owner?.tool !== "track" || tick >= end()) return;
-      const clips = owner.children.flatMap((child) => (child.tool === "timeline" ? [child] : []));
-      const here = clips.find((clip) => clip.state.start <= tick && tick < clip.state.start + lengthOf(clip.state));
-      let key = here ? `${track}/${here.name}` : undefined;
-      if (!key) {
-        // From its bar, or where a clip in it ends, as one does where a bar grew.
-        const start = clips.length === 0 ? 0 : Math.max(barAt(runs(), tick).start, ...clips.map((clip) => clip.state.start + lengthOf(clip.state)).filter((each) => each <= tick));
-        const later = clips.map((clip) => clip.state.start).filter((each) => each > start);
-        key = addClip(song, track, start, Math.min(end(), ...later) - start);
-      }
-      if (!key) return;
+      const last = end();
+      const clipsOf = () => song.children.flatMap((child) => (child.name === track && child.tool === "track" ? child.children.flatMap((each) => (each.tool === "timeline" ? [each] : [])) : []));
+      if (tick >= last || !song.children.some((child) => child.name === track && child.tool === "track")) return;
+      if (!isOneClip(clipsOf().map((clip) => clip.state), last)) song.update("Edit the notes", ({ children }) => children.forEach((child) => child.name === track && child.tool === "track" && oneClip(child, last)));
+      const clip = clipsOf()[0];
+      if (!clip) return;
+      const key = `${track}/${clip.name}`;
       choose(song, [key]);
       memory.below = { kind: "editor", clip: key };
       memory.notes = [];
