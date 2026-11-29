@@ -42,13 +42,13 @@ export type Memory = {
   /** The mark of the score whose value is typed where it stands: a tempo, where a rit. or an accel. goes, a time signature. */
   typing: { kind: "tempo"; tick: number } | { kind: "target"; tick: number; end?: number } | { kind: "signature"; bar: number; last: number } | null;
   /**
-   * The chosen passage of the score: from a beat line to before a later one, in ticks, its staves
-   * by name, where the choice started and where it goes to, either way, every staff when `staves`
+   * The chosen passage of the score: from a beat line to before a later one, in ticks, its tracks
+   * by name, where the choice started and where it goes to, either way, every track when `tracks`
    * is null, and on an open track its pitches: then it holds only the notes of those.
    */
-  passage: { from: number; to: number; staves: { from: string; to: string } | null; pitches: Pitches | null } | null;
-  /** The copied passage of the score: how many ticks it lasts, what each staff plays from its start, and the pitches it was of. */
-  copiedPassage: { length: number; staves: Music[]; pitches: Pitches | null } | null;
+  passage: { from: number; to: number; tracks: { from: string; to: string } | null; pitches: Pitches | null } | null;
+  /** The copied passage of the score: how many ticks it lasts, what each track plays from its start, and the pitches it was of. */
+  copiedPassage: { length: number; tracks: Music[]; pitches: Pitches | null } | null;
   /** The tracks the score shows open, tall enough to choose, add and move single notes. */
   open: string[];
   /** The chosen mark of the ruler, points of a lane and effect of a panel: delete and the keys act on it. */

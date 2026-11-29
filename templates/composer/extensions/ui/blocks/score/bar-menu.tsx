@@ -11,7 +11,7 @@ export type Score = { end: number; edits: ReturnType<typeof scoreEdits> };
 const [HERE, ONLY] = ["There is one here already", "The piece needs a bar"];
 
 /** What a passage is called: its bars, or its beats. */
-export function passageName(runs: Page["song"]["clock"]["tempo_map"]["time_signatures"], { from, to, first, last, whole }: Omit<Passage, "staves">) {
+export function passageName(runs: Page["song"]["clock"]["tempo_map"]["time_signatures"], { from, to, first, last, whole }: Omit<Passage, "tracks">) {
   if (whole) return first === last ? `Bar ${first}` : `Bars ${first} to ${last}`;
   const [one, other] = [beatAt(runs, from).number, beatAt(runs, to - 1).number];
   if (first !== last) return `Bar ${first} beat ${one} to bar ${last} beat ${other}`;
@@ -24,7 +24,7 @@ export const BarMenu = ({ page, score, id, open = "menu" }: { page: Page; score:
   const { clock, memory } = song;
   const runs = clock.tempo_map.time_signatures;
   // The right press that opens it chooses its bar first, so the menu is there before a bar is.
-  const chosen = chosenPassage(song) ?? { from: 0, to: tickOfBar(runs, 2), first: 1, last: 1, whole: true, staves: [], pitches: null };
+  const chosen = chosenPassage(song) ?? { from: 0, to: tickOfBar(runs, 2), first: 1, last: 1, whole: true, tracks: [], pitches: null };
   const { from, to, first, last, whole } = chosen;
   const held = beatAt(runs, to - 1).start;
   const fermata = (clock.tempo_map.fermatas ?? []).some((each) => each.tick === held);

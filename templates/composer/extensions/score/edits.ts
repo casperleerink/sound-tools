@@ -66,7 +66,7 @@ export function beatAt(runs: Read["time_signatures"], tick: number) {
   return { start, end: Math.min(start + beat, bar.end), number: (start - bar.start) / beat + 1 };
 }
 
-/** The chosen passage of the piece: from where to before where, in its piece; the bars it is in, from 1; whether it is whole bars; its staves, the top first; and its pitches, if only some. */
+/** The chosen passage of the piece: from where to before where, in its piece; the bars it is in, from 1; whether it is whole bars; its tracks, the top first; and its pitches, if only some. */
 export function chosenPassage({ memory: { passage }, children, clock: { tempo_map }, state }: Pick<Song, "memory" | "children" | "clock" | "state">) {
   const end = pieceEnd(children, tempo_map);
   if (!passage || passage.from >= end) return null;
@@ -74,9 +74,9 @@ export function chosenPassage({ memory: { passage }, children, clock: { tempo_ma
   const [from, to] = [passage.from, Math.min(passage.to, end)];
   const [first, last] = [barAt(runs, from).bar, barAt(runs, to - 1).bar];
   const names = rowsOf(children, state.order).map((row) => row.name);
-  const [top, bottom] = passage.staves ? [names.indexOf(passage.staves.from), names.indexOf(passage.staves.to)] : [-1, -1];
-  const staves = top < 0 || bottom < 0 ? names : names.slice(Math.min(top, bottom), Math.max(top, bottom) + 1);
-  return { from, to, first, last, whole: from === tickOfBar(runs, first) && to === tickOfBar(runs, last + 1), staves, pitches: passage.pitches };
+  const [top, bottom] = passage.tracks ? [names.indexOf(passage.tracks.from), names.indexOf(passage.tracks.to)] : [-1, -1];
+  const tracks = top < 0 || bottom < 0 ? names : names.slice(Math.min(top, bottom), Math.max(top, bottom) + 1);
+  return { from, to, first, last, whole: from === tickOfBar(runs, first) && to === tickOfBar(runs, last + 1), tracks, pitches: passage.pitches };
 }
 export type Passage = NonNullable<ReturnType<typeof chosenPassage>>;
 
@@ -115,32 +115,32 @@ export const scoreEdits = (song: Song) => {
       children.forEach((child) => child.tool === "track" && oneClip(child, last + by));
     });
   };
-  /** What the passage holds: its length, and what each of its instruments' staves plays. */
+  /** What the passage holds: its length, and what each of its instruments' tracks plays. */
   const take = (passage: Passage): NonNullable<Memory["copiedPassage"]> => {
     const { from, to, pitches } = passage;
-    return { length: to - from, staves: passage.staves.flatMap((name) => song.children.filter((child) => child.name === name && child.tool === "track").map((staff) => playedIn(staff, from, to, pitches))), pitches };
+    return { length: to - from, tracks: passage.tracks.flatMap((name) => song.children.filter((child) => child.name === name && child.tool === "track").map((track) => playedIn(track, from, to, pitches))), pitches };
   };
   /**
-   * `copied` put from `from`, from the staff `top` down over the instruments, in place of what was
+   * `copied` put from `from`, from the track `top` down over the instruments, in place of what was
    * there or with `adds` added, as one undo step with the passage `cleared` first, and chosen.
    */
   const put = (label: string, copied: NonNullable<Memory["copiedPassage"]>, from: number, top: string, adds = false, cleared: Passage | null = null) => {
     const last = end();
     const rows = rowsOf(song.children, song.state.order);
-    const targets = rows.slice(Math.max(rows.findIndex((row) => row.name === top), 0)).filter((row) => row.tool === "track").slice(0, copied.staves.length).map((row) => row.name);
+    const targets = rows.slice(Math.max(rows.findIndex((row) => row.name === top), 0)).filter((row) => row.tool === "track").slice(0, copied.tracks.length).map((row) => row.name);
     if (targets.length === 0) return;
     song.update(label, ({ children }) => {
       if (cleared) clearIn(children, cleared, last);
       targets.forEach((name, index) => {
-        const staff = children.find((child) => child.name === name);
-        if (staff?.tool === "track") putIn(staff, from, copied.length, copied.staves[index] ?? null, last, { pitches: copied.pitches, adds });
+        const track = children.find((child) => child.name === name);
+        if (track?.tool === "track") putIn(track, from, copied.length, copied.tracks[index] ?? null, last, { pitches: copied.pitches, adds });
       });
     });
-    memory.passage = { from, to: from + copied.length, staves: { from: targets[0]!, to: targets.at(-1)! }, pitches: copied.pitches };
+    memory.passage = { from, to: from + copied.length, tracks: { from: targets[0]!, to: targets.at(-1)! }, pitches: copied.pitches };
   };
-  /** Nothing played in the passage's staves of `children`, or of its pitches, and a note ringing into it cut short; the bars stay. */
-  const clearIn = (children: Draft["children"], { from, to, pitches, staves }: Passage, last: number) =>
-    children.forEach((staff) => staff.tool === "track" && staves.includes(staff.name) && putIn(staff, from, to - from, null, last, { pitches, adds: false }));
+  /** Nothing played in the passage's tracks of `children`, or of its pitches, and a note ringing into it cut short; the bars stay. */
+  const clearIn = (children: Draft["children"], { from, to, pitches, tracks }: Passage, last: number) =>
+    children.forEach((child) => child.tool === "track" && tracks.includes(child.name) && putIn(child, from, to - from, null, last, { pitches, adds: false }));
   const clear = (label: string, passage: Passage) => {
     const last = end();
     song.update(label, ({ children }) => clearIn(children, passage, last));
@@ -151,38 +151,38 @@ export const scoreEdits = (song: Song) => {
   const onClip = (label: string, track: string, edit: (notes: Note[]) => Note[]) => {
     const last = end();
     song.update(label, ({ children }) =>
-      children.forEach((staff) => {
-        if (staff.tool !== "track" || staff.name !== track) return;
-        const clip = oneClip(staff, last);
+      children.forEach((child) => {
+        if (child.tool !== "track" || child.name !== track) return;
+        const clip = oneClip(child, last);
         clip.notes = edit(clip.notes);
       }));
   };
   return {
     /** Where the piece ends: the final bar line. */
     end,
-    /** Bar `bar` alone chosen on `staff`, or every staff; with `extend`, the chosen passage grown over it. */
-    choose(bar: number, extend = false, staff: string | null = null) {
+    /** Bar `bar` alone chosen on `track`, or every track; with `extend`, the chosen passage grown over it. */
+    choose(bar: number, extend = false, track: string | null = null) {
       const was = extend ? memory.passage : null;
       const [from, to] = [tickOfBar(runs(), bar), tickOfBar(runs(), bar + 1)];
-      memory.passage = { from: Math.min(from, was?.from ?? from), to: Math.max(to, was?.to ?? to), staves: staff === null ? null : { from: was?.staves ? was.staves.from : staff, to: staff }, pitches: null };
+      memory.passage = { from: Math.min(from, was?.from ?? from), to: Math.max(to, was?.to ?? to), tracks: track === null ? null : { from: was?.tracks ? was.tracks.from : track, to: track }, pitches: null };
       [memory.mark, memory.notes] = [null, []];
     },
-    /** Bar `bar` on `staff`, or every staff, chosen for its menu, unless it is in the chosen passage. */
-    chooseForMenu(bar: number, staff: string | null = null) {
+    /** Bar `bar` on `track`, or every track, chosen for its menu, unless it is in the chosen passage. */
+    chooseForMenu(bar: number, track: string | null = null) {
       const chosen = chosenPassage(song);
-      if (!chosen || bar < chosen.first || bar > chosen.last || (staff !== null && !chosen.staves.includes(staff))) this.choose(bar, false, staff);
+      if (!chosen || bar < chosen.first || bar > chosen.last || (track !== null && !chosen.tracks.includes(track))) this.choose(bar, false, track);
     },
-    /** The beats, or the bars with `bars`, from the one at `from` to the one at `to`, either way, chosen on the staves `staves`, or every staff, of only `pitches` if given. */
-    chooseAcross(from: number, to: number, staves: { from: string; to: string } | null = null, bars = false, pitches: Pitches | null = null) {
+    /** The beats, or the bars with `bars`, from the one at `from` to the one at `to`, either way, chosen on the tracks `tracks`, or every track, of only `pitches` if given. */
+    chooseAcross(from: number, to: number, tracks: { from: string; to: string } | null = null, bars = false, pitches: Pitches | null = null) {
       const span = (tick: number) => (bars ? barAt : beatAt)(runs(), Math.min(Math.max(tick, 0), end() - 1));
       const [one, other] = [span(from), span(to)];
-      memory.passage = { from: Math.min(one.start, other.start), to: Math.max(one.end, other.end), staves, pitches };
+      memory.passage = { from: Math.min(one.start, other.start), to: Math.max(one.end, other.end), tracks, pitches };
       [memory.mark, memory.notes] = [null, []];
     },
     /** The note `note` of `track` chosen, its beats at its pitch; with `extend`, the chosen notes of `track` grown over it. */
     chooseNote(track: string, note: Note, extend = false) {
       const was = memory.passage;
-      const same = extend && was?.pitches && was.staves?.from === track && was.staves.to === track ? was : null;
+      const same = extend && was?.pitches && was.tracks?.from === track && was.tracks.to === track ? was : null;
       const [low, high] = same?.pitches ? [Math.min(same.pitches.low, note.pitch), Math.max(same.pitches.high, note.pitch)] : [note.pitch, note.pitch];
       this.chooseAcross(Math.min(note.start, same?.from ?? note.start), Math.max(note.start + note.length - 1, (same?.to ?? 0) - 1), { from: track, to: track }, false, { low, high });
     },
@@ -192,17 +192,17 @@ export const scoreEdits = (song: Song) => {
      */
     move(passage: Passage, ticks: number, tracks: number, semitones: number, copy: boolean) {
       const names = instruments();
-      const index = names.findIndex((name) => passage.staves.includes(name));
+      const index = names.findIndex((name) => passage.tracks.includes(name));
       const target = names[Math.min(Math.max(index + tracks, 0), names.length - 1)];
       if (index < 0 || target === undefined) return;
       const copied = take(passage);
-      const pitches = copied.staves.flatMap((music) => music.notes.map((note) => note.pitch));
+      const pitches = copied.tracks.flatMap((music) => music.notes.map((note) => note.pitch));
       const up = pitches.length === 0 ? 0 : Math.min(Math.max(semitones, -Math.min(...pitches)), 127 - Math.max(...pitches));
       const from = Math.max(passage.from + ticks, 0);
       if (from === passage.from && target === names[index] && up === 0) return;
       const moved = {
         ...copied,
-        staves: copied.staves.map((music) => ({ ...music, notes: music.notes.map((note) => ({ ...note, pitch: note.pitch + up })) })),
+        tracks: copied.tracks.map((music) => ({ ...music, notes: music.notes.map((note) => ({ ...note, pitch: note.pitch + up })) })),
         pitches: copied.pitches && { low: copied.pitches.low + up, high: copied.pitches.high + up },
       };
       put(copy ? "Copy notes" : "Move notes", moved, from, target, true, copy ? null : passage);
@@ -233,15 +233,15 @@ export const scoreEdits = (song: Song) => {
       memory.copiedPassage = take(passage);
       clear("Cut", passage);
     },
-    /** What was copied, in place of what the passage's start and top staff start; `false` with nothing copied. */
+    /** What was copied, in place of what the passage's start and top track start; `false` with nothing copied. */
     paste(passage: Passage): boolean {
       if (!memory.copiedPassage) return false;
-      put("Paste", memory.copiedPassage, passage.from, passage.staves[0]!);
+      put("Paste", memory.copiedPassage, passage.from, passage.tracks[0]!);
       return true;
     },
     /** The passage again right after it, in place of what was there. */
     duplicate(passage: Passage) {
-      put("Duplicate", take(passage), passage.to, passage.staves[0]!);
+      put("Duplicate", take(passage), passage.to, passage.tracks[0]!);
     },
     /** Nothing played in the passage, and a note ringing into it cut short; the bars stay. */
     clearNotes(passage: Passage) {
@@ -249,8 +249,8 @@ export const scoreEdits = (song: Song) => {
     },
     /** The notes of the passage's top instrument open in the editor below, from its start. */
     open(passage: Passage) {
-      const staff = passage.staves.find((name) => song.children.some((child) => child.name === name && child.tool === "track"));
-      if (staff !== undefined) this.openMusic(staff, passage.from);
+      const track = passage.tracks.find((name) => song.children.some((child) => child.name === name && child.tool === "track"));
+      if (track !== undefined) this.openMusic(track, passage.from);
     },
     /** `count` bars of the time signature of bar `bar` added before it, or after it when `after`; all after them moves later, the chosen bars with them. */
     addBars(bar: number, count = 1, after = false) {

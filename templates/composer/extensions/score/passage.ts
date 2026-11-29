@@ -1,4 +1,4 @@
-// A passage of the score: what some staves play over some beats, their notes, pedal and lanes,
+// A passage of the score: what some tracks play over some beats, their notes, pedal and lanes,
 // taken out to copy and put back in place of what was there. Clips stay out of sight: an
 // instrument the score edits keeps one, from the start to the end of the piece.
 import type { FilledStateOfTool, Frozen } from "../sdk";
@@ -6,7 +6,7 @@ import { lengthOf } from "../song/clips";
 import { laneAt } from "../song/lanes";
 import type { Child, Draft, Music, Pitches } from "../song/model";
 
-type Staff = Extract<Draft["children"][number], { tool: "track" }>;
+type Track = Extract<Draft["children"][number], { tool: "track" }>;
 type Point = { tick: number; value: number };
 type Change = Music["pedal"][number];
 /** How music is put: in place of what is there, or of only the notes of `pitches`, or with `adds` added to it. A pedal or lane it has none of stays unless it replaces all. */
@@ -102,9 +102,9 @@ function together(clips: readonly Clip[], end: number) {
   return { length, music };
 }
 
-/** The one clip of `staff`, from the start and at least `end` long: its clips made one, or a new one where it has none. */
-export function oneClip(staff: Staff, end: number): Music & { length: number | null } {
-  const clips = staff.children.flatMap((child) => (child.tool === "timeline" ? [child] : []));
+/** The one clip of `track`, from the start and at least `end` long: its clips made one, or a new one where it has none. */
+export function oneClip(track: Track, end: number): Music & { length: number | null } {
+  const clips = track.children.flatMap((child) => (child.tool === "timeline" ? [child] : []));
   const only = clips[0];
   if (only && clips.length === 1 && only.state.start === 0) {
     const length = lengthOf(only.state);
@@ -115,22 +115,22 @@ export function oneClip(staff: Staff, end: number): Music & { length: number | n
   }
   const { length, music } = together(clips.map((clip) => clip.state), end);
   const name = only?.name ?? "music";
-  staff.children = [...staff.children.filter((child) => child.tool !== "timeline"), { name, tool: "timeline", state: { start: 0, length, ...music } }];
-  const made = staff.children.find((child) => child.name === name);
-  if (made?.tool !== "timeline") throw new Error(`the clip ${name} of ${staff.name} was not made`);
+  track.children = [...track.children.filter((child) => child.tool !== "timeline"), { name, tool: "timeline", state: { start: 0, length, ...music } }];
+  const made = track.children.find((child) => child.name === name);
+  if (made?.tool !== "timeline") throw new Error(`the clip ${name} of ${track.name} was not made`);
   return made.state;
 }
 
-/** What `staff` plays from `from` to before `to`, from `from`; of `pitches`, only their notes. */
-export function playedIn(staff: Child, from: number, to: number, pitches: Pitches | null = null): Music {
-  if (staff.tool !== "track") return silence();
-  const music = windowOf(together(staff.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])), to).music, from, to);
+/** What `track` plays from `from` to before `to`, from `from`; of `pitches`, only their notes. */
+export function playedIn(track: Child, from: number, to: number, pitches: Pitches | null = null): Music {
+  if (track.tool !== "track") return silence();
+  const music = windowOf(together(track.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])), to).music, from, to);
   return pitches ? { ...silence(), notes: music.notes.filter((note) => within(pitches, note.pitch)) } : music;
 }
 
-/** `music` on `staff` from `from` for `length` ticks as `how` says, in its one clip, which reaches `end` at least; without `music`, nothing. */
-export function putIn(staff: Staff, from: number, length: number, music: Music | null, end: number, how: How = REPLACES) {
-  if (!music && !staff.children.some((child) => child.tool === "timeline")) return;
-  const clip = oneClip(staff, Math.max(end, from + length));
+/** `music` on `track` from `from` for `length` ticks as `how` says, in its one clip, which reaches `end` at least; without `music`, nothing. */
+export function putIn(track: Track, from: number, length: number, music: Music | null, end: number, how: How = REPLACES) {
+  if (!music && !track.children.some((child) => child.tool === "timeline")) return;
+  const clip = oneClip(track, Math.max(end, from + length));
   putInto(clip, lengthOf(clip), from, from + length, music ?? silence(), how);
 }

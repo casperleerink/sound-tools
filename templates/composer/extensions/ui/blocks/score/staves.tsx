@@ -27,14 +27,14 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
   const end = score.end;
   const runs = song.clock.tempo_map.time_signatures;
   const chosen = chosenPassage(song);
-  const staves = rows.filter((row) => row.kind === "track");
+  const trackRows = rows.filter((row) => row.kind === "track");
   const barOf = (x: number) => barAt(runs, Math.min(Math.max(x, 0), end - 1)).bar;
   /** The track row at `y`, the nearest one past the first or the last. */
-  const rowAt = (y: number) => staves.findLast((row) => row.top <= y) ?? staves[0];
+  const rowAt = (y: number) => trackRows.findLast((row) => row.top <= y) ?? trackRows[0];
   /** The pitches an open track's row shows; null when it is closed. */
   const openOf = (row: Row) => (memory.open.includes(row.track.name) ? shownOf(notesOf(row.track)) : null);
   const drag = live.drag(PLANE);
-  const [top, bottom] = chosen ? spanOf(chosen, staves, openOf) : [0, 0];
+  const [top, bottom] = chosen ? spanOf(chosen, trackRows, openOf) : [0, 0];
   // A drag that starts in the chosen passage moves it; one elsewhere chooses.
   const inside = drag.x.ge(chosen?.from ?? 0).times(drag.x.lt(chosen?.to ?? -1)).times(drag.y.ge(top)).times(drag.y.lt(bottom));
   const isInside = (x: number, y: number) => chosen !== null && x >= chosen.from && x < chosen.to && y >= top && y < bottom;
@@ -43,7 +43,7 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
     const { start, end: next } = (whole ? barAt : beatAt)(runs, Math.min(Math.max(tick, 0), end));
     return tick - start < (next - start) / 2 ? start : next;
   };
-  const instruments = staves.filter((row) => row.track.tool === "track");
+  const instruments = trackRows.filter((row) => row.track.tool === "track");
   return (
     <col grow={1} h="full">
       <row grow={1} w="full">
@@ -52,17 +52,17 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
           drag={{ x: true, y: true }}
           onPress={(p) => {
             const row = rows.find((each) => p.y >= each.top && p.y < each.top + each.height);
-            const staff = row?.kind === "track" ? row.track.name : null;
-            if (p.right) return score.edits.chooseForMenu(barOf(p.x), staff);
-            if (row === undefined || staff === null) return;
+            const track = row?.kind === "track" ? row.track.name : null;
+            if (p.right) return score.edits.chooseForMenu(barOf(p.x), track);
+            if (row === undefined || track === null) return;
             const open = openOf(row);
             if (open && row.track.tool === "track") {
               const pitch = pitchAt(open, p.y - row.top);
               const note = notesOf(row.track).find((each) => each.pitch === pitch && each.start <= p.x && p.x < each.start + each.length);
-              if (p.clicks === 2) return note ? score.edits.removeNote(staff, note) : score.edits.addNote(staff, p.x, pitch);
-              if (note) return score.edits.chooseNote(staff, note, p.shift);
-            } else if (p.clicks === 2) return score.edits.toggleOpen(staff);
-            score.edits.choose(barOf(p.x), p.shift, staff);
+              if (p.clicks === 2) return note ? score.edits.removeNote(track, note) : score.edits.addNote(track, p.x, pitch);
+              if (note) return score.edits.chooseNote(track, note, p.shift);
+            } else if (p.clicks === 2) return score.edits.toggleOpen(track);
+            score.edits.choose(barOf(p.x), p.shift, track);
             song.clock.jump(tickOfBar(runs, barOf(p.x)));
           }}
           onDragEnd={(p) => {
@@ -103,7 +103,7 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
   );
 };
 
-/** The bar lines down every staff: a double line before each section after the first bar, the end line at the end. */
+/** The bar lines down every track: a double line before each section after the first bar, the end line at the end. */
 const Lines = ({ page, end }: { page: Page; end: number }) => {
   const { song, height } = page;
   const starts = barStarts(song.clock.tempo_map.time_signatures, end).filter((tick) => tick < end);
@@ -125,8 +125,8 @@ const Lines = ({ page, end }: { page: Page; end: number }) => {
 };
 
 /** Where the chosen passage is down the plane, in rows: its tracks' rows, or the band of its pitches on its one open track. */
-function spanOf(chosen: Passage, staves: readonly Row[], openOf: (row: Row) => ReturnType<typeof shownOf> | null): [top: number, bottom: number] {
-  const shown = staves.filter((row) => chosen.staves.includes(row.track.name));
+function spanOf(chosen: Passage, trackRows: readonly Row[], openOf: (row: Row) => ReturnType<typeof shownOf> | null): [top: number, bottom: number] {
+  const shown = trackRows.filter((row) => chosen.tracks.includes(row.track.name));
   const [first, last] = [shown[0], shown.at(-1)];
   if (!first || !last) return [0, 0];
   const open = shown.length === 1 && chosen.pitches ? openOf(first) : null;
@@ -146,8 +146,8 @@ const Staff = ({ page, row, end, open, chosen }: { page: Page; row: Row; end: nu
   const colour = colourOf(track);
   const dim = muted(track) ? DIM : 1;
   const { song } = page;
-  const mine = chosen && chosen.staves.includes(track.name) ? chosen : null;
-  return memo(`staff-${track.name}`, [track.children, song.clock.tempo_map, colour, dim, row.top, row.height, end, open, mine], () => {
+  const mine = chosen && chosen.tracks.includes(track.name) ? chosen : null;
+  return memo(`track-${track.name}`, [track.children, song.clock.tempo_map, colour, dim, row.top, row.height, end, open, mine], () => {
     if (open) return <OpenStaff page={page} row={row} end={end} open={open} chosen={mine} colour={colour} dim={dim} />;
     const tall = ROW - 2 * INSET;
     const notes = notesOf(track);
