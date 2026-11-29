@@ -2,9 +2,10 @@
 // on in the key at its time, as long as it plays. A step is a line to the space over it.
 import type { Note } from "../sdk";
 import { lengthOf } from "../song/clips";
+import { BAR } from "../song/time";
 import { ROW, type Track } from "../song/view";
 import type { Clef, track } from "../track";
-import { spell } from "./key";
+import { lettersOf, pitchOf, spell, type Sign } from "./key";
 
 /** Points a step, the steps a staff keeps over and under its lines, the points between two staves, and over the first, for the button that closes the track. */
 export const [STEP, ROOM, GAP, HEAD] = [7, 3, 12, 24];
@@ -95,5 +96,67 @@ export function signatureSteps(clef: Clef, fifths: number): number[] {
     const absolute = BOTTOM.treble + step;
     const shift = Math.round((BOTTOM[clef] + step - absolute) / 7) * 7;
     return absolute + shift - BOTTOM[clef];
+  });
+}
+
+/**
+ * A note of an open track as a score draws it: its head on its step, beside the chord's head a
+ * step under it when `beside`; the sign before it, in a column from the head leftwards; and the
+ * zoom, in points a tick, from which each shows.
+ */
+export type Head = { note: Note; staff: Staff; step: number; beside: boolean; zoom: number; sign: { sign: NonNullable<Sign>; column: number; zoom: number } | null };
+
+/**
+ * The heads of an open track's notes, `head` points wide, and their signs, a column of them
+ * `column` wide. A sign holds on its step to the end of its bar, so a note needs one only where it
+ * differs from what holds. A head or a sign shows from the zoom that leaves it room after the
+ * head of the last note before it near its step; up to a bar back, as one with no room in a bar covers music.
+ */
+export function headsOf(layout: Layout, notes: readonly Note[], barOf: (tick: number) => number, { head, column: width }: { head: number; column: number }): Head[] {
+  return layout.staves.flatMap((staff) => {
+    const mine = notes
+      .filter((note) => staffOf(layout.staves.length, layout.split, note.pitch) === staff.index)
+      .map((note) => ({ note, fifths: layout.fifthsAt(note.start) }))
+      .map(({ note, fifths }) => ({ note, fifths, step: spell(note.pitch, fifths).step }))
+      .sort((a, b) => a.note.start - b.note.start || a.step - b.step);
+    const room = (index: number, near: number) => {
+      const { note, step } = mine[index]!;
+      const before = mine.slice(0, index).findLast((each) => each.note.start < note.start && (Math.abs(each.step - step) <= near || note.start - each.note.start > BAR));
+      return before && note.start - before.note.start <= BAR ? note.start - before.note.start : BAR;
+    };
+    const held = new Map<number, number>();
+    let bar = 0;
+    const heads: Head[] = [];
+    const rooms = new Map<Note, number>();
+    mine.forEach(({ note, fifths, step }, index) => {
+      if (barOf(note.start) !== bar) {
+        bar = barOf(note.start);
+        held.clear();
+      }
+      const chord = heads.filter((each) => each.note.start === note.start);
+      const under = chord.at(-1);
+      const beside = under !== undefined && !under.beside && step - under.step === 1;
+      const by = note.pitch - pitchOf(step, 0);
+      let sign: Head["sign"] = null;
+      if (by !== (held.get(step) ?? lettersOf(fifths)[((step % 7) + 7) % 7])) {
+        held.set(step, by);
+        sign = { sign: by as NonNullable<Sign>, column: 0, zoom: 0 };
+        rooms.set(note, room(index, 5));
+      }
+      heads.push({ note, staff, step, beside, zoom: (head * (beside ? 2 : 1) + 2) / room(index, 1), sign });
+    });
+    // A chord's signs from its top note down, each in the first column with none close to it. A
+    // head without its sign reads as another pitch, and a chord as other chords: they show together.
+    for (const start of new Set(heads.map((each) => each.note.start))) {
+      const signed = heads.filter((one) => one.note.start === start && one.sign).reverse();
+      signed.forEach((each, index) => {
+        const sign = each.sign!;
+        while (signed.slice(0, index).some((other) => other.sign!.column === sign.column && Math.abs(other.step - each.step) < 6)) sign.column++;
+        sign.zoom = ((sign.column + 1) * width + head + 4) / rooms.get(each.note)!;
+      });
+      const zoom = Math.max(...signed.map((each) => each.sign!.zoom));
+      for (const each of signed) [each.sign!.zoom, each.zoom] = [zoom, Math.max(each.zoom, zoom)];
+    }
+    return heads;
   });
 }

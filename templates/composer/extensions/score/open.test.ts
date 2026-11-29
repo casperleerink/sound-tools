@@ -2,11 +2,12 @@ import { expect, test } from "bun:test";
 import { clipOf, trackOf } from "../song/fake";
 import { BEAT } from "../song/time";
 import { fifthsOf, keyFrom, pitchOf, spell } from "./key";
-import { layoutOf, noteAt, notesOf, signatureSteps, yOf, type Instrument } from "./open";
+import { BAR } from "../song/time";
+import { headsOf, layoutOf, noteAt, notesOf, signatureSteps, yOf, type Instrument } from "./open";
 
 const note = (start: number, pitch: number) => ({ start, length: BEAT, pitch, velocity: 100 });
 const instrument = (notes: ReturnType<typeof note>[], state: object = {}) => {
-  const track = trackOf("t00", [clipOf("music", 0, 4 * BEAT, notes)]);
+  const track = trackOf("t00", [clipOf("music", 0, 2 * BAR, notes)]);
   return { ...track, state: { ...track.state, staves: [], split: 60, ...state } } as unknown as Instrument;
 };
 const C = () => 0;
@@ -30,4 +31,14 @@ test("a low track gets a bass clef, and on two staves a note from the split up g
   const [top, bottom] = [layout.staves[0]!, layout.staves[1]!];
   const at = (x: number, staff: typeof top, pitch: number) => noteAt(layout, notesOf(track), x, yOf(staff, spell(pitch, 0).step))?.pitch;
   expect([at(10, top, 72), at(BEAT + 10, bottom, 48), at(BEAT + 10, top, 48)]).toEqual([72, 48, undefined]);
+});
+
+test("a sign holds to the end of its bar on its step, a chord's close signs stand in columns and its seconds side by side; each shows once it has room after the note before it, a chord's signs and their heads together", () => {
+  const notes = [note(0, 77), note(BEAT, 78), note(2 * BEAT, 78), note(3 * BEAT, 77), note(BAR, 78), note(BAR + BEAT, 73), note(BAR + BEAT, 75)];
+  const track = instrument(notes, { staves: ["treble"] });
+  const heads = headsOf(layoutOf(track, () => fifthsOf("G major")), notesOf(track), (tick) => Math.floor(tick / BAR) + 1, { head: 10, column: 10 });
+  // F♮, F♯ back, the F♯ after it none, F♮ again; the next bar's F♯ is the key's; C♯ and D♯ of one chord in two columns, D♯'s head beside C♯'s.
+  expect(heads.flatMap(({ note, sign }) => (sign ? [[note.pitch, sign.sign, sign.column]] : []))).toEqual([[77, 0, 0], [78, 1, 0], [77, 0, 0], [73, 1, 1], [75, 1, 0]]);
+  expect(heads.flatMap(({ sign }) => (sign ? [sign.zoom] : []))).toEqual([24 / BAR, 24 / BEAT, 24 / BEAT, 34 / BEAT, 34 / BEAT]);
+  expect(heads.map(({ beside, zoom }) => [beside, zoom])).toEqual([[false, 24 / BAR], [false, 24 / BEAT], [false, 12 / BEAT], [false, 24 / BEAT], [false, 12 / BEAT], [false, 34 / BEAT], [true, 34 / BEAT]]);
 });

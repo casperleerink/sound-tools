@@ -11,7 +11,7 @@ import { RegionWave, shownLength, tint } from "../song/regions";
 import { INSET, Playhead } from "../time";
 import { AFTER } from "../../../score/bars";
 import { beatAt, chosenPassage, type Passage } from "../../../score/edits";
-import { isInstrument, layoutOf, noteAt, notesOf, signatureSteps, SIGNS, spelled, staffOf, STEP, stepAt, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
+import { isInstrument, layoutOf, noteAt, notesOf, signatureSteps, headsOf, SIGNS, spelled, staffOf, STEP, stepAt, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
 import { fifthsAtOf, keyAt, fifthsOf, pitchOf, spell, type Sign } from "../../../score/key";
 import { CLEFS, type Clef } from "../../../track";
 import { MenuList, type Item } from "../../menu";
@@ -192,6 +192,10 @@ const ACCIDENTALS: Record<NonNullable<Sign>, { icon: "sharp" | "flat" | "natural
   [-1]: { icon: "flat", size: 7.25 * STEP * 0.85, width: 1.62 * STEP * 0.85 },
   0: { icon: "natural", size: 5.2 * STEP * 0.85, width: 1.37 * STEP * 0.85 },
 };
+/** How wide a note's head is, a little smaller than a score's, and how thick the bar of its length, in points. */
+const [HEAD, LENGTH] = [2.6 * STEP * 0.85, STEP * 0.6];
+/** The points a column of signs before a chord takes: the widest sign and a gap. */
+const COLUMN = ACCIDENTALS[1].width + 2;
 /** Points of the column of clefs while a track is open: the brace, then the signs. */
 const [BRACE, CLEF_W] = [12, 56];
 /** Points from one sharp or flat of a key signature to the next. */
@@ -295,35 +299,38 @@ const TrackClefs = ({ page, score, row, open, width, regions }: { page: Page; sc
 const SPLITS = [55, 57, 60, 62, 64];
 
 /**
- * An open track: its notes on staves, each on its line or space in the key at its time as long
- * as it plays, the sign before one outside the key, and ledger lines past the staff.
+ * An open track: its notes on staves, each a head on its line or space in the key at its time and
+ * a bar as long as it plays, with the signs a score writes before them and ledger lines past the
+ * staff. Zoomed out past the room a head or a sign needs, it fades and the bar stays.
  */
 const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page: Page; score: Score; row: Row; end: number; open: Layout; chosen: Passage | null; colour: Color; dim: number }) => {
   const track = row.track;
   const tall = row.height * ROW;
+  const runs = page.song.clock.tempo_map.time_signatures;
   const notes = notesOf(track);
+  const zoom = live.plane(PLANE).zoom;
   const picked = (note: Note) => chosen !== null && note.start >= chosen.from && note.start < chosen.to && (!chosen.pitches || (note.pitch >= chosen.pitches.low && note.pitch <= chosen.pitches.high));
   const y = (staff: Lines5, step: number) => yOf(staff, step) * ROW;
-  const rects = (each: Note[]) => each.flatMap((note) => ((at) => [note.start, y(at.staff, at.step) - STEP * 0.55, note.length, STEP * 1.1])(spelled(open, note)));
+  const bars = (each: Note[]) => each.flatMap((note) => ((at) => [note.start, y(at.staff, at.step) - LENGTH / 2, note.length, LENGTH])(spelled(open, note)));
   const lines = open.staves.flatMap((staff) => [0, 2, 4, 6, 8].flatMap((line) => [0, y(staff, staff.bottom + line), end, y(staff, staff.bottom + line)]));
-  // A ledger line under the start of a note past its staff's lines: 3 ticks wide at any zoom is too thin, so a beat's eighth.
-  const ledgers = notes.flatMap((note) => {
-    const { staff, step } = spelled(open, note);
-    const past = step < staff.bottom ? range(staff.bottom - 2, step, -2) : step > staff.bottom + 8 ? range(staff.bottom + 10, step, 2) : [];
-    return past.flatMap((line) => [note.start - 60, y(staff, line), note.start + 240, y(staff, line)]);
-  });
   return (
     <box>
       <box place={[0, row.top, end, row.height]} fill="fill" opacity={0.25} inert />
-      <shapes place={[0, row.top, end, row.height]} units={[end, tall]} lines={[{ color: "text-muted", width: 1, points: lines }, { color: "text-muted", width: 1, points: ledgers }]} />
-      <shapes key={`notes-${track.name}`} place={[0, row.top, end, row.height]} units={[end, tall]} opacity={dim} rects={[{ color: colour, rects: rects(notes.filter((note) => !picked(note))) }, { color: "text", rects: rects(notes.filter(picked)) }]} />
-      {notes.map((note) => {
-        const { staff, step, sign } = spelled(open, note);
-        if (sign === null) return null;
-        const glyph = ACCIDENTALS[sign];
+      <shapes place={[0, row.top, end, row.height]} units={[end, tall]} lines={[{ color: "text-muted", width: 1, points: lines }]} />
+      <shapes key={`notes-${track.name}`} place={[0, row.top, end, row.height]} units={[end, tall]} opacity={dim * 0.6} rects={[{ color: colour, rects: bars(notes.filter((note) => !picked(note))) }, { color: "text", rects: bars(notes.filter(picked)) }]} />
+      {headsOf(open, notes, (tick) => barAt(runs, tick).bar, { head: HEAD, column: COLUMN }).map(({ note, staff, step, beside, zoom: shows, sign }) => {
+        const left = beside ? HEAD - 1 : 0;
+        const past = step < staff.bottom ? range(staff.bottom - 2, step, -2) : step > staff.bottom + 8 ? range(staff.bottom + 10, step, 2) : [];
+        const glyph = sign && ACCIDENTALS[sign.sign];
         return (
           <box place={[note.start, row.top + yOf(staff, step), 0, 0]} inert>
-            <box at={[-2 - glyph.width / 2 - glyph.size / 2, -glyph.size / 2]}><icon name={glyph.icon} size={glyph.size} color="text" /></box>
+            <box opacity={zoom.ge(shows).times(dim)}>
+              {past.map((line) => <box at={[left - 3, (step - line) * STEP - 0.5]} w={HEAD + 6} h={1} fill="text-muted" />)}
+              <box at={[left, -HEAD / 2]}><icon name="notehead" size={HEAD} color={picked(note) ? "text" : colour} /></box>
+            </box>
+            {sign && glyph && (
+              <box at={[-2 - sign.column * COLUMN - glyph.width / 2 - glyph.size / 2, -glyph.size / 2]} opacity={zoom.ge(sign.zoom)}><icon name={glyph.icon} size={glyph.size} color="text" /></box>
+            )}
           </box>
         );
       })}
