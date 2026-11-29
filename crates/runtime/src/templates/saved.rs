@@ -253,8 +253,8 @@ fn copy_project(saving: &Path, project: &Path, name: &str, keep: &Keep) -> Resul
 }
 
 /// The `project.json` in `file` with its tools only: no connection that names an instance not
-/// in `ids`, which would be a problem in every new project, and the first tempo and time
-/// signature alone.
+/// in `ids`, which would be a problem in every new project, no sections an older project kept
+/// there, and the first tempo and time signature alone.
 fn project_file_of_tools(file: &str, ids: &BTreeMap<String, Vec<String>>) -> Result<String> {
     use serde_json::Value;
     let mut project: Value = serde_json::from_str(file).context("project.json is no JSON")?;
@@ -266,6 +266,9 @@ fn project_file_of_tools(file: &str, ids: &BTreeMap<String, Vec<String>>) -> Res
     };
     if let Some(connections) = project["connections"].as_array_mut() {
         connections.retain(|connection| !names_another(connection));
+    }
+    if let Some(project) = project.as_object_mut() {
+        project.remove("sections");
     }
     for list in ["time_signatures", "tempo_changes"] {
         if let Some(list) = project["tempo_map"][list].as_array_mut() {

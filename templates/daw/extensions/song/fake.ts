@@ -22,10 +22,10 @@ export function fakeSong(records: Records, { tick = 0, piece = {}, answers = {} 
     // The engine says it plays a few frames later, so a test sets `playing` itself.
     play() { clock.asked = true; },
     setRepeat(range: { from: number; to: number } | null) { clock.repeat = range; },
-    update(label: string, change: (map: TempoMap) => void) {
-      const draft = structuredClone(map);
+    update(label: string, change: (song: { tempo_map: TempoMap }) => void) {
+      const draft = structuredClone({ tempo_map: map });
       change(draft);
-      map = draft;
+      map = draft.tempo_map;
       steps.push(label);
     },
   };

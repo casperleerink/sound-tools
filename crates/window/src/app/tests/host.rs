@@ -623,10 +623,10 @@ export const clocked = tool({
   view: (self, { clock, update }) => (
     <col>
       <box key="faster" w={120} h={20} label={`Tempo ${clock.tempo_map.tempo_changes[0].bpm}`} onPress={() => {
-        clock.update("Faster", (map) => void (map.tempo_changes[0].bpm = 90));
+        clock.update("Faster", (song) => void (song.tempo_map.tempo_changes[0].bpm = 90));
         update("Faster", (part) => void (part.state.times = self.state.times + 1));
       }} />
-      <box key="wrong" w={120} h={20} label="Wrong tempo" onPress={() => clock.update("Wrong", (map) => void (map.tempo_changes[0].bpm = -5))} />
+      <box key="wrong" w={120} h={20} label="Wrong tempo" onPress={() => clock.update("Wrong", (song) => void (song.tempo_map.tempo_changes[0].bpm = -5))} />
       <box key="click" w={120} h={20} label={`Click ${clock.click ? "on" : "off"}`} onPress={() => clock.setClick(!clock.click)} />
       <box key="switches" w={120} h={20} label="Switches" onPress={() => {
         clock.setComputerKeys(true);

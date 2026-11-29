@@ -1310,13 +1310,13 @@ function clockFor(instance: string): SdkClock {
     setComputerKeys: (on) => op({ op: "keys", on }),
     setWriteAutomation: (on) => op({ op: "automation", on }),
     update: (label, change) => {
-      const draft = structuredClone(tempoMap);
+      const draft = structuredClone({ tempo_map: tempoMap });
       change(draft);
       // Before it counts: a value JSON cannot hold throws here.
-      const line = JSON.stringify({ type: "tempo_map_edit", instance, label, tempo_map: draft, ...(acting === instance ? { gesture: true } : {}) }) + "\n";
+      const line = JSON.stringify({ type: "tempo_map_edit", instance, label, ...draft, ...(acting === instance ? { gesture: true } : {}) }) + "\n";
       writeSync(1, line);
       // What its views show follows at once, before the runtime answers.
-      tempoMap = draft;
+      tempoMap = draft.tempo_map;
       later();
     },
   };

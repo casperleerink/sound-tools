@@ -43,7 +43,7 @@ export interface Clock {
    * Changes the tempo map: `change` gets a copy to edit, and what `project.json` does not accept
    * is refused whole. Updates of one `label` in a row are one undo step.
    */
-  update(label: string, change: (tempo_map: TempoMap) => void): void;
+  update(label: string, change: (song: { tempo_map: TempoMap }) => void): void;
 }
 
 /** The time signatures, as runs of bars, and the tempo from a tick on, as steps. */
