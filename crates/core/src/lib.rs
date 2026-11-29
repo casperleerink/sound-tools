@@ -21,7 +21,6 @@ mod processor;
 mod project;
 mod ring;
 mod scope;
-mod sections;
 pub mod testing;
 mod thru;
 mod transport;
@@ -71,7 +70,6 @@ pub use project::{
     write_atomically,
 };
 pub use scope::Scope;
-pub use sections::{Section, SectionError, SectionName, Sections};
 pub use thru::{AudioThru, EventThru};
 pub use transport::Transport;
 pub use watch::Watch;

@@ -1,14 +1,19 @@
 // The marks of the ruler: sections, time signature changes and tempo changes, and the range the
-// song repeats. Marks are in `project.json`, so each change is one undo step of the clock; the
-// repeat is not saved and is no undo step. Its range and whether it repeats are kept in memory
-// too: a view that read the clock's would run again at every play and pause. The ruler's plane: x in ticks of the song.
-import type { Pointer, Section, TempoMap } from "../sdk";
+// song repeats. The sections are in the song's record, the changes in `project.json`; each change
+// of a mark is one undo step. The repeat is not saved and is no undo step. Its range and whether
+// it repeats are kept in memory too: a view that read the clock's would run again at every play
+// and pause. The ruler's plane: x in ticks of the song.
+import type { Pointer, TempoMap } from "../sdk";
 import { lengthAt } from "./clips";
 import { itemAt, repeatOf, type Mark, type Song } from "./model";
 import { barNear, barStarts, BEAT, cellOf, lineFrom, linesAround, nearestOf, tickOfBar, type Runs } from "./time";
 
-/** What the marks are read from: the clock, or a test's copy of `project.json`. */
-type Piece = { tempo_map: { time_signatures: Runs; tempo_changes: readonly { tick: number; bpm: number }[] }; sections: readonly Section[] };
+/** A part of the piece from the start of `bar`, counted from 1, up to the next section. */
+export type Section = Song["state"]["sections"][number];
+
+/** The sections by bar, one at a bar, whatever order an agent wrote them in. */
+export const sectionsOf = (sections: readonly Section[]): Section[] =>
+  [...sections].sort((a, b) => a.bar - b.bar).filter((each, index, all) => all[index - 1]?.bar !== each.bar);
 
 /** The bar each run starts at, from 1: where a time signature change is, even to the same one. */
 export function changeBars(runs: Runs): number[] {
@@ -18,9 +23,9 @@ export function changeBars(runs: Runs): number[] {
 }
 
 /** Every mark of the ruler, in time: the sections, the time signature changes and the tempo changes, each after the first. */
-export function marksOf({ tempo_map, sections }: Piece): Mark[] {
+export function marksOf(tempo_map: { time_signatures: Runs; tempo_changes: readonly { tick: number; bpm: number }[] }, sections: readonly Section[]): Mark[] {
   const runs = tempo_map.time_signatures;
-  const named = sections.map(({ bar }) => ({ kind: "section" as const, bar, tick: tickOfBar(runs, bar) }));
+  const named = sectionsOf(sections).map(({ bar }) => ({ kind: "section" as const, bar, tick: tickOfBar(runs, bar) }));
   const signatures = changeBars(runs).slice(1).map((bar) => ({ kind: "signature" as const, bar, tick: tickOfBar(runs, bar) }));
   const tempos = tempo_map.tempo_changes.filter((change) => change.tick > 0).map(({ tick }) => ({ kind: "tempo" as const, bar: barNear(runs, tick).bar, tick }));
   return [...named, ...signatures, ...tempos].sort((a, b) => a.tick - b.tick);
@@ -29,7 +34,7 @@ export function marksOf({ tempo_map, sections }: Piece): Mark[] {
 /** The parts of the song every other of which is a shade lighter, from the second: [from, to] ticks, the bars before the first section a part too. */
 export function shadedParts(sections: readonly Section[], runs: Runs, end: number): [number, number][] {
   const starts = barStarts(runs, end);
-  const edges = sections.map((section) => starts[section.bar - 1] ?? end);
+  const edges = sectionsOf(sections).map((section) => starts[section.bar - 1] ?? end);
   if (edges[0] !== 0) edges.unshift(0);
   edges.push(end);
   return edges.slice(0, -1).flatMap((from, index) => (index % 2 === 1 ? [[from, edges[index + 1]!] as [number, number]] : []));
@@ -76,6 +81,10 @@ const bpmAt = (changes: readonly { tick: number; bpm: number }[], tick: number) 
 export const markEdits = (song: Song) => {
   const { clock, memory } = song;
   const runs = () => clock.tempo_map.time_signatures;
+  const sections = () => sectionsOf(song.state.sections);
+  /** Changes the sections as one undo step called `label`, kept by bar. */
+  const setSections = (label: string, change: (sections: Section[]) => Section[]) =>
+    song.update(label, (draft) => (draft.state.sections = sectionsOf(change(sectionsOf(draft.state.sections)))));
   /** Repeats `range` or keeps it to show, off. */
   const repeat = (range: { from: number; to: number }, on: boolean) => {
     memory.repeatRange = range;
@@ -90,7 +99,7 @@ export const markEdits = (song: Song) => {
   const tempoAt = (tick: number) => {
     const changes = clock.tempo_map.tempo_changes;
     if (!changes.some((change) => change.tick === tick)) {
-      clock.update("Add a tempo change", (piece) => (piece.tempo_map.tempo_changes = [...piece.tempo_map.tempo_changes, { tick, bpm: bpmAt(changes, tick) }].sort((a, b) => a.tick - b.tick)));
+      clock.update("Add a tempo change", (map) => (map.tempo_changes = [...map.tempo_changes, { tick, bpm: bpmAt(changes, tick) }].sort((a, b) => a.tick - b.tick)));
     }
     const starts = barStarts(runs(), tick + 1);
     choose({ kind: "tempo", bar: Math.max(starts.findIndex((start) => start > tick), 1), tick });
@@ -99,11 +108,7 @@ export const markEdits = (song: Song) => {
     /** A section at the bar line nearest `tick`, named by how many there are; its name is then typed. */
     addSection(tick: number) {
       const { bar, tick: line } = barNear(runs(), tick);
-      if (!clock.sections.some((each) => each.bar === bar)) {
-        clock.update("Add a section", (piece) => {
-          piece.sections = [...piece.sections, { bar, name: `Section ${piece.sections.length + 1}` }].sort((a, b) => a.bar - b.bar);
-        });
-      }
+      if (!sections().some((each) => each.bar === bar)) setSections("Add a section", (all) => [...all, { bar, name: `Section ${all.length + 1}` }]);
       memory.renamingSection = { bar, tick: line };
     },
     /** A tempo change at `tick`, from the ruler's menu, chosen with the playhead on it, for the transport to change. */
@@ -115,7 +120,7 @@ export const markEdits = (song: Song) => {
     addSignature(tick: number): boolean {
       const { bar, tick: line } = barNear(runs(), tick);
       if (bar === 1) return false;
-      if (!changeBars(runs()).includes(bar)) clock.update("Add a time signature change", (piece) => (piece.tempo_map.time_signatures = withSignature(piece.tempo_map.time_signatures, bar)));
+      if (!changeBars(runs()).includes(bar)) clock.update("Add a time signature change", (map) => (map.time_signatures = withSignature(map.time_signatures, bar)));
       choose({ kind: "signature", bar, tick: line });
       clock.jump(line);
       return true;
@@ -127,18 +132,18 @@ export const markEdits = (song: Song) => {
     /** Removes a mark as one undo step with its own words. */
     remove(mark: Mark) {
       if (memory.mark?.kind === mark.kind && memory.mark.tick === mark.tick) memory.mark = null;
-      if (mark.kind === "section") clock.update("Remove a section", (piece) => (piece.sections = piece.sections.filter((each) => each.bar !== mark.bar)));
-      else if (mark.kind === "tempo") clock.update("Remove a tempo change", (piece) => (piece.tempo_map.tempo_changes = piece.tempo_map.tempo_changes.filter((each) => each.tick !== mark.tick)));
-      else clock.update("Remove a time signature change", (piece) => (piece.tempo_map.time_signatures = withoutSignature(piece.tempo_map.time_signatures, mark.bar)));
+      if (mark.kind === "section") setSections("Remove a section", (all) => all.filter((each) => each.bar !== mark.bar));
+      else if (mark.kind === "tempo") clock.update("Remove a tempo change", (map) => (map.tempo_changes = map.tempo_changes.filter((each) => each.tick !== mark.tick)));
+      else clock.update("Remove a time signature change", (map) => (map.time_signatures = withoutSignature(map.time_signatures, mark.bar)));
     },
     /** The name typed for the section being named: an empty name removes it. */
     nameSection(text: string | null) {
       const named = memory.renamingSection;
       memory.renamingSection = null;
       if (!named || text === null) return;
-      clock.update("Name a section", (piece) => {
-        const rest = piece.sections.filter((each) => each.bar !== named.bar);
-        piece.sections = text.trim() === "" ? rest : [...rest, { bar: named.bar, name: text.trim() }].sort((a, b) => a.bar - b.bar);
+      setSections("Name a section", (all) => {
+        const rest = all.filter((each) => each.bar !== named.bar);
+        return text.trim() === "" ? rest : [...rest, { bar: named.bar, name: text.trim() }];
       });
     },
     /** A press on the ruler at `x`: it plays from the snap there; a double click adds a section at the nearest bar line. */
@@ -159,7 +164,7 @@ export const markEdits = (song: Song) => {
      */
     menuAt(x: number, mark?: Mark) {
       const [tick, { bar, tick: line }] = [nearestOf(runs(), x, memory.snap), barNear(runs(), x)];
-      const section = clock.sections.find((each) => each.bar === bar);
+      const section = sections().find((each) => each.bar === bar);
       const signature = bar > 1 && changeBars(runs()).includes(bar);
       const tempo = clock.tempo_map.tempo_changes.find((each) => each.tick > 0 && (each.tick === tick || each.tick === line));
       const removed: Mark | null = mark ?? (section ? { kind: "section", bar, tick: line } : signature ? { kind: "signature", bar, tick: line } : tempo ? { kind: "tempo", bar, tick: tempo.tick } : null);
@@ -172,7 +177,7 @@ export const markEdits = (song: Song) => {
     },
     /** Goes to the mark after or before the chosen one, or the playhead, and chooses it. */
     step(by: -1 | 1): boolean {
-      const marks = marksOf(clock);
+      const marks = marksOf(clock.tempo_map, song.state.sections);
       const chosen = memory.mark;
       const at = chosen ? marks.findIndex((mark) => mark.kind === chosen.kind && mark.tick === chosen.tick) : -1;
       const next = at >= 0 ? marks[at + by] : by > 0 ? marks.find((mark) => mark.tick >= clock.tick) : marks.findLast((mark) => mark.tick <= clock.tick);
@@ -189,13 +194,11 @@ export const markEdits = (song: Song) => {
     moveMark(mark: Mark, dx: number, bpm?: number): boolean {
       const { bar, tick: line } = barNear(runs(), Math.max(mark.tick + dx, 0));
       let moved: Mark | null = null;
-      if (mark.kind === "section" && bar !== mark.bar && !clock.sections.some((each) => each.bar === bar)) {
-        clock.update("Move a section", (piece) => {
-          piece.sections = piece.sections.map((each) => (each.bar === mark.bar ? { ...each, bar } : each)).sort((a, b) => a.bar - b.bar);
-        });
+      if (mark.kind === "section" && bar !== mark.bar && !sections().some((each) => each.bar === bar)) {
+        setSections("Move a section", (all) => all.map((each) => (each.bar === mark.bar ? { ...each, bar } : each)));
         moved = { kind: "section", bar, tick: line };
       } else if (mark.kind === "signature" && bar > 1 && bar !== mark.bar && !changeBars(runs()).includes(bar)) {
-        clock.update("Move a time signature change", (piece) => (piece.tempo_map.time_signatures = withSignatureMoved(piece.tempo_map.time_signatures, mark.bar, bar)));
+        clock.update("Move a time signature change", (map) => (map.time_signatures = withSignatureMoved(map.time_signatures, mark.bar, bar)));
         moved = { kind: "signature", bar, tick: line };
       } else if (mark.kind === "tempo") {
         const to = mark.tick === 0 ? 0 : Math.max(Math.round(mark.tick + dx), 1);
@@ -203,9 +206,9 @@ export const markEdits = (song: Song) => {
         const was = changes.find((change) => change.tick === mark.tick);
         const speed = Math.min(Math.max(bpm ?? was?.bpm ?? 120, SLOWEST), FASTEST);
         if (!was || (to !== mark.tick && changes.some((change) => change.tick === to)) || (to === mark.tick && speed === was.bpm)) return false;
-        clock.update(to === mark.tick ? "Change the tempo" : "Move a tempo change", (piece) => {
-          const rest = piece.tempo_map.tempo_changes.filter((change) => change.tick !== mark.tick);
-          piece.tempo_map.tempo_changes = [...rest, { tick: to, bpm: speed }].sort((a, b) => a.tick - b.tick);
+        clock.update(to === mark.tick ? "Change the tempo" : "Move a tempo change", (map) => {
+          const rest = map.tempo_changes.filter((change) => change.tick !== mark.tick);
+          map.tempo_changes = [...rest, { tick: to, bpm: speed }].sort((a, b) => a.tick - b.tick);
         });
         moved = { kind: "tempo", bar: barNear(runs(), to).bar, tick: to };
       }

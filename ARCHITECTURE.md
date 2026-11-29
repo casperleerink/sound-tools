@@ -36,7 +36,8 @@ This is the main rule of the codebase.
 - The core has no track, clip, note, effect, plugin or audio file type, and depends on no workspace crate (`tooling/workspace-rules`).
 - Three layers: the core knows no music; extensions build blocks in Rust through core hooks, and a block names no DAW idea; tools of the project, in TypeScript, own the structure (tracks, clips, a mixer layout, what play and record mean), so a project can change them. The app knows no extension but where it registers them.
 - Tools find each other by port names, not by type, so a parent depends on no instrument, effect or plugin.
-- The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension. Sections (named bar ranges) live next to it in `project.json` for the same reason, not in a tool.
+- The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension.
+- Tools read nothing of `project.json` the core does not (`tooling/workspace-rules`): a template's idea, such as a song's sections, lives in its tool's record. Rejected: sections beside the clock for the song alone.
 
 ## Tools, instances and behaviours
 
@@ -114,7 +115,7 @@ The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). 
 `templates/`, `crates/runtime/src/templates.rs`.
 
 - A project keeps its own copy of the template's code. Rejected: the template loaded from the app, which makes a project look different under two releases and needs an "eject" to change one file; hashes of the files, which leave a merge nothing to merge from.
-- A saved template is a folder in the support folder, laid out as one of `templates/`, so it can be shared as it is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no sections or later tempo: the core cannot tell a tool's setup from its music, but a tool says which children it must have. A project made from one keeps no template code: nothing newer to update from.
+- A saved template is a folder in the support folder, laid out as one of `templates/`, so it can be shared as it is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no later tempo: the core cannot tell a tool's setup from its music, but a tool says which children it must have and which fields are its content (a song's sections). A project made from one keeps no template code: nothing newer to update from.
 
 ## Audio files and the Sampler
 

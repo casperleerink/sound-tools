@@ -90,6 +90,9 @@ pub(crate) struct ToolInfo {
     /// The tools of its children by name, when it names them. An empty map allows none.
     #[serde(default)]
     pub children: Option<Named<String>>,
+    /// See [`sound_core::JsonTool::content_fields`].
+    #[serde(default)]
+    pub content: Vec<String>,
 }
 
 /// Something a tool does on a key, as its code declares it.
@@ -933,6 +936,7 @@ impl Sounds {
                 .map(|(name, _)| name.clone())
                 .filter(|name| !name.ends_with(ANY_NAME))
                 .collect(),
+            content_fields: info.content.clone(),
             end: None,
         }
     }

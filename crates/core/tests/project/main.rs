@@ -17,7 +17,6 @@ mod places;
 mod properties;
 mod runs;
 mod scale;
-mod sections;
 mod tools;
 mod undo_grouping;
 mod waiting;

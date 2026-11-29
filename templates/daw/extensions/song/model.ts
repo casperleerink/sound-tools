@@ -1,6 +1,6 @@
 // What the song is made of and what its code keeps: its fields and children, the one memory
 // the view and the keys share, and what each part of it is called and coloured.
-import { boolean, choice, list, text, type Color, type Context, type Note, type Part, type ValuesOf } from "../sdk";
+import { boolean, choice, list, number, text, type Color, type Context, type Note, type Part, type ValuesOf } from "../sdk";
 import { bus } from "../bus";
 import { tape } from "../tape";
 import { isMover, track } from "../track";
@@ -14,6 +14,7 @@ export const fields = {
   solo: list(text(), { max: 64 }),
   sidechains: list({ effect: text(), from: text(), tap: choice({ options: ["pre_fx", "post_fx", "post_fader"], default: "post_fader" }) }, { max: 64 }),
   limit_off: boolean({ default: false }),
+  sections: list({ bar: number({ min: 1, max: 100_000, integer: true }), name: text() }, { max: 256 }),
 };
 
 /** What shows under the timeline, one at a time: a track's or a return's panel, the master's, a clip's notes or the mixer. */

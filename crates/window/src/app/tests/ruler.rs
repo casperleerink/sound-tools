@@ -71,9 +71,8 @@ fn a_double_press_on_the_ruler_adds_a_section_at_the_nearest_bar_whose_name_is_t
     }
     key(&mut window, rune::Key::Enter);
     answered(&mut window);
-    let sections = &window.state.project().project_file().sections;
     assert_eq!(
-        serde_json::to_value(sections).unwrap(),
+        record(&window.state, "song/instance.json")["state"]["sections"],
         json!([{ "bar": 3, "name": "Verse" }])
     );
     assert_eq!(

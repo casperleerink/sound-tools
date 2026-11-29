@@ -54,6 +54,9 @@ pub struct JsonTool {
     pub owns_children: bool,
     /// The names of the children each of its records must have. A typed tool requires none.
     pub required_children: Vec<String>,
+    /// The fields of its records that hold what was made with it, not its setup: a template
+    /// of the project's tools alone leaves them out. A typed tool has none.
+    pub content_fields: Vec<String>,
     /// What [`ToolRegistration::end`] is for a typed tool. It gets the project and the `state`.
     pub end: Option<Box<dyn Fn(&Project, &serde_json::Value) -> Option<Ticks>>>,
 }
@@ -172,6 +175,8 @@ pub(crate) struct ToolDefinition {
     pub owns_children: bool,
     /// See [`JsonTool::required_children`].
     pub required_children: Vec<String>,
+    /// See [`JsonTool::content_fields`].
+    pub content_fields: Vec<String>,
     /// Folders under `assets/` whose changes run the behaviour of an instance with a problem
     /// again. See [`ToolRegistration::rebinds_on_assets`].
     pub asset_folders: Vec<&'static str>,
@@ -321,6 +326,7 @@ impl Registry {
             end: None,
             owns_children: S::OWNS_CHILDREN,
             required_children: Vec::new(),
+            content_fields: Vec::new(),
             asset_folders: Vec::new(),
             schema: None,
         });
@@ -382,6 +388,7 @@ impl Registry {
             asset_folders,
             owns_children,
             required_children,
+            content_fields,
             end,
         } = tool;
         let name = match self.tools.get_key_value(name.as_str()) {
@@ -446,6 +453,7 @@ impl Registry {
                 }),
                 owns_children,
                 required_children,
+                content_fields,
                 asset_folders,
                 schema: None,
             },

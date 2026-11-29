@@ -5,7 +5,7 @@
 
 import { readFileSync, realpathSync, writeSync } from "node:fs";
 import { join, sep } from "node:path";
-import type { Clock as SdkClock, Take, Context, PlainKey, Field, Fields, Graph, HeardEvent, Inputs, NoteEvent, OwnedChild, Part, Performer, Section, TempoMap, ToolSpec, ValuesOf } from "./sdk";
+import type { Clock as SdkClock, Take, Context, PlainKey, Field, Fields, Graph, HeardEvent, Inputs, NoteEvent, OwnedChild, Part, Performer, TempoMap, ToolSpec, ValuesOf } from "./sdk";
 
 const folder = process.cwd();
 /** The files of tools to load, by name: the runtime leaves out those whose code hung or stopped Bun. */
@@ -87,14 +87,12 @@ type Told = { id: string; tool: string; state: unknown };
 type Transport = { playing: boolean; tick: number; bar: number; beat: number; bpm: number; repeat: [number, number] | null; click: boolean; keys: boolean; automation: boolean };
 /** Where the sound and the piece are now, which all code of a tool gets. */
 type Clock = { time: number; transport: Transport };
-/** The tempo map and the sections, as `project.json` holds them. */
-type Song = { tempo_map: TempoMap; sections: Section[] };
 
 type Request =
   /** The records this Bun did not hold as they are, those that are gone, and how many of its edits the runtime heard. */
   | { type: "records"; records: Told[]; gone: string[]; edits: number }
   | ({ type: "clock" } & Clock)
-  | ({ type: "song" } & Song)
+  | { type: "tempo_map"; tempo_map: TempoMap }
   | ({ type: "frame"; dt: number; instances: Played[] } & Clock)
   | ({ type: "key"; instance: Played; key: PlainKey; down: boolean; shift: boolean; alt: boolean; cmd: boolean; ctrl: boolean } & Clock)
   /** The key of these actions of its tool went down: they run in this order until one does it. */
@@ -143,7 +141,7 @@ const MAX_SOUNDS = 256;
 /** Every key of a tool, so a misspelled or an old one is a problem instead of left out. */
 const KEYS = {
   name: true, title: true, when: true, doc: true, voices: true, state: true, inputs: true, outputs: true, sound: true,
-  behaviour: true, children: true, memory: true, tick: true, view: true, actions: true, onKey: true,
+  behaviour: true, children: true, content: true, memory: true, tick: true, view: true, actions: true, onKey: true,
   keys: true, globalKeys: true, onNotes: true, onTake: true,
 } satisfies Record<keyof Spec, true>;
 /** The keys the app keeps, on macOS and elsewhere: no tool takes them. */
@@ -318,6 +316,7 @@ function described(spec: Spec, file: string) {
       on_take: spec.onTake !== undefined,
       behaviour: spec.behaviour !== undefined,
       children: spec.children,
+      content: spec.content ?? [],
     },
     sounds,
     view,
@@ -722,7 +721,7 @@ const shown = new Set<string>();
 /** Runs the view of `instance` and sends its tree, or that its tool has none. */
 function drawNext(instance: string) {
   Object.values(followsClock).forEach((views) => views.delete(instance));
-  followsSong.delete(instance);
+  followsTempoMap.delete(instance);
   drawing = instance;
   try {
     draw(instance);
@@ -1275,7 +1274,7 @@ let transport: Transport = { playing: false, tick: 0, bar: 1, beat: 1, bpm: 120,
 /** What of the clock bindings follow, one for every tool. */
 const following = ({ playing: false, repeat: null as { from: number; to: number } | null, click: false, keys: false, automation: false });
 let flushing = false;
-const song: Song = { tempo_map: { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 120 }] }, sections: [] };
+let tempoMap: TempoMap = { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 120 }] };
 
 /** A tick as the window takes it: a whole number from 0. */
 function wholeTick(tick: number, what: string): number {
@@ -1297,8 +1296,7 @@ function clockFor(instance: string): SdkClock {
     get click() { return follows(followsClock.click, following.click); },
     get computerKeys() { return follows(followsClock.keys, following.keys); },
     get writeAutomation() { return follows(followsClock.automation, following.automation); },
-    get tempo_map() { return follows(followsSong, song.tempo_map); },
-    get sections() { return follows(followsSong, song.sections); },
+    get tempo_map() { return follows(followsTempoMap, tempoMap); },
     get tick() { return moving("tick"); },
     get bar() { return moving("bar"); },
     get beat() { return moving("beat"); },
@@ -1312,13 +1310,13 @@ function clockFor(instance: string): SdkClock {
     setComputerKeys: (on) => op({ op: "keys", on }),
     setWriteAutomation: (on) => op({ op: "automation", on }),
     update: (label, change) => {
-      const draft = structuredClone({ tempo_map: song.tempo_map, sections: song.sections });
+      const draft = structuredClone(tempoMap);
       change(draft);
       // Before it counts: a value JSON cannot hold throws here.
-      const line = JSON.stringify({ type: "song_edit", instance, label, ...draft, ...(acting === instance ? { gesture: true } : {}) }) + "\n";
+      const line = JSON.stringify({ type: "tempo_map_edit", instance, label, tempo_map: draft, ...(acting === instance ? { gesture: true } : {}) }) + "\n";
       writeSync(1, line);
       // What its views show follows at once, before the runtime answers.
-      Object.assign(song, draft);
+      tempoMap = draft;
       later();
     },
   };
@@ -1336,9 +1334,9 @@ function setClock({ time, transport: next }: Clock) {
   [...views].filter((id) => shown.has(id)).forEach(drawNext);
 }
 
-/** The views that read each part of the clock that bindings follow, and those that read the song, when they last ran. */
+/** The views that read each part of the clock that bindings follow, and those that read the tempo map, when they last ran. */
 const followsClock: Record<keyof typeof following, Set<string>> = { playing: new Set(), repeat: new Set(), click: new Set(), keys: new Set(), automation: new Set() };
-const followsSong = new Set<string>();
+const followsTempoMap = new Set<string>();
 /** The instance whose view runs now. */
 let drawing: string | undefined;
 
@@ -1454,9 +1452,9 @@ function handle(request: Request): string | undefined {
     case "clock":
       setClock(request);
       break;
-    case "song":
-      Object.assign(song, { tempo_map: request.tempo_map, sections: request.sections });
-      [...followsSong].filter((id) => shown.has(id)).forEach(drawNext);
+    case "tempo_map":
+      tempoMap = request.tempo_map;
+      [...followsTempoMap].filter((id) => shown.has(id)).forEach(drawNext);
       break;
     case "frame":
       run(request, request.instances, "tick", { dt: request.dt }, (spec, tool) => spec.tick?.(tool));

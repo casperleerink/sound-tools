@@ -51,6 +51,11 @@ export interface ToolSpec<S extends Fields, I extends Inputs, M, K extends Child
    */
   children?: K & LiteralTools<K>;
   /**
+   * The fields that hold what was made with it, not its setup, such as the sections of a song:
+   * a template of the project's tools alone leaves them out.
+   */
+  content?: readonly (keyof NoInfer<S>)[];
+  /**
    * What the control loop and the view of an instance keep, and nothing saves: positions of
    * a simulation, the last thing played. Made new for each instance, and when the code loads.
    */
@@ -530,7 +535,7 @@ export interface Context<State, I extends Inputs = Inputs, M = unknown, K extend
   openWindow(path: string): void;
   /** The clock of the sound, in seconds: where it is now. Play `at` a little after it. */
   time: number;
-  /** Where the piece plays, its tempo and its sections, and what plays, stops and moves it. */
+  /** Where the piece plays and its tempo, and what plays, stops and moves it. */
   clock: Clock;
 }
 
