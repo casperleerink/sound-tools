@@ -216,21 +216,21 @@ fn copy_project(saving: &Path, project: &Path, name: &str, keep: &Keep) -> Resul
         }
         let to = saving.join(&path);
         make_room(&to)?;
-        let content = match keep {
-            Keep::Tools(ids) => record_id(&path).and_then(|id| ids.get(id)),
-            Keep::Everything => None,
-        };
         let read = || {
             std::fs::read_to_string(project.join(&path))
                 .with_context(|| format!("could not read {path}"))
         };
-        match (path == crate::PROJECT_FILE, keep, content) {
-            (true, Keep::Tools(ids), _) => {
+        let content = match keep {
+            Keep::Tools(ids) => {
+                (record_id(&path).and_then(|id| ids.get(id))).filter(|content| !content.is_empty())
+            }
+            Keep::Everything => None,
+        };
+        match (keep, content) {
+            (Keep::Tools(ids), _) if path == crate::PROJECT_FILE => {
                 std::fs::write(&to, project_file_of_tools(&read()?, ids)?)
             }
-            (false, _, Some(content)) if !content.is_empty() => {
-                std::fs::write(&to, record_without(&read()?, content)?)
-            }
+            (_, Some(content)) => std::fs::write(&to, record_without(&read()?, content)?),
             _ => std::fs::copy(project.join(&path), &to).map(drop),
         }
         .with_context(|| format!("could not copy {path} into the template"))?;

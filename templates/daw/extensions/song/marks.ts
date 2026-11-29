@@ -84,7 +84,7 @@ export const markEdits = (song: Song) => {
   const sections = () => sectionsOf(song.state.sections);
   /** Changes the sections as one undo step called `label`, kept by bar. */
   const setSections = (label: string, change: (sections: Section[]) => Section[]) =>
-    song.update(label, (draft) => (draft.state.sections = sectionsOf(change(sectionsOf(draft.state.sections)))));
+    song.update(label, (draft) => (draft.state.sections = sectionsOf(change(draft.state.sections))));
   /** Repeats `range` or keeps it to show, off. */
   const repeat = (range: { from: number; to: number }, on: boolean) => {
     memory.repeatRange = range;
