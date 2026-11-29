@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::{fmt, fs, io};
+use std::{fmt, io};
 
 /// Something a tool or the app can do, which a key does.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,7 +258,7 @@ impl Shortcuts {
             None => own.remove(id),
         };
         if let Some(file) = &self.file {
-            write(file, &own).map_err(|error| ShortcutsError::Write {
+            crate::kept::write(file, &own).map_err(|error| ShortcutsError::Write {
                 path: file.clone(),
                 error,
             })?;
@@ -269,31 +269,16 @@ impl Shortcuts {
 }
 
 fn read(file: &Path) -> Result<OwnKeys, ShortcutsError> {
-    let unread = |error: String| ShortcutsError::Read {
+    crate::kept::read(file).map_err(|error| ShortcutsError::Read {
         path: file.to_path_buf(),
         error,
-    };
-    match fs::read_to_string(file) {
-        Ok(text) => serde_json::from_str(&text).map_err(|error| unread(error.to_string())),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(OwnKeys::new()),
-        Err(error) => Err(unread(error.to_string())),
-    }
-}
-
-/// Through a file of its own and a rename, so a crash never leaves half a file.
-fn write(file: &Path, own: &OwnKeys) -> io::Result<()> {
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let mut temporary = file.as_os_str().to_owned();
-    temporary.push(format!(".{}.tmp", std::process::id()));
-    fs::write(&temporary, serde_json::to_string_pretty(own)?)?;
-    fs::rename(&temporary, file)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn action(name: &str, keys: &[&str]) -> Action {
         Action {

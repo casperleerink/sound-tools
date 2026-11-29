@@ -1,7 +1,7 @@
 // The piece as bars: where it ends, and bars added or taken out with everything after them
-// moving with them, as notation software does. A piece is the clock's tempo map and sections,
-// and the song's records: its tracks' clips, audio, lanes.
-import type { Frozen, Section, TempoMap } from "../sdk";
+// moving with them, as notation software does. A piece is the clock's tempo map and the song's
+// records: its sections and keys, its tracks' clips, audio, lanes.
+import type { Frozen, TempoMap } from "../sdk";
 import { changeBars } from "../song/marks";
 import { lengthAt, lengthOf } from "../song/clips";
 import { isRow, type Child, type Draft } from "../song/model";
@@ -12,7 +12,6 @@ export const FIRST_BARS = 16;
 /** The room the score shows after the end line, in ticks: half a bar of 4/4. */
 export const AFTER = 1920;
 
-type Piece = { tempo_map: TempoMap; sections: Section[] };
 /** The ticks a bar of `signature` lasts. */
 export const ticksOfSignature = (signature: string) => {
   const [count, unit] = signature.split("/").map(Number);
@@ -67,10 +66,10 @@ export function retimed(tick: number, from: number, by: number): number | null {
 }
 
 /**
- * The tempo map and sections with `count` bars of the time signature of bar `bar` added before
- * it, or after it when `after`, its run growing; or taken out from it (below 0).
+ * The tempo map with `count` bars of the time signature of bar `bar` added before it, or after it
+ * when `after`, its run growing; or taken out from it (below 0).
  */
-export function withBars({ tempo_map, sections }: Frozen<Piece>, bar: number, count: number, after = false): Piece {
+export function withBars(tempo_map: Frozen<TempoMap>, bar: number, count: number, after = false): TempoMap {
   const runs = tempo_map.time_signatures;
   const at = after ? bar + 1 : bar;
   const from = tickOfBar(runs, at);
@@ -78,7 +77,7 @@ export function withBars({ tempo_map, sections }: Frozen<Piece>, bar: number, co
   const index = changeBars(runs).findLastIndex((first) => first <= bar);
   // The last run goes on, so only a run before it counts its bars; runs of one time signature side by side are one.
   const time_signatures = merged(runs.map((run, each) => (each === index && each < runs.length - 1 ? { ...run, bars: run.bars + count } : run)));
-  return { tempo_map: shifted({ ...tempo_map, time_signatures }, from, by), sections: movedMarks(sections, at, count) };
+  return shifted({ ...tempo_map, time_signatures }, from, by);
 }
 
 /** Marks that start at a bar, such as sections and keys, with `count` bars added at bar `at` or taken out from it. */

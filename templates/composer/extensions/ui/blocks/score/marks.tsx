@@ -1,5 +1,5 @@
 import { h, live, memo, type Num, type Pointer } from "../../../sdk";
-import { changeBars } from "../../../song/marks";
+import { changeBars, sectionsOf } from "../../../song/marks";
 import { BAR, barAt, barStarts, BEAT, tickOfBar } from "../../../song/time";
 import { GUTTER, HEAD, PLANE, type Page } from "../../../song/view";
 import { signatureOf } from "../../../score/bars";
@@ -46,7 +46,7 @@ export const Marks = ({ page, score }: { page: Page; score: Score }) => {
         onDragEnd={(p) => score.edits.chooseAcross(p.x, p.x + p.dx, null, true)}>
         {chosen && <box place={[chosen.from, 0, chosen.to - chosen.from, BAND]} fill="selected" inert />}
         <box place={[drag.x.min(drag.x.plus(drag.dx)), 0, drag.dx.abs(), BAND]} fill="selected" opacity={drag.active} inert />
-        {memo("score-sections", [clock.sections, runs, end, memory.mark, memory.renamingSection], () => <Sections page={page} score={score} />)}
+        {memo("score-sections", [song.state.sections, runs, end, memory.mark, memory.renamingSection], () => <Sections page={page} score={score} />)}
         {memo("score-tempos", [clock.tempo_map, end, memory.typing], () => <Tempos page={page} score={score} />)}
         {memo("score-numbers", [runs, end], () => <Numbers starts={barStarts(runs, end)} changes={changeBars(runs)} />)}
         {memo("score-signatures", [runs, end, memory.typing], () => <Signatures page={page} score={score} />)}
@@ -84,11 +84,12 @@ const Sections = ({ page, score }: { page: Page; score: Score }) => {
   const { song, edits } = page;
   const { clock, memory } = song;
   const starts = barStarts(clock.tempo_map.time_signatures, end);
+  const sections = sectionsOf(song.state.sections);
   return (
     <box>
-      {clock.sections.map((section, index) => {
+      {sections.map((section, index) => {
         const from = starts[section.bar - 1] ?? end;
-        const to = starts[(clock.sections[index + 1]?.bar ?? Infinity) - 1] ?? end;
+        const to = starts[(sections[index + 1]?.bar ?? Infinity) - 1] ?? end;
         const chosen = memory.mark?.kind === "section" && memory.mark.bar === section.bar;
         const mark = { kind: "section" as const, bar: section.bar, tick: from };
         const letter = letterOf(index);

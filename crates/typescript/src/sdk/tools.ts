@@ -1,12 +1,12 @@
 // Tools
 
 import { ActionKey, AppKey, Clock, KeyName, Modifiers, PLAIN_KEYS, PlainKey, SHIFTED_KEYS, SYMBOL_KEYS } from "./clock";
-import { BangInput, Fields, InputNames, Inputs, NumberField, Outputs, SoundOf, StateOf, ValuesOf } from "./fields";
+import { BangInput, Fields, InputNames, Inputs, NumberField, Outputs, Preferences, SoundOf, StateOf, ValuesOf } from "./fields";
 import type { Seen, ToolView, ViewContext } from "./view";
 import { Tools } from "./records";
 import { Operand, Stereo } from "./sound";
 
-export interface ToolSpec<S extends Fields, I extends Inputs, M, K extends ChildTools = ChildTools, O extends Outputs = {}> {
+export interface ToolSpec<S extends Fields, I extends Inputs, M, K extends ChildTools = ChildTools, O extends Outputs = {}, P extends Preferences = {}> {
   /** The `tool` of its records and the name of its doc: lowercase letters, digits, `-`, `_`. */
   name: string;
   /** What its view and the picker call it. */
@@ -23,6 +23,14 @@ export interface ToolSpec<S extends Fields, I extends Inputs, M, K extends Child
   voices?: number;
   /** The fields of its record. Field names are lowercase letters, digits and `_`. */
   state: S;
+  /**
+   * What the composer prefers of it on this machine, such as whether its view shows notes on a
+   * staff or a piano roll: `choice`, `boolean`, `number` and `text` fields, named as fields are.
+   * Settings shows them, for every project; its code reads them as `preferences` and changes
+   * them with `prefer`, such as from a switch in its view. No record holds them, nothing undoes
+   * them, and an agent reads what the composer chose with `--inspect` and never sets them.
+   */
+  preferences?: P;
   /**
    * What plays it and nothing saves: `number(...)`, `bang()` and `audio()`, a sound input such
    * as a `sidechain`, which `sound` reads as a `SoundInput`. Names are as field names.
@@ -59,22 +67,22 @@ export interface ToolSpec<S extends Fields, I extends Inputs, M, K extends Child
    * The control loop: about 30 times a second while the window is open, for each instance. It
    * plays the sound with `send`, as a performer would, and keeps what it needs in `memory`.
    */
-  tick?: (tool: Tick<ValuesOf<S>, I, M, K>) => void;
+  tick?: (tool: Tick<ValuesOf<S>, I, M, K, P>) => void;
   /** Its view, wherever the window shows it. Without one it gets a card of its fields. */
-  view?: ToolView<S, I, M, K>;
+  view?: ToolView<S, I, M, K, P>;
   /**
    * What it does on a key, by name: lowercase letters, digits, `_`. The composer sees them
    * in the list of shortcuts and gives each the keys they want, which then replace `keys`. A key
    * does them while its view shows at the top, after a click on its card, or from a card inside
    * it that has no use for the key.
    */
-  actions?: Record<string, Action<Context<ValuesOf<S>, I, M, K>>>;
+  actions?: Record<string, Action<Context<ValuesOf<S>, I, M, K, P>>>;
   /**
    * A key that is held, such as one that plays a note, goes down or up: while its view shows at
    * the top or after a click on its card, those `keys` names, else every plain key; and wherever
    * the focus is, those `globalKeys` names. A key that does one of its `actions` does only that.
    */
-  onKey?: (tool: Context<ValuesOf<S>, I, M, K>, key: Key) => void;
+  onKey?: (tool: Context<ValuesOf<S>, I, M, K, P>, key: Key) => void;
   /**
    * The keys `onKey` takes while its view has the keys, by name: `"delete"`, `"a"`, `"left"`, or
    * with cmd, ctrl or alt held first, `"cmd-c"`. The rest go on to `globalKeys`. Left out, every
@@ -91,13 +99,13 @@ export interface ToolSpec<S extends Fields, I extends Inputs, M, K extends Child
    * Hears what reaches its `notes`, whatever plays them: the keyboard, a clip, a cable, a
    * parent's `play` and `send`; not its own. Its sound plays them by itself as well.
    */
-  onNotes?: (tool: Context<ValuesOf<S>, I, M, K>, event: HeardEvent) => void;
+  onNotes?: (tool: Context<ValuesOf<S>, I, M, K, P>, event: HeardEvent) => void;
   /**
    * Keeps what one of its `recorder` children took, with `update`: such as a new child
    * `{ name: take.name, tool: take.tool, state: take.state }`. Its files are written already.
    * With no `onTake` a take keeps only its files.
    */
-  onTake?: (tool: Context<ValuesOf<S>, I, M, K>, take: Take) => void;
+  onTake?: (tool: Context<ValuesOf<S>, I, M, K, P>, take: Take) => void;
 }
 
 /** Something a tool does, which a key does and the composer can give other keys. */
@@ -377,8 +385,8 @@ export type HeardEvent = NoteEvent & { at: number };
 /** The names of the numbers in `S` a lane or a cable moves: those that are not whole numbers. */
 type MovedNames<S extends Fields> = { [Name in keyof S]: S[Name] extends { kind: "number"; integer: true } ? never : S[Name] extends NumberField ? Name : never }[keyof S] & string;
 
-/** The entry of a tool of the project with fields `S`, inputs `I`, children `K` and sound outputs `O`. */
-type ProjectEntry<S extends Fields, I extends Inputs, K extends ChildTools, O extends Outputs> = {
+/** The entry of a tool of the project with fields `S`, inputs `I`, children `K`, sound outputs `O` and preferences `P`. */
+type ProjectEntry<S extends Fields, I extends Inputs, K extends ChildTools, O extends Outputs, P extends Preferences> = {
   state: StateOf<S>;
   /** Its sound inputs and outputs. */
   port: "audio" | InputNames<I, "audio">;
@@ -391,7 +399,11 @@ type ProjectEntry<S extends Fields, I extends Inputs, K extends ChildTools, O ex
   bang: InputNames<I, "bang">;
   notes: "notes";
   children: K;
+  preferences: ValuesOf<P>;
 };
+
+/** The `preferences` of a tool of the project as its code gets them. */
+export type PreferencesOfTool<T> = EntryOf<T> extends { preferences: infer Values } ? Values : {};
 
 /** Makes a tool of the project. Export what it returns for a parent to name in its `children`. */
 export function tool<
@@ -401,13 +413,14 @@ export function tool<
   M = {},
   const K extends ChildTools = ChildTools,
   const O extends Outputs = {},
->(spec: ToolSpec<S, I, M, K, O> & { name: Name }): ProjectTool<Name, ProjectEntry<S, I, K, O>> {
+  const P extends Preferences = {},
+>(spec: ToolSpec<S, I, M, K, O, P> & { name: Name }): ProjectTool<Name, ProjectEntry<S, I, K, O, P>> {
   if (registry.tools.has(spec.name)) {
     throw new Error(`a tool named ${spec.name} is already defined`);
   }
   registry.tools.set(spec.name, spec as unknown as ToolSpec<Fields, Inputs, unknown>);
   registry.stacks.set(spec.name, new Error().stack ?? "");
-  return spec.name as ProjectTool<Name, ProjectEntry<S, I, K, O>>;
+  return spec.name as ProjectTool<Name, ProjectEntry<S, I, K, O, P>>;
 }
 
 /** When what `send` plays happens: at `at`, a `time` of the control loop at most 10 s ahead, or at once. */
@@ -480,7 +493,7 @@ export type Frozen<T> = T extends string | number | boolean | null | undefined
       : T;
 
 /** What all code of an instance gets: its view, `tick`, its `actions`, `onKey` and `onNotes`. */
-export interface Context<State, I extends Inputs = Inputs, M = unknown, K extends ChildTools = ChildTools>
+export interface Context<State, I extends Inputs = Inputs, M = unknown, K extends ChildTools = ChildTools, P extends Preferences = {}>
   extends Performer<I, K>, ViewContext<State, I, M> {
   /** The record as it is now, every field at its default where the record leaves it out. */
   state: Frozen<State>;
@@ -528,15 +541,22 @@ export interface Context<State, I extends Inputs = Inputs, M = unknown, K extend
   addOffer(key: string, path: string, label: string): void;
   /** Opens the window of its own of the child at `path`, such as a plugin's, or brings it forward. A child with none is a problem in `problems.txt`. */
   openWindow(path: string): void;
+  /** Its tool's `preferences` as the composer chose them on this machine, each at its default until they do. */
+  readonly preferences: Frozen<ValuesOf<P>>;
+  /**
+   * Changes one of its tool's `preferences` for every project on this machine, as Settings does:
+   * its views run again with it. Only from the composer's press in its view or one of its `actions`.
+   */
+  prefer<N extends keyof P & string>(name: N, value: ValuesOf<P>[N]): void;
   /** The clock of the sound, in seconds: where it is now. Play `at` a little after it. */
   time: number;
-  /** Where the piece plays, its tempo and its sections, and what plays, stops and moves it. */
+  /** Where the piece plays and its tempo, and what plays, stops and moves it. */
   clock: Clock;
 }
 
 /** What the control loop of an instance gets each time it runs. */
-export interface Tick<State, I extends Inputs = Inputs, M = unknown, K extends ChildTools = ChildTools>
-  extends Context<State, I, M, K> {
+export interface Tick<State, I extends Inputs = Inputs, M = unknown, K extends ChildTools = ChildTools, P extends Preferences = {}>
+  extends Context<State, I, M, K, P> {
   /** Seconds since the last tick. */
   dt: number;
 }

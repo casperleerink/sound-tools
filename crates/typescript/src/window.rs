@@ -19,8 +19,8 @@ use notify::RecommendedWatcher;
 use serde_json::{Map, Value, json};
 use sound_core::feeds::{Feed, FeedContext};
 use sound_core::{
-    Changes, GROUPING_WINDOW, InstanceId, Problem, Project, ProjectEdit, ProjectEvent, Sections,
-    TempoMap, Ticks,
+    Changes, GROUPING_WINDOW, InstanceId, Problem, Project, ProjectEdit, ProjectEvent, TempoMap,
+    Ticks,
 };
 use sound_core::{EventTap, Timed};
 use sound_notes::{NOTES_INPUT, NoteEvent, NoteFeed, NoteFeedUpdate, Performed, Pitch, Velocity};
@@ -35,6 +35,7 @@ use crate::bun::{
     Bun, Event, Heard, Played, RecordEdit, Request, Runs, Skipped, Telling, TransportOp, record_key,
 };
 use crate::devices::{Group, Offer, Takes};
+use crate::preferences::{Declared, Preferences, PreferencesError};
 use crate::project::{
     changes_of, control_update, every_instance, find, played, told_to_bun, watch,
 };
@@ -279,8 +280,8 @@ pub struct Tools {
     read: fn(Value) -> Tree,
     /// What code asked of the window since it last looked.
     wants: Vec<Want>,
-    /// The tempo map and the sections as Bun was told them.
-    told_song: Option<(TempoMap, Sections)>,
+    /// The tempo map as Bun was told it.
+    told_tempo_map: Option<TempoMap>,
     /// What `addOffer` puts, as the window last showed it, and as Bun was told it.
     catalog: Vec<Offer>,
     told_catalog: Value,
@@ -298,6 +299,7 @@ pub struct Tools {
     taps: HashMap<InstanceId, (EventTap<NoteEvent>, u64)>,
     waker: Waker,
     open_window: Option<WindowOpener>,
+    preferences: Preferences,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -359,7 +361,7 @@ impl Tools {
             trees_heard: 0,
             read: |value| Rc::new(value),
             wants: Vec::new(),
-            told_song: None,
+            told_tempo_map: None,
             catalog: Vec::new(),
             told_catalog: Value::Null,
             facts: BTreeMap::new(),
@@ -370,6 +372,7 @@ impl Tools {
             taps: HashMap::new(),
             waker,
             open_window: None,
+            preferences: Preferences::default(),
         };
         if let Some(bun) = bun {
             this.listen(bun);
@@ -383,11 +386,43 @@ impl Tools {
         self.open_window = Some(opener);
     }
 
+    /// The composer's preferences from now on. Without them they last as long as the window.
+    pub fn keep_preferences(&mut self, preferences: Preferences) {
+        self.preferences = preferences;
+        self.told_shown = false;
+    }
+
+    /// The preferences of each tool that has some, in the order of the tools.
+    pub fn preferring(&self) -> Vec<Declared> {
+        self.tools
+            .iter()
+            .filter_map(|info| info.declared())
+            .collect()
+    }
+
+    /// Every preference of `declared`, as the composer chose it or at its default.
+    pub fn preferred(&self, declared: &Declared) -> Map<String, Value> {
+        self.preferences.values(declared)
+    }
+
+    /// The composer prefers `value` for the preference `name` of `tool`: its views run again.
+    pub fn prefer(&mut self, tool: &str, name: &str, value: Value) -> Result<(), PreferencesError> {
+        let declared = find(&self.tools, tool).and_then(|info| info.declared());
+        let Some(declared) = declared else {
+            return Err(PreferencesError::Refused(format!(
+                "{tool} has no preferences"
+            )));
+        };
+        self.preferences.set(&declared, name, value)?;
+        self.told_shown = false;
+        Ok(())
+    }
+
     /// Hears `bun` from now on: what it says wakes the window.
     fn listen(&mut self, bun: Arc<Bun>) {
         bun.wake_with(self.waker.clone());
         self.bun = Some(bun);
-        (self.told_shown, self.told_song) = (false, None);
+        (self.told_shown, self.told_tempo_map) = (false, None);
     }
 
     /// What code asked of the window since the last call, oldest first.
@@ -1336,14 +1371,13 @@ impl Tools {
                 }
                 false
             }
-            Event::SongEdit {
+            Event::TempoMapEdit {
                 instance,
                 label,
                 tempo_map,
-                sections,
                 gesture,
             } => {
-                self.edit_song(project, &instance, &label, (tempo_map, sections), gesture);
+                self.edit_tempo_map(project, &instance, &label, tempo_map, gesture);
                 false
             }
             Event::Confirm {
@@ -1439,6 +1473,22 @@ impl Tools {
                     x,
                     y,
                 });
+                false
+            }
+            Event::Prefer {
+                instance,
+                name,
+                value,
+            } => {
+                let tool = project.tool_of(&instance).map(str::to_string);
+                let preferred = match tool {
+                    Some(tool) => self.prefer(&tool, &name, value),
+                    None => Err(PreferencesError::Refused("it is gone".to_string())),
+                };
+                if let Err(error) = preferred {
+                    let message = format!("its prefer({name:?}) was refused: {error}");
+                    self.tool_problem(project, &instance, &message);
+                }
                 false
             }
             Event::OpenWindow { instance, path } => {
@@ -1667,29 +1717,23 @@ impl Tools {
             .map_err(|error| format!("{path:?}, which does not write: {error}"))
     }
 
-    /// Code changed the tempo map and the sections, as one edit: with the others of the action
-    /// that runs, or into a run of its label. What the project refuses is a problem of its tool.
-    /// Bun is told the song again either way: its own copy went ahead.
-    fn edit_song(
+    /// Code changed the tempo map, as one edit: with the others of the action that runs, or
+    /// into a run of its label. What the project refuses is a problem of its tool. Bun is told
+    /// the tempo map again either way: its own copy went ahead.
+    fn edit_tempo_map(
         &mut self,
         project: &mut Project,
         instance: &InstanceId,
         label: &str,
-        (tempo_map, sections): (Value, Value),
+        tempo_map: Value,
         gesture: bool,
     ) {
-        self.told_song = None;
+        self.told_tempo_map = None;
         let read = serde_json::from_value::<TempoMap>(tempo_map)
-            .map_err(|error| format!("tempo_map: {error}"))
-            .and_then(|tempo_map| {
-                let sections = serde_json::from_value::<Sections>(sections)
-                    .map_err(|error| format!("sections: {error}"))?;
-                Ok((tempo_map, sections))
-            });
-        let published = read.and_then(|(tempo_map, sections)| {
+            .map_err(|error| format!("tempo_map: {error}"));
+        let published = read.and_then(|tempo_map| {
             let mut changes = Changes::new();
             changes.set_tempo_map(tempo_map);
-            changes.set_sections(sections);
             let published = match gesture {
                 true => {
                     let edit = self.acting.get_or_insert_with(|| project.begin(label));
@@ -2045,18 +2089,11 @@ impl Tools {
             self.changed_records = ids;
             return;
         }
-        let file = project.project_file();
-        let song = (&file.tempo_map, &file.sections);
-        if self
-            .told_song
-            .as_ref()
-            .is_none_or(|(tempo_map, sections)| (tempo_map, sections) != song)
-            && bun.send(&Request::Song {
-                tempo_map: song.0,
-                sections: song.1,
-            })
+        let tempo_map = &project.project_file().tempo_map;
+        if self.told_tempo_map.as_ref() != Some(tempo_map)
+            && bun.send(&Request::TempoMap { tempo_map })
         {
-            self.told_song = Some((song.0.clone(), song.1.clone()));
+            self.told_tempo_map = Some(tempo_map.clone());
         }
         if !self.told_shown {
             self.told_shown = bun.send(&Request::Show {
@@ -2066,6 +2103,9 @@ impl Tools {
                 facts: &self.facts,
                 catalog: &self.told_catalog,
                 keys: &self.keys,
+                preferences: &(self.preferring().iter())
+                    .map(|declared| (declared.tool.clone(), self.preferred(declared)))
+                    .collect(),
             });
         }
     }
@@ -2257,6 +2297,7 @@ fn field_schema(field: &Field) -> Option<Value> {
             label,
             default,
             pattern: true,
+            ..
         } => {
             json!({ "type": "array", "items": field_schema(item)?, "maxItems": max, "default": default, "title": label, "x-pattern": true })
         }

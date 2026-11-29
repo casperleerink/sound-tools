@@ -219,11 +219,14 @@ fn cmd_q_quits() {
     assert!(matches!(window.shell_request, Some(rune::Shell::Quit)));
 }
 
-/// A template of the tools only of a song opens as an empty song, with no problem, that
-/// offers its first track.
+/// A template of the tools only of a song opens as an empty song, with no problem and no
+/// section, that offers its first track.
 #[test]
 fn a_project_from_the_tools_only_of_a_song_opens_its_empty_song() {
     let scratch = new_project();
+    let song = json!({ "tool": "song", "state": { "sections": [{ "bar": 1, "name": "Intro" }] } });
+    let file = scratch.path().join("song/state/song/instance.json");
+    std::fs::write(&file, song.to_string()).unwrap();
     let mut state = kept(&scratch);
     act(&mut state, json!({ "action": "app.save-as-template" }));
     act(
@@ -239,6 +242,7 @@ fn a_project_from_the_tools_only_of_a_song_opens_its_empty_song() {
     let folder = scratch.path().join("bare");
     saved[0].write(&folder).unwrap();
     let mut state = opened(&folder);
+    assert_eq!(record(&state, "song/instance.json")["state"], json!({}));
     let tracks = |state: &State| {
         let instances = state.project().instances();
         instances.filter(|(_, tool)| *tool == "track").count()

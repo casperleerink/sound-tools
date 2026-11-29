@@ -6,7 +6,7 @@ import { BAR, BEAT } from "../../../song/time";
 
 type Song = Self<typeof song>;
 const notes = [{ start: 0, length: 480, pitch: 60, velocity: 100 }];
-const songOf = (children: unknown[], order: string[] = []) => ({ name: "song", state: { order, solo: [], sidechains: [], limit_off: false }, children }) as unknown as Song;
+const songOf = (children: unknown[], order: string[] = []) => ({ name: "song", state: { order, solo: [], sidechains: [], limit_off: false, sections: [] }, children }) as unknown as Song;
 /** Two tracks, a clip each, and an audio track with a region. */
 const two = () => songOf([trackOf("t00", [clipOf("a", 0, BAR, notes)]), trackOf("t01", [clipOf("b", BAR, BAR, notes)]), tapeOf("audio-1", [regionOf("r", 0, 2)])], ["t00", "t01", "audio-1"]);
 

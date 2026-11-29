@@ -60,6 +60,9 @@ pub(crate) struct ToolInfo {
     pub fields: Named<Field>,
     /// What plays it and nothing saves.
     pub inputs: Named<Input>,
+    /// What the composer prefers of it on this machine, in the order the code gives them.
+    #[serde(default)]
+    pub preferences: Named<crate::preferences::Preference>,
     /// Its sound inputs besides `audio`, such as `sidechain`.
     #[serde(default)]
     pub sound_inputs: Vec<String>,
@@ -174,6 +177,9 @@ pub(crate) enum Field {
         /// Made by `pattern`: a card shows it as a row of steps.
         #[serde(default)]
         pattern: bool,
+        /// See [`sound_core::JsonTool::content_fields`].
+        #[serde(default)]
+        content: bool,
     },
     /// An item of a list that holds several fields.
     Object { fields: Named<Field> },
@@ -228,7 +234,7 @@ pub enum Unit {
 /// An option of a choice: a number or a word.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
-pub(crate) enum Choice {
+pub enum Choice {
     Number(f64),
     Word(String),
 }
@@ -242,7 +248,7 @@ impl Choice {
         }
     }
 
-    fn to_value(&self) -> Value {
+    pub(crate) fn to_value(&self) -> Value {
         match self {
             // As a record writes it: `4`, not `4.0`. The two are one option, and one key of
             // the sound that is kept per choice.
@@ -283,7 +289,7 @@ impl Unit {
 
 impl Field {
     /// The value a record that leaves the field out has.
-    fn default_value(&self) -> Value {
+    pub(crate) fn default_value(&self) -> Value {
         match self {
             Self::Boolean { default, .. } => Value::from(*default),
             Self::Choice { default, .. } => default.to_value(),
@@ -315,7 +321,7 @@ impl Field {
 
     /// Whether `value` is one this field takes. `at` is its path, which the message starts
     /// with, such as `state.lanes[1].notes[3].pitch: ...`.
-    fn check(&self, value: &Value, at: &str) -> Result<(), String> {
+    pub(crate) fn check(&self, value: &Value, at: &str) -> Result<(), String> {
         match self {
             Self::Boolean { .. } => {
                 if !value.is_boolean() {
@@ -478,6 +484,15 @@ impl ToolInfo {
     pub(crate) fn acts_everywhere(&self, name: &str) -> bool {
         let mut actions = self.actions.0.iter();
         actions.any(|(action, info)| action == name && info.everywhere)
+    }
+
+    /// Its preferences, for Settings and its code. `None` for a tool with none.
+    pub(crate) fn declared(&self) -> Option<crate::preferences::Declared> {
+        (!self.preferences.0.is_empty()).then(|| crate::preferences::Declared {
+            tool: self.name.clone(),
+            title: self.title.clone(),
+            preferences: self.preferences.0.clone(),
+        })
     }
 
     /// Its actions as the keymap of the window lists them. `None` for a tool with none.
@@ -932,6 +947,10 @@ impl Sounds {
             required_children: (info.children.iter().flat_map(|named| &named.0))
                 .map(|(name, _)| name.clone())
                 .filter(|name| !name.ends_with(ANY_NAME))
+                .collect(),
+            content_fields: (info.fields.0.iter())
+                .filter(|(_, field)| matches!(field, Field::List { content: true, .. }))
+                .map(|(name, _)| name.clone())
                 .collect(),
             end: None,
         }

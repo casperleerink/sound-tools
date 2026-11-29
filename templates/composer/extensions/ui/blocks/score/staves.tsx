@@ -91,7 +91,7 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
           {chosen && <box place={[drag.dx.plus(chosen.from), drag.dy.plus(top), chosen.to - chosen.from, bottom - top]} border="text" radius="sm" opacity={drag.active.times(inside)} inert />}
           {rows.map((row) => (row.kind === "track" ? <Staff page={page} score={score} row={row} end={end} open={openOf(row)} chosen={chosen} /> : null))}
           {laneGroups(rows).map((lanes) => <LaneTimes page={page} rows={lanes} />)}
-          {memo("score-lines", [song.clock.tempo_map.time_signatures, song.clock.sections, end, height], () => <Lines page={page} end={end} />)}
+          {memo("score-lines", [song.clock.tempo_map.time_signatures, song.state.sections, end, height], () => <Lines page={page} end={end} />)}
           <BarMenu page={page} score={score} id="score-menu" />
           <Playhead plane={PLANE} />
         </box>
@@ -112,7 +112,7 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
 const Lines = ({ page, end }: { page: Page; end: number }) => {
   const { song, height } = page;
   const starts = barStarts(song.clock.tempo_map.time_signatures, end).filter((tick) => tick < end);
-  const sections = new Set(song.clock.sections.map((section) => starts[section.bar - 1]).filter((tick) => tick !== undefined && tick > 0));
+  const sections = new Set(song.state.sections.map((section) => starts[section.bar - 1]).filter((tick) => tick !== undefined && tick > 0));
   // Zoomed out, every fourth bar line stays and the others show once bars are 12 points apart.
   const lines = (every: boolean) => starts.filter((tick, index) => !sections.has(tick) && (index % 4 === 0) !== every).flatMap((tick) => [tick, 0, tick, height]);
   const tall = height * ROW;

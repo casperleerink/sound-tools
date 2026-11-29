@@ -104,17 +104,19 @@ export const scoreEdits = (song: Song) => {
     const from = tickOfBar(runs(), after ? bar + 1 : bar);
     const by = count * ticksOfSignature(signatureOf(runs(), bar));
     const last = end();
-    const piece = withBars(clock, bar, count, after);
+    const tempo_map = withBars(clock.tempo_map, bar, count, after);
     // How long the audio plays, which what an update gets of a region does not say.
     const audio = placesOf(song.children, clock.tempo_map, ["region"]);
-    clock.update(label, (draft) => Object.assign(draft, piece));
+    // One label: the app keeps both updates as one undo step.
+    clock.update(label, (draft) => (draft.tempo_map = tempo_map));
     song.update(label, ({ children, state }) => {
       moveMusic(children, from, by);
+      state.sections = movedMarks(state.sections, after ? bar + 1 : bar, count);
       state.keys = movedMarks(state.keys, after ? bar + 1 : bar, count);
       // The end line moves by the bars too: each instrument's clip reaches it.
       const clips = children.filter(isRow).flatMap((row) => row.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])));
       const ends = [...clips.map((clip) => clip.start + lengthOf(clip)), ...audio.map(({ start, length }) => (retimed(start, from, by) ?? from) + length)];
-      if (ends.length > 0 && endLine(ends, piece.tempo_map.time_signatures) >= last + by) return;
+      if (ends.length > 0 && endLine(ends, tempo_map.time_signatures) >= last + by) return;
       children.forEach((child) => child.tool === "track" && oneClip(child, last + by));
     });
   };

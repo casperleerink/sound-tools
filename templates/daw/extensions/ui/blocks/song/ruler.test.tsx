@@ -8,7 +8,7 @@ import { Ruler } from "./ruler";
 /** The ruler of a song with no tracks, on `fake`'s clock and memory: what it changes shows there. */
 function ruler(fake: ReturnType<typeof fakeSong>, keys: Record<string, string> = {}) {
   const song = Object.assign(Object.create(fake.song), { shortcut: (name: string) => keys[name] ?? null });
-  const self = { name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false }, children: [], facts: { title: "Song", fields: [] } };
+  const self = { name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false, sections: [] }, children: [], facts: { title: "Song", fields: [] } };
   const draw = (_self: typeof self) => <Ruler page={pageOf(self as never, song)} />;
   render(draw, self);
 }

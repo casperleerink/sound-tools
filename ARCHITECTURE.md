@@ -36,7 +36,8 @@ This is the main rule of the codebase.
 - The core has no track, clip, note, effect, plugin or audio file type, and depends on no workspace crate (`tooling/workspace-rules`).
 - Three layers: the core knows no music; extensions build blocks in Rust through core hooks, and a block names no DAW idea; tools of the project, in TypeScript, own the structure (tracks, clips, a mixer layout, what play and record mean), so a project can change them. The app knows no extension but where it registers them.
 - Tools find each other by port names, not by type, so a parent depends on no instrument, effect or plugin.
-- The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension. Sections (named bar ranges) live next to it in `project.json` for the same reason, not in a tool.
+- The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension.
+- `project.json` holds only what the core and the app use (`tooling/workspace-rules`); a song's sections and keys live in its record. Rejected: sections beside the clock.
 
 ## Tools, instances and behaviours
 
@@ -97,32 +98,32 @@ A project is a folder of JSON records and assets. Together with its extensions i
 The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). `crates/core/src` (`engine.rs`, `processor.rs`, `clock.rs`, `transport.rs`).
 
 - The audio thread plays at real-time priority, also on Linux. Without it a slow laptop played a piece at 2.5 times the cost and dropped out.
-- Every audio port is stereo: no channel negotiation, no half-connected cable, and a plugin's stereo output fits one port.
-- Time signatures are runs of whole bars and sections start at a bar number, so neither falls inside a bar. Rejected: ticks.
-- Changing the time signatures moves bar lines and sections, never notes. Rejected: keeping bar positions, which moves every clip and breaks those off the bar lines.
+- Every audio port is stereo: no channel negotiation, no half-connected cable; a plugin's stereo output fits one port.
+- Time signatures are runs of whole bars: none starts inside a bar. Rejected: ticks.
+- Changing the time signatures moves bar lines, never notes. Rejected: keeping bar positions, which moves clips off bar lines.
 - A rit. or accel. is a tempo change with `to`; a fermata divides its beat's tempo. Both play as 32nd-note steps, so conversions stay exact. Rejected: a curve (no exact inverse); steps a tool writes (the mark is lost).
-- Bar math lives in `TimeSignatures`, so no extension assumes a fixed bar length.
+- Bar math lives in `TimeSignatures`: no extension assumes a bar length.
 - The loop, and a jump at a tick, go back on the frame of their end, and each processor ahead of the device on its own frame first, so processors need no loop code. Rejected: a seek when the device gets there, which with latency cut what rang one latency early: a click on every repeat.
-- The engine runs every processor every block, playing or not, so live keys and effect tails keep sounding while stopped.
-- Removing a processor is a hard switch, no crossfade.
+- The engine runs every processor every block, playing or not: live keys and effect tails sound while stopped.
+- Removing a processor is a hard switch.
 - The graph has no cycles. Which connection of a cycle is left out is fixed, so the same one goes on every open and a sidechain mistake usually mutes only a detector.
 - Latency compensation leads instead of delaying: each processor sees the transport ahead by the latency after it. Rejected: delaying, which also delays a keyboard played into a track.
 - A side input (such as a sidechain) is skipped by the lead, so its source is not led by another track's chain. The detector hears it a little early or late instead.
-- Every render is deterministic: the same project gives the same bytes, and anything random takes a seed.
+- Every render is deterministic: the same project, the same bytes; anything random takes a seed.
 
 ## Templates
 
 `templates/`, `crates/runtime/src/templates.rs`.
 
 - A project keeps its own copy of the template's code. Rejected: the template loaded from the app, which looks different under two releases and needs an "eject" to change a file; file hashes, which leave a merge nothing to merge from.
-- Composer draws the DAW's song as a score: equal quarter notes; tempo moves nothing. Added or removed beats move what follows. One hidden clip per instrument; a track opens in place on its staves. Passages: beats by tracks, or pitches; paste replaces, a drag adds. Rejected: own records; seconds across; re-barring; a piano roll.
-- A saved template is laid out as one of `templates/`, to share as is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no sections or later tempo: the core cannot tell a tool's setup from its music, but a tool says which children it must have. Projects made from one keep no template code.
+- Composer draws the DAW's song as a score: equal quarter notes. Added or removed beats move the rest. One hidden clip per instrument; a track opens in place as staves. Passages: beats by tracks, or pitches; paste replaces, a drag adds. Rejected: own records; seconds across; re-barring; a piano roll.
+- A saved template is laid out as one of `templates/`, to share as is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no later tempo: the core cannot tell setup from music, but a tool says which children it must have and which fields are content (a song's sections). Its projects keep no template code.
 
 ## Audio files and the Sampler
 
 `crates/media`, `extensions/sampler`.
 
-- Audio files a record names are held in memory, shared, and dropped when nothing names them. Not streamed: the audio thread never waits for a disk, seeks are instant, renders repeat to the byte.
+- Audio files a record names are held in memory, shared, dropped when unnamed. Not streamed: the audio thread never waits for a disk, seeks are instant, renders repeat to the byte.
 - Library samples are memory-mapped and read ahead off the audio thread. Rejected: our own disk streaming with ring buffers per voice, far more code for the same result on an SSD.
 - Library instruments download only when the composer asks, never for an agent's record: a guess must not cost hundreds of megabytes.
 
@@ -163,7 +164,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - The audio thread waits for each sub-block of a plugin's process, one round trip of about 10 µs. Rejected: playing a block behind, a block of latency per plugin in a chain.
 - A child is hung after 10 s without its main thread, longer while it loads or saves: a longer freeze is worse than a lost plugin.
 - Renders stay in their own process, so a crash fails the render instead of leaving a plugin out. Windows (the OS) plays plugins in-process for now: Rust has no Unix sockets there. So does a window session on macOS.
-- Plugins that talk between their own instances see only the ones in their process.
+- Plugins that talk between instances see only those in their process.
 
 ## The window
 
@@ -179,10 +180,10 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - **Device cards are project TypeScript** (layer 4): `ui/blocks/cards/<tool>.tsx` when the project has one, else the generic card, built from facts. A card reads its device's feeds and sends it commands. Rejected: cards in Rust, which no project can change.
 - **The chrome is Rust on rune-kit**: transport, menus, panels, dialogs. It takes the project's theme tokens, so the two look like one app, and the transport works while code is broken. Rejected: a transport per page.
 - **One window.** Small windows became dialogs and Settings a page inside it, so a run without a window acts on them too. Menus are drawn by the app on every OS; file dialogs are the system's. Plugin editors get their own Rune window, the plugin's view a child of it.
-- One project a process: "Open project…" quits and starts the app again, which tears down the device, plugins and their windows.
+- One project a process: "Open project…" starts the app again, tearing down the device and plugins.
 - A `view` is a plain function of its records, run again on every change, with `memo` for parts. Rejected: signals that run a view once, as Solid: a runtime to own, with rules on where a value may be read; Luau, with which an agent did half as well.
 - What shows only while the pointer or the keys are on a group is `reveal` in a `hoverGroup`, worked by the window. Rejected: hover and a timer in the view, hidden from the keys.
-- Windows installs per user with Inno Setup. Rejected: MSIX, whose sandbox breaks the update, the `PATH` entry and Bun; WiX/MSI, more work.
+- Windows installs per user with Inno Setup. Rejected: MSIX, whose sandbox breaks the update, `PATH` and Bun; WiX/MSI.
 
 ## Tests
 
@@ -198,6 +199,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - **The composer's own keys are one file in the support folder**, by action id (`song.record`), for every project: they are the composer's habits, not part of a piece. An agent gives a key by changing an action's defaults in the tool's code, and the composer's keys win. Rejected: a file in the project, which an agent could change under the composer and every project would need again.
 - **Actions of one tool may share a key** and are tried in order until one has something to do, so delete takes out notes, else clips. Rejected: a condition per key, a second language beside the code.
 - **An action gets no key event**, so anything can run it later: a list, MIDI. `onKey` stays for keys that are held.
+- **A tool's preferences are the composer's, per machine**, as keys are: fields it declares, in the support folder. Settings shows them; a press in its view changes them; agents only read them (`--inspect`). Rejected: record fields, which travel with the piece.
 - The app's keys win over a tool's on the same key, and tab is no action: the focus can always move on.
 - A key an action declares works on every system: `cmd` is ctrl on Windows and Linux, and there is no `ctrl`. The composer's own keys may be any they press.
 
@@ -206,10 +208,10 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 `crates/agent`.
 
 - The sidebar runs a coding agent CLI: `claude`, or `pi --mode rpc` with an extension of ours for approvals and Pi's sign-in. Rejected: a sidecar with the TypeScript Agent SDK, which adds a runtime and our own protocol; ACP, which adds layers and removes none.
-- The composer's own program comes first. Only Claude Code downloads when there is none (215 MB, not bundled); Pi links to its site. A thread keeps its provider.
+- The composer's own program comes first. Only Claude Code downloads when there is none (215 MB); Pi links to its site. A thread keeps its provider.
 - Agents are set up on the Settings page, once for the app; the sidebar only links there while none is ready.
 - New problems after a turn show to the composer, not the agent, whose docs tell it to read `problems.txt`.
-- A picture goes as a picture, any other file as its path; nothing is copied in.
+- A picture goes as a picture, another file as its path.
 - Versions are named by the agent's own program with its small model, from a capped diff, once the history is still. Without a signed-in agent they stay "Version N"; a name given by hand is never replaced.
 - Going back in History tells the agent once, before its next message, in a block the thread does not show. The agent cannot move through history itself yet.
 

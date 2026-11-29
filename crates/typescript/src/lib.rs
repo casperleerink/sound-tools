@@ -19,10 +19,12 @@ mod bun;
 pub mod devices;
 mod fader;
 mod feeds;
+mod kept;
 mod lane;
 pub mod live;
 mod meter;
 pub mod path;
+pub mod preferences;
 mod project;
 mod readout;
 mod recorder;
@@ -316,7 +318,8 @@ fn checked(loaded: Loaded, skipped: &Skipped, bun: &Arc<Bun>) -> (Vec<Sounds>, V
     for tool in loaded.tools {
         // Before anything is made from the fields, such as a list at its defaults. Each sound
         // checks the ranges of what it reads as it builds.
-        let checked = tool.info.fields.check_defaults("state.");
+        let checked = (tool.info.fields.check_defaults("state."))
+            .and_then(|()| preferences::check_defaults(&tool.info.preferences));
         match checked {
             Ok(()) => kept.push(tool),
             Err(error) => problems.push(tool.info.problem(error)),

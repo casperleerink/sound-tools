@@ -34,7 +34,7 @@ test("a section added at the nearest bar line is named, and an empty name remove
 test("a mark pressed is chosen and played from, and removed with its own words", () => {
   const f = fakeSong({ children: [] }, { piece: { sections: [{ bar: 3, name: "Chorus" }], tempo_map: { time_signatures: [], tempo_changes: [{ tick: 0, bpm: 120 }, { tick: BAR, bpm: 140 }] } } });
   const { marks } = editsOf(f.song);
-  const tempo = marksOf(f.piece).find((mark) => mark.kind === "tempo")!;
+  const tempo = marksOf(f.piece.tempo_map, f.piece.sections).find((mark) => mark.kind === "tempo")!;
   marks.pressMark(tempo, { clicks: 1 });
   expect([f.memory.mark, f.clock.tick]).toEqual([tempo, BAR]);
   marks.remove(tempo);

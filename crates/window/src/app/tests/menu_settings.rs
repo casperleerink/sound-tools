@@ -12,6 +12,7 @@ use super::super::settings::{DeviceList, Section};
 use super::*;
 use crate::app::MAIN_MODIFIER;
 use crate::shell::Projects;
+use sound_typescript::preferences::Preferences;
 
 fn window_of(state: State) -> rune::Runtime<State> {
     let mut window = laid_out(state);
@@ -570,4 +571,76 @@ fn the_search_passes_on_the_apps_keys_that_never_type_and_escape_leaves_it_then_
         assert!(!window.state.typing_now());
     }
     assert!(window.state.settings.page.is_none());
+}
+
+/// A tool's preferences are a section of Settings, built from its fields, and its view reads
+/// and changes the same ones, which the support folder keeps for every project. Only the
+/// composer's press changes them.
+#[test]
+fn a_tools_preferences_show_in_settings_and_its_view_reads_and_changes_them() {
+    const SCORE: &str = r#"import { choice, h, input, number, tool } from "./sdk";
+export const score = tool({
+  name: "score", title: "Score", when: "Never", doc: "Notes.", state: {},
+  preferences: {
+    view: choice({ options: ["staff", "piano roll"], default: "staff" }),
+    bars: number({ min: 1, max: 16, integer: true, default: 4 }),
+  },
+  sound: () => input,
+  tick: ({ prefer }) => prefer("bars", 2),
+  view: (_, { preferences, prefer }) => (
+    <box key="shows" label={`Shows ${preferences.view} of ${preferences.bars}`} onPress={() => prefer("view", "staff")} />
+  ),
+});
+"#;
+    let (scratch, folder) = with_tools(&[("score", SCORE)]);
+    let mut state = opened(&folder);
+    let file = runtime::app::preferences_file(&scratch.path().join("support"));
+    let tools = state.tools.as_mut().unwrap();
+    tools.keep_preferences(Preferences::open(file.clone()).0);
+    act(&mut state, json!({ "action": "app.settings" }));
+    act(
+        &mut state,
+        json!({ "key": "settings-tool-score", "action": "press" }),
+    );
+    let controls = controls::collect(&state).controls;
+    assert_eq!(control(&controls, "View: staff").checked, Some(true));
+    act(
+        &mut state,
+        json!({ "key": "preference-score-view-1", "action": "press" }),
+    );
+    let bars = json!({ "key": "preference-score-bars", "action": "commit" });
+    let mut too_many = bars.clone();
+    too_many["value"] = json!("17");
+    assert!(try_act(&mut state, too_many).is_err());
+    let mut eight = bars;
+    eight["value"] = json!("8");
+    act(&mut state, eight);
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(
+        kept,
+        json!({ "score": { "view": "piano roll", "bars": 8 } })
+    );
+
+    act(
+        &mut state,
+        json!({ "key": "settings-back", "action": "press" }),
+    );
+    assert!(labels(&state).contains(&"Shows piano roll of 8".to_string()));
+    act(
+        &mut state,
+        json!({ "label": "Shows piano roll of 8", "action": "press" }),
+    );
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(kept, json!({ "score": { "bars": 8 } }));
+    assert!(labels(&state).contains(&"Shows staff of 8".to_string()));
+    // Its control loop runs with no press of the composer, so it changes nothing.
+    play(&mut state, 0.0, 0.5);
+    let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(kept, json!({ "score": { "bars": 8 } }));
+    let problems = state.project().problems();
+    let refused = |problem: &&sound_core::Problem| problem.message.contains("only their press");
+    assert!(
+        problems.iter().any(|problem| refused(&problem)),
+        "{problems:?}"
+    );
 }

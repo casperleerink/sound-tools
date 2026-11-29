@@ -14,9 +14,11 @@ use crate::PROJECT_FILE;
 
 mod about;
 mod imports;
+mod moved;
 mod saved;
 mod written;
 
+pub(crate) use moved::move_sections;
 pub use saved::{Keep, Saved, exists_in, save_in, saved_folder, saved_in};
 
 /// What a template says of itself, see [`about::About`].

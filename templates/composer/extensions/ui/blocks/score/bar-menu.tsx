@@ -41,7 +41,7 @@ export const BarMenu = ({ page, score, id, open = "menu" }: { page: Page; score:
     { text: "Add a bar before", icon: "plus", line: true, onPress: () => score.edits.addBars(first) },
     { text: "Add a bar after", icon: "plus", onPress: () => score.edits.addBars(last, 1, true) },
     { text: one ? "Remove the bar" : "Remove the bars", icon: "trash-2", danger: true, keys: song.shortcut("remove_bars"), ...(all ? { disabled: ONLY } : {}), onPress: () => score.edits.removeBars(first, last) },
-    { text: "Start a section here", icon: "section", line: true, ...(clock.sections.some((each) => each.bar === first) ? { disabled: HERE } : {}), onPress: () => edits.marks.addSection(tickOfBar(runs, first)) },
+    { text: "Start a section here", icon: "section", line: true, ...(song.state.sections.some((each) => each.bar === first) ? { disabled: HERE } : {}), onPress: () => edits.marks.addSection(tickOfBar(runs, first)) },
     { text: "Change the time signature", icon: "time-signature", onPress: () => (memory.typing = { kind: "signature", bar: first, last }) },
     { text: "Change the key", icon: "sharp", onPress: () => (memory.typing = { kind: "key", bar: first }) },
     { text: "Change the tempo here", icon: "tempo-change", onPress: () => score.edits.addTempo(from) },

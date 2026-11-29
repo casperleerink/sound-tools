@@ -10,7 +10,7 @@ const track = (name: string, title: string, mute: boolean) => ({
   state: { title, colour: "blue", automation: [] },
   children: [{ name: "mix", tool: "fader", state: { gain_db: 0, pan: 0, mute }, children: [] }],
 });
-const self = (mute: boolean) => ({ name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false }, children: [track("t00", "Track 1", false), track("t01", "Track 2", mute)] }) as unknown as Song;
+const self = (mute: boolean) => ({ name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false, sections: [] }, children: [track("t00", "Track 1", false), track("t01", "Track 2", mute)] }) as unknown as Song;
 
 test("mute is lit only on a muted track", () => {
   render(song, self(true));
