@@ -20,6 +20,7 @@ use sound_core::{
     Clock, Engine, EngineConfig, EngineStatus, OutputDevice, Project, ProjectEvent, Ticks,
 };
 use sound_media::analysis::Meter;
+use sound_typescript::preferences::Preferences;
 
 fn print_summary(project: &Project) {
     println!("project: {}", project.root().display());
@@ -208,7 +209,31 @@ fn headless(folder: &Path) -> Result<()> {
 fn inspect(folder: &Path) -> Result<()> {
     let project = crate::open_for_inspect(folder)?;
     print_summary(&project);
+    if let Ok(support) = crate::app::support_folder() {
+        print_preferences(&project, &support);
+    }
     Ok(())
+}
+
+/// What the composer prefers of the project's tools on this machine, which no record holds.
+fn print_preferences(project: &Project, support: &Path) {
+    let (preferences, unread) = Preferences::open(crate::app::preferences_file(support));
+    if let Some(error) = unread {
+        println!("note: {error}");
+    }
+    let tools: std::collections::BTreeSet<&str> =
+        project.instances().map(|(_, tool)| tool).collect();
+    for (tool, chosen) in preferences.chosen() {
+        if tools.contains(tool.as_str()) {
+            let chosen: Vec<String> = (chosen.iter())
+                .map(|(name, value)| format!("{name} = {value}"))
+                .collect();
+            println!(
+                "preferences of {tool} on this machine, the rest at their defaults: {}",
+                chosen.join(", ")
+            );
+        }
+    }
 }
 
 /// Saves the project as the template `name` for a new project on this machine. One of that

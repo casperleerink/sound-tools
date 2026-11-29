@@ -232,7 +232,7 @@ impl Preferences {
             None => self.chosen.clone(),
         };
         let of_tool = chosen.entry(declared.tool.clone()).or_default();
-        match value == preference.default_value() {
+        match same(&value, &preference.default_value()) {
             true => of_tool.remove(name),
             false => of_tool.insert(name.to_string(), value),
         };
@@ -245,6 +245,14 @@ impl Preferences {
         }
         self.chosen = chosen;
         Ok(())
+    }
+}
+
+/// Whether two values are one: `1` and `1.0` are.
+fn same(one: &Value, other: &Value) -> bool {
+    match (one.as_f64(), other.as_f64()) {
+        (Some(one), Some(other)) => one == other,
+        _ => one == other,
     }
 }
 

@@ -14,6 +14,7 @@ use runtime::app::ChosenDevices;
 use runtime::session::Session;
 use serde_json::Value;
 use sound_core::{Engine, InstanceId, OutputDevice, OutputStream, Project, Ticks};
+use sound_typescript::preferences::Preferences;
 use sound_typescript::window::{Drawn, Tools};
 
 use crate::controls::Step;
@@ -277,7 +278,7 @@ impl State {
         if !headless {
             project.watch()?;
         }
-        let tools = extensions.map(|extensions| {
+        let mut tools = extensions.map(|extensions| {
             let mut tools = Tools::start(extensions, &project, !headless, wake.clone());
             tools.open_windows_with(plugin_windows::opener(plugins.clone()));
             tools.read_trees(tree::read);
@@ -306,6 +307,15 @@ impl State {
         let (keys, unread) = keys::Keys::open(keymap_file);
         if let Some(problem) = theme_problem.or(unread) {
             session.report(problem);
+        }
+        // So are their preferences.
+        if let (Some(tools), false) = (&mut tools, headless) {
+            let file = runtime::app::preferences_file(&runtime::app::support_folder()?);
+            let (preferences, unread) = Preferences::open(file);
+            tools.keep_preferences(preferences);
+            if let Some(error) = unread {
+                session.report(error.to_string());
+            }
         }
         // Asked again after the open brought the rest of its code up to date.
         let template_update = match runtime::templates::update(&folder) {
