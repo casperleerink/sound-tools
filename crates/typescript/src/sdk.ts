@@ -9,7 +9,8 @@ export {
 } from "./sdk/fields";
 export type {
   AudioPort, BangInput, BooleanField, ChoiceField, Field, Fields, FileField, Inputs, ListField,
-  Note, NumberField, ObjectItem, Outputs, SoundOf, StateOf, TextField, Unit, ValuesOf
+  Note, NumberField, ObjectItem, Outputs, Preference, Preferences, SoundOf, StateOf, TextField, Unit,
+  ValuesOf
 } from "./sdk/fields";
 // edits of notes, as a piano roll makes them
 export {

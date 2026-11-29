@@ -35,6 +35,7 @@ use crate::bun::{
     Bun, Event, Heard, Played, RecordEdit, Request, Runs, Skipped, Telling, TransportOp, record_key,
 };
 use crate::devices::{Group, Offer, Takes};
+use crate::preferences::{Declared, Preferences, PreferencesError};
 use crate::project::{
     changes_of, control_update, every_instance, find, played, told_to_bun, watch,
 };
@@ -298,6 +299,7 @@ pub struct Tools {
     taps: HashMap<InstanceId, (EventTap<NoteEvent>, u64)>,
     waker: Waker,
     open_window: Option<WindowOpener>,
+    preferences: Preferences,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -370,6 +372,7 @@ impl Tools {
             taps: HashMap::new(),
             waker,
             open_window: None,
+            preferences: Preferences::default(),
         };
         if let Some(bun) = bun {
             this.listen(bun);
@@ -381,6 +384,38 @@ impl Tools {
     /// Where `openWindow` of code goes. Without one it is refused.
     pub fn open_windows_with(&mut self, opener: WindowOpener) {
         self.open_window = Some(opener);
+    }
+
+    /// The composer's preferences from now on. Without them they last as long as the window.
+    pub fn keep_preferences(&mut self, preferences: Preferences) {
+        self.preferences = preferences;
+        self.told_shown = false;
+    }
+
+    /// The preferences of each tool that has some, in the order of the tools.
+    pub fn preferring(&self) -> Vec<Declared> {
+        self.tools
+            .iter()
+            .filter_map(|info| info.declared())
+            .collect()
+    }
+
+    /// Every preference of `declared`, as the composer chose it or at its default.
+    pub fn preferred(&self, declared: &Declared) -> Map<String, Value> {
+        self.preferences.values(declared)
+    }
+
+    /// The composer prefers `value` for the preference `name` of `tool`: its views run again.
+    pub fn prefer(&mut self, tool: &str, name: &str, value: Value) -> Result<(), PreferencesError> {
+        let declared = find(&self.tools, tool).and_then(|info| info.declared());
+        let Some(declared) = declared else {
+            return Err(PreferencesError::Refused(format!(
+                "{tool} has no preferences"
+            )));
+        };
+        self.preferences.set(&declared, name, value)?;
+        self.told_shown = false;
+        Ok(())
     }
 
     /// Hears `bun` from now on: what it says wakes the window.
@@ -1440,6 +1475,22 @@ impl Tools {
                 });
                 false
             }
+            Event::Prefer {
+                instance,
+                name,
+                value,
+            } => {
+                let tool = project.tool_of(&instance).map(str::to_string);
+                let preferred = match tool {
+                    Some(tool) => self.prefer(&tool, &name, value),
+                    None => Err(PreferencesError::Refused("it is gone".to_string())),
+                };
+                if let Err(error) = preferred {
+                    let message = format!("its prefer({name:?}) was refused: {error}");
+                    self.tool_problem(project, &instance, &message);
+                }
+                false
+            }
             Event::OpenWindow { instance, path } => {
                 // A card opens its own device's window with the path "".
                 let child = match path.is_empty() {
@@ -2052,6 +2103,9 @@ impl Tools {
                 facts: &self.facts,
                 catalog: &self.told_catalog,
                 keys: &self.keys,
+                preferences: &(self.preferring().iter())
+                    .map(|declared| (declared.tool.clone(), self.preferred(declared)))
+                    .collect(),
             });
         }
     }

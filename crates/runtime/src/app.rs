@@ -50,6 +50,10 @@ const AGENT_SETTINGS_FILE: &str = "agent/settings.json";
 /// in a project, where an agent could change them under the composer.
 const SHORTCUTS_FILE: &str = "shortcuts.json";
 
+/// What the composer prefers of each tool, for every project. Never in a project: a piece must
+/// not change because it was opened on another computer, and an agent must not change them.
+const PREFERENCES_FILE: &str = "preferences.json";
+
 #[cfg(unix)]
 fn home() -> Result<PathBuf> {
     std::env::var_os("HOME")
@@ -245,6 +249,10 @@ pub fn remember_left_panel(file: &Path, open: bool) -> Result<()> {
 /// Where the composer's own keys are kept.
 pub fn shortcuts_file(support: &Path) -> PathBuf {
     support.join(SHORTCUTS_FILE)
+}
+
+pub fn preferences_file(support: &Path) -> PathBuf {
+    support.join(PREFERENCES_FILE)
 }
 
 /// Where the agent sidebar keeps the threads of every project, one folder per project.

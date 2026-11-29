@@ -1,6 +1,7 @@
 //! The Settings page, over the whole window: its sections on the left, the one picked on the
 //! right. Agents is what the agent sidebar gives; Audio is the output and the input device;
-//! Shortcuts is the keys of every action. Escape or Back gives the keys back to where they were.
+//! Shortcuts is the keys of every action; then a section for each tool with preferences. Escape
+//! or Back gives the keys back to where they were.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use super::chrome::Act as ChromeAct;
 use crate::controls::{Control, Target};
 
 mod audio;
+mod preferences;
 mod shortcuts;
 
 pub(crate) use audio::DeviceList;
@@ -36,6 +38,8 @@ pub(crate) struct Settings {
     pub(crate) playing: String,
     /// The words the Shortcuts section looks for; a field outlives the page that shows it.
     pub(crate) search: rune::TextEdit,
+    /// The words of each number and text preference of the tool whose section shows, by key.
+    pub(crate) typed: std::collections::BTreeMap<String, rune::TextEdit>,
 }
 
 pub(crate) struct Page {
@@ -47,7 +51,7 @@ pub(crate) struct Page {
     listing: Option<Receiver<DeviceList>>,
     /// The action that waits for its key, by id.
     pub(crate) waiting: Option<String>,
-    /// Why the last change of a key was not kept.
+    /// Why the last change of a key or a preference was not kept.
     pub(crate) error: Option<String>,
 }
 
@@ -56,27 +60,18 @@ pub(crate) enum Section {
     Agents,
     Audio,
     Shortcuts,
+    /// The preferences of a tool of the project, by its place among those that have some.
+    Tool(usize),
 }
 
 impl Section {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Agents => "Agents",
-            Self::Audio => "Audio",
-            Self::Shortcuts => "Shortcuts",
-        }
-    }
-
     fn icon(self) -> &'static Icon {
         match self {
             Self::Agents => &BOT,
             Self::Audio => &VOLUME,
             Self::Shortcuts => &KEYBOARD,
+            Self::Tool(_) => &SLIDERS,
         }
-    }
-
-    fn key(self) -> String {
-        format!("settings-{}", self.name().to_lowercase())
     }
 }
 
@@ -92,6 +87,7 @@ pub(crate) enum Act {
     },
     Shortcut(shortcuts::Act),
     Search,
+    Preference(preferences::Act),
 }
 
 impl Settings {
@@ -106,6 +102,7 @@ impl Settings {
             chosen,
             playing,
             search: rune::TextEdit::new(""),
+            typed: std::collections::BTreeMap::new(),
         }
     }
 
@@ -127,9 +124,32 @@ impl Settings {
 impl State {
     fn sections(&self) -> impl Iterator<Item = Section> {
         let agents = crate::sidebar::agents_section(self).map(|_| Section::Agents);
+        let tools = (0..self.preferring().len()).map(Section::Tool);
         agents
             .into_iter()
             .chain([Section::Audio, Section::Shortcuts])
+            .chain(tools)
+    }
+
+    /// What the page calls `section`: a tool's by its title.
+    fn section_name(&self, section: Section) -> String {
+        match section {
+            Section::Agents => "Agents".into(),
+            Section::Audio => "Audio".into(),
+            Section::Shortcuts => "Shortcuts".into(),
+            Section::Tool(tool) => (self.preferring().into_iter().nth(tool))
+                .map_or_else(String::new, |declared| declared.title),
+        }
+    }
+
+    fn section_key(&self, section: Section) -> String {
+        match section {
+            Section::Tool(tool) => (self.preferring().into_iter().nth(tool))
+                .map_or_else(String::new, |declared| {
+                    format!("settings-tool-{}", declared.tool)
+                }),
+            section => format!("settings-{}", self.section_name(section).to_lowercase()),
+        }
     }
 
     /// Opens the page on its first section, with the keys on Back. Nothing when it is open.
@@ -183,8 +203,11 @@ impl State {
         };
         page.section = section;
         page.waiting = None;
-        if section == Section::Audio {
-            self.list_devices();
+        page.error = None;
+        match section {
+            Section::Audio => self.list_devices(),
+            Section::Tool(_) => self.settings.typed.clear(),
+            Section::Agents | Section::Shortcuts => {}
         }
     }
 
@@ -303,6 +326,7 @@ pub(super) fn view(state: &State) -> Option<El> {
         Section::Agents => crate::sidebar::agents_section(state).unwrap_or_else(el),
         Section::Audio => audio::view(state, page),
         Section::Shortcuts => shortcuts::view(state, page),
+        Section::Tool(tool) => preferences::view(state, page, tool),
     };
     let section = col()
         .key("settings-section")
@@ -321,7 +345,7 @@ pub(super) fn view(state: &State) -> Option<El> {
                 .gap(theme.space(6))
                 .self_center()
                 .child(
-                    text(page.section.name())
+                    text(state.section_name(page.section))
                         .font(theme.text("title"))
                         .color(theme.color("text")),
                 )
@@ -362,10 +386,11 @@ fn sections(state: &State, page: &Page) -> El {
     let rows = state.sections().map(|section| {
         let picked = section == page.section;
         let ink = theme.color(if picked { "text" } else { "text-muted" });
+        let name = state.section_name(section);
         let e = row()
-            .key(section.key())
+            .key(state.section_key(section))
             .role("tab")
-            .label(section.name())
+            .label(name.clone())
             .checked(picked)
             .w_full()
             .h(32.0)
@@ -381,7 +406,7 @@ fn sections(state: &State, page: &Page) -> El {
             .on_press(move |s: &mut State| s.show_section(section))
             .child(icon(section.icon(), 16.0).color(ink).a11y_hidden())
             .child(
-                text(section.name())
+                text(name)
                     .font(theme.text("heading"))
                     .color(ink)
                     .grow(1.0)
@@ -434,12 +459,18 @@ pub(super) fn controls(state: &State) -> Vec<Control> {
     let mut controls = vec![control(BACK.into(), "Back", "button", Act::Back)];
     controls.extend(state.sections().map(|section| Control {
         checked: Some(section == page.section),
-        ..control(section.key(), section.name(), "tab", Act::Show(section))
+        ..control(
+            state.section_key(section),
+            &state.section_name(section),
+            "tab",
+            Act::Show(section),
+        )
     }));
     match page.section {
         Section::Agents => controls.extend(crate::sidebar::agents_section_controls(state)),
         Section::Audio => controls.extend(audio::controls(state, page)),
         Section::Shortcuts => controls.extend(shortcuts::controls(state, page)),
+        Section::Tool(tool) => controls.extend(preferences::controls(state, tool)),
     }
     controls
 }
@@ -479,6 +510,7 @@ pub(super) fn run(
             };
             state.settings.search = rune::TextEdit::new(words);
         }
+        Act::Preference(act) => preferences::run(state, act, value)?,
     }
     Ok(())
 }
@@ -520,6 +552,11 @@ lucide!(
     UNDO,
     "settings-undo",
     r#"<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>"#
+);
+lucide!(
+    SLIDERS,
+    "settings-sliders",
+    r#"<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>"#
 );
 lucide!(
     ARROW_LEFT,

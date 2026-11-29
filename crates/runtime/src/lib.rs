@@ -64,7 +64,7 @@ sound-tools . --analyze
 sound-tools . --render <file>
 ```
 
-- `--inspect` prints where each time signature starts, the tempo, every instance with its record, the connections and the problems.
+- `--inspect` prints where each time signature starts, the tempo, every instance with its record, the connections, the problems, and what the composer prefers of a tool on this machine, its `preferences`, which you never set.
 - `--analyze` plays the piece and its tail offline, prints what it measures of the whole and writes the rest to a report file. Use it after a change, to check that it sounds as you meant.
 - `--render` writes the piece as the file is named, `.wav` or `.mp3` (320 kbps), and prints its peak. A WAV is 48 kHz 32-bit float unless `--rate 44100` or `--depth 16` or `24` say otherwise. `--loudness streaming` (-14 LUFS) or `broadcast` (-23 LUFS) brings it there by gain alone, its true peak under -1 dB, and prints a `note:` when it cannot.
 

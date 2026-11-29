@@ -5,7 +5,7 @@
 
 import { readFileSync, realpathSync, writeSync } from "node:fs";
 import { join, sep } from "node:path";
-import type { Clock as SdkClock, Take, Context, PlainKey, Field, Fields, Graph, HeardEvent, Inputs, NoteEvent, OwnedChild, Part, Performer, TempoMap, ToolSpec, ValuesOf } from "./sdk";
+import type { Clock as SdkClock, Take, Context, ChildTools, PlainKey, Field, Fields, Preferences, Graph, HeardEvent, Inputs, NoteEvent, OwnedChild, Part, Performer, TempoMap, ToolSpec, ValuesOf } from "./sdk";
 
 const folder = process.cwd();
 /** The files of tools to load, by name: the runtime leaves out those whose code hung or stopped Bun. */
@@ -76,7 +76,7 @@ for (const name of ["log", "info", "debug", "warn"] as const) {
 // Code of a tool that fails after an `await`, where nothing waits for it, must not stop Bun.
 process.on("unhandledRejection", (error) => console.error(error));
 
-type Spec = ToolSpec<Fields, Inputs, unknown>;
+type Spec = ToolSpec<Fields, Inputs, unknown, ChildTools, {}, Preferences>;
 type State = ValuesOf<Fields>;
 type Choices = Record<string, string | number>;
 /** An instance whose code runs. */
@@ -105,9 +105,10 @@ type Request =
   /**
    * The instances whose views the window shows: each sends its tree now, and again when its
    * records change. `cards` names those a card draws; `facts` are those of each and of what
-   * it holds at any depth, `catalog` what `addOffer` puts, `keys` each action's key by `tool.action`.
+   * it holds at any depth, `catalog` what `addOffer` puts, `keys` each action's key by `tool.action`,
+   * `preferences` those of each tool that has some.
    */
-  | { type: "show"; instances: string[]; cards: string[]; held: Record<string, string[]>; facts?: Record<string, Facts>; catalog?: unknown[]; keys?: Record<string, string | null> }
+  | { type: "show"; instances: string[]; cards: string[]; held: Record<string, string[]>; facts?: Record<string, Facts>; catalog?: unknown[]; keys?: Record<string, string | null>; preferences?: Record<string, Record<string, unknown>> }
   /** An action on an element of a shown view, by its key: `press` and `drag` with a pointer, `drop` with files, `commit` with text or `null`, or one it names with a number. */
   | { type: "act"; instance: string; key: string; action: string; value?: unknown };
 
@@ -140,7 +141,7 @@ const NAME = /^[a-z][a-z0-9_]*$/;
 const MAX_SOUNDS = 256;
 /** Every key of a tool, so a misspelled or an old one is a problem instead of left out. */
 const KEYS = {
-  name: true, title: true, when: true, doc: true, voices: true, state: true, inputs: true, outputs: true, sound: true,
+  name: true, title: true, when: true, doc: true, voices: true, state: true, preferences: true, inputs: true, outputs: true, sound: true,
   behaviour: true, children: true, memory: true, tick: true, view: true, actions: true, onKey: true,
   keys: true, globalKeys: true, onNotes: true, onTake: true,
 } satisfies Record<keyof Spec, true>;
@@ -226,6 +227,14 @@ function problemsOf(spec: Spec): string[] {
         }
       }
     }
+    for (const [name, field] of Object.entries(spec.preferences ?? {})) {
+      if (!NAME.test(name)) {
+        problems.push(`preferences: ${name} is no name; a preference name is lowercase letters, digits and _, starting with a letter`);
+      }
+      if (!["choice", "boolean", "number", "text"].includes(field?.kind)) {
+        problems.push(`preferences.${name}: a preference is a choice(), boolean(), number() or text()`);
+      }
+    }
     if (spec.children && !spec.behaviour) {
       problems.push("children: only a parent has children: give it a behaviour that connects them");
     }
@@ -303,6 +312,7 @@ function described(spec: Spec, file: string) {
       sound: spec.sound !== undefined,
       silent: sounds.length > 0 && sounds.every(([, graph]) => "Ok" in graph && isSilent(graph.Ok)),
       fields: spec.state,
+      preferences: spec.preferences ?? {},
       inputs: Object.fromEntries(inputs.filter(([, input]) => input.kind !== "audio")),
       sound_inputs: inputs.filter(([, input]) => input.kind === "audio").map(([name]) => name),
       tick: spec.tick !== undefined,
@@ -756,7 +766,7 @@ function draw(instance: string) {
 
 const nameOf = (instance: string) => instance.slice(instance.lastIndexOf("/") + 1);
 /** What the window told of the shown instances besides their records. */
-let known: { facts: Record<string, Facts>; catalog: unknown[]; keys: Record<string, string | null> } = { facts: {}, catalog: [], keys: {} };
+let known: { facts: Record<string, Facts>; catalog: unknown[]; keys: Record<string, string | null>; preferences: Record<string, Record<string, unknown>> } = { facts: {}, catalog: [], keys: {}, preferences: {} };
 /** The facts of `id` as the window told them, or its title alone. */
 const factsOf = (id: string, tool: string): Facts => known.facts[id] ?? kept(`${id} facts`, [tool], () => ({ title: sdk.host.tools.get(tool)?.title ?? nameOf(id), fields: [] }));
 /** `children` of `parent` with their facts, and their children's at any depth, as views and actions get them. */
@@ -788,6 +798,12 @@ const shortcutOf = (tool: string) => (name: string) => {
   return id in known.keys ? known.keys[id] : (sdk.host.tools.get(tool)?.actions?.[name]?.keys?.[0] ?? null);
 };
 
+/** The preferences of `spec` as the window told them, at their defaults before it did. */
+const preferencesOf = (spec: Spec) => {
+  const told = known.preferences[spec.name];
+  return kept(`${spec.name} preferences`, [told], () => frozen(filledObject(spec.preferences ?? {}, told)));
+};
+
 /** The shown instances whose tools have no view, and the project's view of such a card. */
 let carded = new Set<string>();
 let genericCard: unknown;
@@ -815,7 +831,7 @@ function drawCard(instance: string, record: Entry) {
   const key = `${instance} card`;
   if (!memories.has(key)) memories.set(key, {});
   // A card gets what a tool's view gets.
-  const context = { ...performer(instance), memory: memories.get(key), clock: clockFor(instance), time: now, update: updater(instance, defaults), held: heldIn(instance), select: selector(instance), addOffer: offerAdder(instance), openWindow: (path: string) => say({ type: "open_window", instance, path }), show: shower(instance), shortcut: () => null, ...askers(instance) };
+  const context = { ...performer(instance), memory: memories.get(key), clock: clockFor(instance), time: now, update: updater(instance, defaults), held: heldIn(instance), select: selector(instance), addOffer: offerAdder(instance), openWindow: (path: string) => say({ type: "open_window", instance, path }), show: shower(instance), shortcut: () => null, preferences: {}, prefer() {}, ...askers(instance) };
   Object.defineProperties(context, { ...newest(instance, fill, record), children: { enumerable: true, value: [] } });
   runs(cardFile(instance)!, "card");
   try {
@@ -1182,7 +1198,8 @@ function contextOf<Extra extends object>(
     time,
     ...doers(instance, spec),
   };
-  return Object.defineProperties(context, newest(instance, (entry) => filledState(spec, entry), record)) as typeof context & { state: State; children: OwnedChild[]; catalog: unknown[] };
+  const preferences = { enumerable: true, get: () => preferencesOf(spec) };
+  return Object.defineProperties(context, { ...newest(instance, (entry) => filledState(spec, entry), record), preferences }) as typeof context & { state: State; children: OwnedChild[]; catalog: unknown[]; preferences: State };
 }
 
 /** How many times what code reads changed: the runtime told records or facts, or code sent an edit. */
@@ -1215,6 +1232,10 @@ function doers(instance: string, spec: Spec) {
     openWindow: (path: string) => say({ type: "open_window", instance, path }),
     show: shower(instance),
     shortcut: shortcutOf(spec.name),
+    prefer: (name: string, value: unknown) => {
+      if (acting !== instance) throw new Error("prefer changes what the composer prefers, so only their press or action calls it");
+      say({ type: "prefer", instance, name, value });
+    },
     ...askers(instance),
     ...performer(instance),
   };
@@ -1388,7 +1409,7 @@ function defaultOf(field: Field): unknown {
 /** The ops of a tool's view at its defaults, after one tick: a check without a window. */
 function checkView(spec: Spec): unknown {
   const memory = freshMemory(spec);
-  const performs = { play() {}, send() {}, update() {}, held: () => false, select() {}, openFile: async () => null, render: async () => null, confirm: async () => false, addOffer() {}, openWindow() {}, show() {}, catalog: [], shortcut: () => null };
+  const performs = { play() {}, send() {}, update() {}, held: () => false, select() {}, openFile: async () => null, render: async () => null, confirm: async () => false, addOffer() {}, openWindow() {}, show() {}, catalog: [], shortcut: () => null, preferences: preferencesOf(spec), prefer() {} };
   const state = frozen(filledObject(spec.state, {}));
   // What the check plays on the clock goes nowhere.
   const clock = { ...clockFor(""), play() {}, pause() {}, stop() {}, jump() {}, setRepeat() {}, setClick() {}, setComputerKeys() {}, update() {} };
@@ -1502,17 +1523,20 @@ function handle(request: Request): string | undefined {
       declare(request);
       break;
     case "show": {
-      const sent = { facts: request.facts ?? {}, catalog: request.catalog ?? [], keys: request.keys ?? {} };
-      // A view whose card, held numbers or facts changed, its own or those of what it holds, draws again; every one when the catalog or the keys did.
+      const sent = { facts: request.facts ?? {}, catalog: request.catalog ?? [], keys: request.keys ?? {}, preferences: request.preferences ?? {} };
+      // A view whose card, held numbers, facts or preferences changed, its own or those of what it holds, draws again; every one when the catalog or the keys did.
       const all = JSON.stringify([sent.catalog, sent.keys]) !== JSON.stringify([known.catalog, known.keys]);
       const same = (before: unknown, after: unknown) => JSON.stringify(before) === JSON.stringify(after);
       const factsMoved = Object.keys({ ...known.facts, ...sent.facts }).filter((id) => !same(known.facts[id], sent.facts[id]));
+      const preferred = new Set(Object.keys({ ...known.preferences, ...sent.preferences }).filter((tool) => !same(known.preferences[tool], sent.preferences[tool])));
+      for (const tool of Object.keys(sent.preferences)) if (!preferred.has(tool)) sent.preferences[tool] = known.preferences[tool]!;
       const changed = request.instances.filter(
         (id) =>
           shown.has(id) &&
           (all ||
             carded.has(id) !== request.cards.includes(id) ||
             !same(heldFields[id], request.held[id]) ||
+            preferred.has(recordOf(id)?.tool ?? "") ||
             factsMoved.some((moved) => moved === id || moved.startsWith(`${id}/`))),
       );
       carded = new Set(request.cards);

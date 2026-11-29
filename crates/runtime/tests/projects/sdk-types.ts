@@ -1,6 +1,6 @@
 // Types an agent's tool must get right. A test checks this file with `bun check` next to the
 // SDK of the built-in tools: every `@ts-expect-error` line must be an error, and nothing else.
-import { abs, audio, highpass, input, lowpass, number, list, notes, output, pattern, rise, text, tool, bang, type Declaration, type HeardEvent, type TimelineState } from "./sdk";
+import { abs, audio, choice, highpass, input, lowpass, number, list, notes, output, pattern, rise, text, tool, bang, type Declaration, type HeardEvent, type TimelineState } from "./sdk";
 
 const rows = list({ name: text(), steps: number({ min: 0, max: 8 }) }, { default: [{ name: "a" }] });
 
@@ -492,4 +492,39 @@ tool({
     // @ts-expect-error: a symbol key with shift is named by what it types, "!".
     shifted: { title: "Shifted", keys: ["shift-1"], run: () => {} },
   },
+});
+
+tool({
+  name: "prefers",
+  title: "Prefers",
+  when: "Never",
+  doc: "Preferences.",
+  state: {},
+  preferences: { view: choice({ options: ["staff", "piano roll"], default: "staff" }), zoom: number({ min: 1, max: 8 }) },
+  sound: () => 0,
+  actions: {
+    flip: {
+      title: "Flip",
+      run: ({ preferences, prefer }) => {
+        const zoom: number = preferences.zoom;
+        prefer("view", preferences.view === "staff" ? "piano roll" : "staff");
+        prefer("zoom", zoom + 1);
+        // @ts-expect-error: no option of `view`.
+        prefer("view", "tab");
+        // @ts-expect-error: no preference of this tool.
+        prefer("size", 1);
+      },
+    },
+  },
+});
+
+tool({
+  name: "prefers-a-list",
+  title: "Prefers a list",
+  when: "Never",
+  doc: "A list is no preference.",
+  state: {},
+  // @ts-expect-error: a preference is a choice, a boolean, a number or text.
+  preferences: { steps: list(number({ min: 0, max: 1 })) },
+  sound: () => 0,
 });
