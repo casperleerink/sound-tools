@@ -169,6 +169,9 @@ fn window(arguments: &[String], last: bool) -> Result<()> {
         .and_then(|at| rune_arguments.get(at + 1))
         .map(PathBuf::from);
     runtime::use_library();
+    if !headless {
+        sound_media::load_in_background();
+    }
     let state = app::State::open(app::Options {
         folder: folder.clone(),
         headless,
