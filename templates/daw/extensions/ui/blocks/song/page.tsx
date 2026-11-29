@@ -9,8 +9,8 @@ import { Rack } from "./rack";
 import { PITCH } from "./roll-view";
 
 /** The page of a song as its view starts it: opened on its first track, chosen, with its panel below, once. */
-export function openPage(...[self, ctx]: Parameters<typeof pageOf>): Page {
-  const page = pageOf(self, ctx);
+export function openPage(...[self, ctx, tall]: Parameters<typeof pageOf>): Page {
+  const page = pageOf(self, ctx, tall);
   const { memory } = ctx;
   if (!memory.opened) {
     memory.opened = true;

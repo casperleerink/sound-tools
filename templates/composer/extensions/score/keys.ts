@@ -26,6 +26,12 @@ export const actions: Record<string, Action<Song>> = {
   paste_passage: onPassage(["cmd-v"], "Paste at the chosen passage", (song, chosen) => scoreEdits(song).paste(chosen)),
   duplicate_passage: onPassage(["cmd-d"], "Duplicate the chosen passage", (song, chosen) => scoreEdits(song).duplicate(chosen)),
   open_passage: onPassage(["enter"], "Edit the notes of the chosen passage", (song, chosen) => scoreEdits(song).open(chosen)),
+  passage_up: onPassage(["up"], "Move the chosen notes up a semitone", (song, chosen) => scoreEdits(song).move(chosen, 0, 0, 1, false)),
+  passage_down: onPassage(["down"], "Move the chosen notes down a semitone", (song, chosen) => scoreEdits(song).move(chosen, 0, 0, -1, false)),
+  passage_up_octave: onPassage(["shift-up"], "Move the chosen notes up an octave", (song, chosen) => scoreEdits(song).move(chosen, 0, 0, 12, false)),
+  passage_down_octave: onPassage(["shift-down"], "Move the chosen notes down an octave", (song, chosen) => scoreEdits(song).move(chosen, 0, 0, -12, false)),
+  passage_to_track_above: onPassage(["alt-up"], "Move the chosen notes to the track above", (song, chosen) => scoreEdits(song).move(chosen, 0, -1, 0, false)),
+  passage_to_track_below: onPassage(["alt-down"], "Move the chosen notes to the track below", (song, chosen) => scoreEdits(song).move(chosen, 0, 1, 0, false)),
   let_go_of_passage: onPassage(["escape"], "Let go of the chosen passage", ({ memory }) => void (memory.passage = null)),
   ...Object.fromEntries(Object.entries(songActions).filter(([name]) => !unseen.has(name))),
 };

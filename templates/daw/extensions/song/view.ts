@@ -41,13 +41,13 @@ export type Row = { top: number; height: number; track: Track } & (
   | { kind: "add-lane" }
 );
 
-/** The rows of the plane in order: each track, and under one whose lanes show, a row for each lane and one to add a lane. */
-export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes">): Row[] {
+/** The rows of the plane in order: each track, `tall` rows high, and under one whose lanes show, a row for each lane and one to add a lane. */
+export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes">, tall: (track: Track) => number = () => 1): Row[] {
   const rows: Row[] = [];
   let top = 0;
   const add = (row: Row) => (rows.push(row), (top += row.height));
   for (const track of tracks) {
-    add({ kind: "track", track, top, height: 1 });
+    add({ kind: "track", track, top, height: tall(track) });
     if (!memory.lanes.includes(track.name)) continue;
     for (const { lane, target } of lanesOf(track)) add({ kind: "lane", track, lane, target, top, height: 1 });
     add({ kind: "add-lane", track, top, height: ADD_LANE / ROW });
@@ -97,11 +97,11 @@ export const chosenTrack = (memory: Memory) =>
   trackBelow(memory) ?? (memory.selected[0] === undefined ? null : rowOfKey(memory.selected[0])) ?? (memory.below?.kind === "mixer" ? memory.track : null);
 
 /** What every block of the page gets: the song, its edits, and its rows worked out once a run. */
-export function pageOf(self: Drawn<ValuesOf<typeof fields>, typeof parts>, song: Song) {
+export function pageOf(self: Drawn<ValuesOf<typeof fields>, typeof parts>, song: Song, tall?: (track: Track) => number) {
   const strips = ordered(self.children.filter(isStrip), self.state.order);
   const tracks = strips.filter(isRow);
   const returns = strips.filter((each) => each.tool === "bus");
-  const rows = rowsOf(tracks, song.memory);
+  const rows = rowsOf(tracks, song.memory, tall);
   return {
     self,
     song,

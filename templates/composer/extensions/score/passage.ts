@@ -4,11 +4,15 @@
 import type { FilledStateOfTool, Frozen } from "../sdk";
 import { lengthOf } from "../song/clips";
 import { laneAt } from "../song/lanes";
-import type { Child, Draft, Music } from "../song/model";
+import type { Child, Draft, Music, Pitches } from "../song/model";
 
 type Staff = Extract<Draft["children"][number], { tool: "track" }>;
 type Point = { tick: number; value: number };
 type Change = Music["pedal"][number];
+/** How music is put: in place of what is there, or of only the notes of `pitches`, or with `adds` added to it. A pedal or lane it has none of stays unless it replaces all. */
+export type How = { pitches: Pitches | null; adds: boolean };
+const REPLACES: How = { pitches: null, adds: false };
+const within = (pitches: Pitches | null, pitch: number) => !pitches || (pitch >= pitches.low && pitch <= pitches.high);
 
 const silence = (): Music => ({ notes: [], pedal: [], bend: [], mod_wheel: [], pressure: [], controllers: {} });
 const valueAt = (points: readonly Point[], tick: number) => Math.round(laneAt(points, tick, "linear"));
@@ -47,13 +51,14 @@ function windowOf(music: Frozen<Music>, from: number, to: number): Music {
 }
 
 /**
- * `inner` in place of what `music`, `end` long, plays from `from` to before `to`; what plays
- * around it stays. A wheel, the pressure and the pedal rest where `inner` has none; a controller
- * it has none of stays as it was, as no value of one is at rest.
+ * `inner` put as `how` says from `from` to before `to` of `music`, `end` long; what plays around
+ * it stays. Put in place of all, a wheel, the pressure and the pedal rest where `inner` has none;
+ * a controller it has none of stays as it was, as no value of one is at rest.
  */
-function putInto(music: Music, end: number, from: number, to: number, inner: Music) {
+function putInto(music: Music, end: number, from: number, to: number, inner: Music, how: How = REPLACES) {
+  const all = !how.adds && !how.pitches;
   const lane = (old: readonly Point[], put: readonly Point[], rests: boolean): Point[] => {
-    if (!rests && put.length === 0) return [...old];
+    if ((!rests || !all) && put.length === 0) return [...old];
     const [head, tail] = [old.filter(({ tick }) => tick < from), old.filter(({ tick }) => tick >= to)];
     const edge = (tick: number) => ({ tick, value: old.length > 0 ? valueAt(old, tick) : 0 });
     const inside = put.length > 0 ? put.map(({ tick, value }) => ({ tick: tick + from, value })) : [{ tick: from, value: 0 }, { tick: to - 1, value: 0 }];
@@ -62,10 +67,11 @@ function putInto(music: Music, end: number, from: number, to: number, inner: Mus
     const points = tidy([...head, ...before, ...inside, ...after, ...tail]);
     return rests && points.every(({ value }) => value === 0) ? [] : points;
   };
-  const kept = music.notes.flatMap((note) => (note.start >= from && note.start < to ? [] : [{ ...note, length: note.start < from ? Math.min(note.length, from - note.start) : note.length }]));
+  const gone = (note: Music["notes"][number]) => !how.adds && note.start >= from && note.start < to && within(how.pitches, note.pitch);
+  const kept = music.notes.flatMap((note) => (gone(note) ? [] : [{ ...note, length: all && note.start < from ? Math.min(note.length, from - note.start) : note.length }]));
   music.notes = [...kept, ...inner.notes.map((note) => ({ ...note, start: note.start + from }))].sort(inOrder);
   const around = (start: number) => ({ start, value: pedalAt(music.pedal, start) });
-  music.pedal = stepped([
+  if (all || inner.pedal.length > 0) music.pedal = stepped([
     ...music.pedal.filter(({ start }) => start < from),
     { start: from, value: pedalAt(inner.pedal, 0) },
     ...inner.pedal.map(({ start, value }) => ({ start: start + from, value })),
@@ -115,15 +121,16 @@ export function oneClip(staff: Staff, end: number): Music & { length: number | n
   return made.state;
 }
 
-/** What `staff` plays from `from` to before `to`, from `from`. */
-export function playedIn(staff: Child, from: number, to: number): Music {
+/** What `staff` plays from `from` to before `to`, from `from`; of `pitches`, only their notes. */
+export function playedIn(staff: Child, from: number, to: number, pitches: Pitches | null = null): Music {
   if (staff.tool !== "track") return silence();
-  return windowOf(together(staff.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])), to).music, from, to);
+  const music = windowOf(together(staff.children.flatMap((child) => (child.tool === "timeline" ? [child.state] : [])), to).music, from, to);
+  return pitches ? { ...silence(), notes: music.notes.filter((note) => within(pitches, note.pitch)) } : music;
 }
 
-/** `music` on `staff` from `from` for `length` ticks in place of what was there, in its one clip, which reaches `end` at least; without `music`, nothing. */
-export function putIn(staff: Staff, from: number, length: number, music: Music | null, end: number) {
+/** `music` on `staff` from `from` for `length` ticks as `how` says, in its one clip, which reaches `end` at least; without `music`, nothing. */
+export function putIn(staff: Staff, from: number, length: number, music: Music | null, end: number, how: How = REPLACES) {
   if (!music && !staff.children.some((child) => child.tool === "timeline")) return;
   const clip = oneClip(staff, Math.max(end, from + length));
-  putInto(clip, lengthOf(clip), from, from + length, music ?? silence());
+  putInto(clip, lengthOf(clip), from, from + length, music ?? silence(), how);
 }

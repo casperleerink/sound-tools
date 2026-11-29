@@ -42,13 +42,15 @@ export type Memory = {
   /** The mark of the score whose value is typed where it stands: a tempo, where a rit. or an accel. goes, a time signature. */
   typing: { kind: "tempo"; tick: number } | { kind: "target"; tick: number; end?: number } | { kind: "signature"; bar: number; last: number } | null;
   /**
-   * The chosen passage of the score: from a beat line to before a later one, in ticks, and its
-   * staves by name, where the choice started and where it goes to, either way; every staff when
-   * `staves` is null.
+   * The chosen passage of the score: from a beat line to before a later one, in ticks, its staves
+   * by name, where the choice started and where it goes to, either way, every staff when `staves`
+   * is null, and on an open track its pitches: then it holds only the notes of those.
    */
-  passage: { from: number; to: number; staves: { from: string; to: string } | null } | null;
-  /** The copied passage of the score: how many ticks it lasts, and what each staff plays from its start. */
-  copiedPassage: { length: number; staves: Music[] } | null;
+  passage: { from: number; to: number; staves: { from: string; to: string } | null; pitches: Pitches | null } | null;
+  /** The copied passage of the score: how many ticks it lasts, what each staff plays from its start, and the pitches it was of. */
+  copiedPassage: { length: number; staves: Music[]; pitches: Pitches | null } | null;
+  /** The tracks the score shows open, tall enough to choose, add and move single notes. */
+  open: string[];
   /** The chosen mark of the ruler, points of a lane and effect of a panel: delete and the keys act on it. */
   mark: Mark | null;
   /** The lane open for editing, whose points take the pointer, and its chosen points. */
@@ -88,7 +90,7 @@ export type Memory = {
 export const EDITOR = 352;
 
 export const memory = (): Memory => ({
-  selected: [], below: null, track: null, published: null, armed: [], recording: null, clipboard: null, renaming: null, renamingClip: null, renamingSection: null, typing: null, passage: null, copiedPassage: null,
+  selected: [], below: null, track: null, published: null, armed: [], recording: null, clipboard: null, renaming: null, renamingClip: null, renamingSection: null, typing: null, passage: null, copiedPassage: null, open: [],
   mark: null, point: null, effect: null, lanes: [], tempoLane: false, returnsOpen: false, rulerMenu: { x: 0, mark: null }, repeatRange: null, snap: SNAP, editor: EDITOR, editorLarge: false, opened: false, regionMore: false,
   notes: [], rolls: {}, lane: "velocity", length: BEAT / 2, copied: null, strength: 1, swing: 0, humanized: 0,
 });
@@ -99,6 +101,8 @@ export type Song = Context<ValuesOf<typeof fields>, {}, Memory, typeof parts>;
 /** The repeat the ruler shows: the clock's while the piece repeats, else the range kept to show, off. */
 export const repeatOf = ({ clock, memory }: Pick<Song, "clock" | "memory">) => ({ range: clock.repeat ?? memory.repeatRange, on: clock.repeat !== null });
 /** The song's records as an `update` changes them. */
+/** The pitches from `low` to `high`, both in. */
+export type Pitches = { low: number; high: number };
 /** What a clip plays: its notes, its pedal and its lanes. */
 export type Music = Pick<FilledStateOfTool<"timeline">, "notes" | "pedal" | "bend" | "mod_wheel" | "pressure" | "controllers">;
 export type Draft = Part<ValuesOf<typeof fields>, typeof parts>;

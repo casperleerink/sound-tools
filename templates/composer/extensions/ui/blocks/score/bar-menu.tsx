@@ -24,7 +24,7 @@ export const BarMenu = ({ page, score, id, open = "menu" }: { page: Page; score:
   const { clock, memory } = song;
   const runs = clock.tempo_map.time_signatures;
   // The right press that opens it chooses its bar first, so the menu is there before a bar is.
-  const chosen = chosenPassage(song) ?? { from: 0, to: tickOfBar(runs, 2), first: 1, last: 1, whole: true, staves: [] };
+  const chosen = chosenPassage(song) ?? { from: 0, to: tickOfBar(runs, 2), first: 1, last: 1, whole: true, staves: [], pitches: null };
   const { from, to, first, last, whole } = chosen;
   const held = beatAt(runs, to - 1).start;
   const fermata = (clock.tempo_map.fermatas ?? []).some((each) => each.tick === held);

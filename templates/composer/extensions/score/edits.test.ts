@@ -246,7 +246,7 @@ test("chosen bars across time signatures come out as one step, all after them mo
   const edits = scoreEdits(f.song);
   edits.choose(2);
   edits.choose(3, true);
-  expect(f.memory.passage).toEqual({ from: BAR, to: 2 * BAR + 3 * BEAT, staves: null });
+  expect(f.memory.passage).toEqual({ from: BAR, to: 2 * BAR + 3 * BEAT, staves: null, pitches: null });
   expect(edits.removeBars(2, 3)).toBe(true);
   expect(f.piece.tempo_map.time_signatures).toEqual([{ signature: "4/4", bars: 1 }, { signature: "3/4", bars: 1 }, { signature: "4/4", bars: 1 }]);
   // Bar 2 of 4/4 and bar 3 of 3/4 are a bar and three beats.
@@ -261,9 +261,9 @@ test("a bar added before the chosen bars moves the choice with them", () => {
   const edits = scoreEdits(f.song);
   edits.chooseAcross(3 * BAR, 2 * BAR, null, true);
   edits.addBars(3);
-  expect(f.memory.passage).toEqual({ from: 3 * BAR, to: 5 * BAR, staves: null });
+  expect(f.memory.passage).toEqual({ from: 3 * BAR, to: 5 * BAR, staves: null, pitches: null });
   edits.addBars(5, 1, true);
-  expect(f.memory.passage).toEqual({ from: 3 * BAR, to: 5 * BAR, staves: null });
+  expect(f.memory.passage).toEqual({ from: 3 * BAR, to: 5 * BAR, staves: null, pitches: null });
 });
 
 test("Delete clears the notes of the chosen passage's staves and cuts one ringing into it; the bars stay", () => {
@@ -292,7 +292,7 @@ test("a copied passage of two staves pastes from the chosen bar and staff down, 
   expect(press(f.song, "cmd-v")).toBe("paste_passage");
   const notes = (index: number) => (childOf(f.self, index, 1) as { state: { notes: unknown[] } }).state.notes;
   expect([notes(1), notes(2)]).toEqual([[note(BAR + BEAT), note(4 * BAR)], [note(4 * BAR + BEAT)]]);
-  expect([f.steps, f.memory.passage]).toEqual([["Paste"], { from: 4 * BAR, to: 5 * BAR, staves: { from: "t01", to: "t02" } }]);
+  expect([f.steps, f.memory.passage]).toEqual([["Paste"], { from: 4 * BAR, to: 5 * BAR, staves: { from: "t01", to: "t02" }, pitches: null }]);
 });
 
 test("beats pasted on another beat replace only as many beats as were copied", () => {
@@ -307,7 +307,7 @@ test("beats pasted on another beat replace only as many beats as were copied", (
   edits.paste(chosenPassage(f.song)!);
   const notes = (childOf(f.self, 0, 1) as { state: Music }).state.notes.filter((each) => each.start >= 2 * BAR);
   expect(notes.map((each) => each.pitch)).toEqual([62, 60, 60, 62]);
-  expect(f.memory.passage).toEqual({ from: 2 * BAR + BEAT, to: 2 * BAR + 3 * BEAT, staves: staff });
+  expect(f.memory.passage).toEqual({ from: 2 * BAR + BEAT, to: 2 * BAR + 3 * BEAT, staves: staff, pitches: null });
 });
 
 test("a copy takes a take recorded over the staff's clip along, and a paste leaves the staff one clip", () => {
@@ -322,6 +322,33 @@ test("a copy takes a take recorded over the staff's clip along, and a paste leav
     { tool: "fader" },
     { name: "music", state: { start: 0, length: 4 * BAR, notes: [note(BAR, 60), note(BAR + BEAT, 64), note(2 * BAR, 60), note(2 * BAR + BEAT, 64)] } },
   ]);
+});
+
+test("a chosen note dragged to another track lands there at its pitch, added to what plays there, as one step, and stays chosen", () => {
+  const note = (start: number, pitch: number) => ({ start, length: BEAT, pitch, velocity: 100 });
+  const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [note(0, 72), note(0, 60)])]), trackOf("t01", [clipOf("music", 0, 4 * BAR, [note(BAR, 48)])])] });
+  const edits = scoreEdits(f.song);
+  edits.chooseNote("t00", note(0, 72));
+  edits.move(chosenPassage(f.song)!, BAR, 1, 0, false);
+  const notes = (index: number) => (childOf(f.self, index, 1) as { state: Music }).state.notes;
+  expect([notes(0), notes(1)]).toEqual([[note(0, 60)], [note(BAR, 48), note(BAR, 72)]]);
+  expect([f.steps, f.memory.passage]).toEqual([["Move notes"], { from: BAR, to: BAR + BEAT, staves: { from: "t01", to: "t01" }, pitches: { low: 72, high: 72 } }]);
+});
+
+test("notes of some pitches copy, paste and clear only those pitches, and Up moves them a semitone", () => {
+  const note = (start: number, pitch: number) => ({ start, length: BEAT, pitch, velocity: 100 });
+  const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [note(0, 72), note(0, 60), note(BAR, 74), note(BAR, 62)])])] });
+  const edits = scoreEdits(f.song);
+  const notes = () => (childOf(f.self, 0, 1) as { state: Music }).state.notes.map((each) => [each.start, each.pitch]);
+  edits.chooseAcross(0, 0, { from: "t00", to: "t00" }, false, { low: 70, high: 80 });
+  edits.copy(chosenPassage(f.song)!);
+  edits.chooseAcross(BAR, BAR, { from: "t00", to: "t00" });
+  edits.paste(chosenPassage(f.song)!);
+  expect(notes()).toEqual([[0, 60], [0, 72], [BAR, 62], [BAR, 72]]);
+  expect(press(f.song, "up")).toBe("passage_up");
+  expect(notes()).toEqual([[0, 60], [0, 72], [BAR, 62], [BAR, 73]]);
+  expect(press(f.song, "delete")).toBe("clear_passage");
+  expect(notes()).toEqual([[0, 60], [0, 72], [BAR, 62]]);
 });
 
 test("a pasted passage brings its pedal and lanes, and what plays after it goes on as it did", () => {
@@ -350,5 +377,5 @@ test("a passage duplicated past the end lands right after it, the staff's clip a
   edits.choose(8, false, "t00");
   expect(press(f.song, "cmd-d")).toBe("duplicate_passage");
   expect(childOf(f.self, 0, 1)).toMatchObject({ state: { start: 0, length: 9 * BAR, notes: [note, { ...note, start: 8 * BAR }] } });
-  expect([edits.end(), f.memory.passage]).toEqual([9 * BAR, { from: 8 * BAR, to: 9 * BAR, staves: { from: "t00", to: "t00" } }]);
+  expect([edits.end(), f.memory.passage]).toEqual([9 * BAR, { from: 8 * BAR, to: 9 * BAR, staves: { from: "t00", to: "t00" }, pitches: null }]);
 });
