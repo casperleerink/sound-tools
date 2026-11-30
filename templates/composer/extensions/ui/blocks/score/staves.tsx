@@ -187,16 +187,23 @@ const Staff = ({ page, score, row, end, open, chosen }: { page: Page; score: Sco
 
 /** What a clef is called. */
 const CLEF_NAMES: Record<Clef, string> = { treble: "Treble", treble_8vb: "Treble, an octave down", alto: "Alto", tenor: "Tenor", bass: "Bass" };
-/** The icon of each sign before a note, a little smaller than a score's: its size and how wide its glyph is, in points. */
+/** The icon of each sign, at a score's size on these staves: its size and how wide its glyph is, in points. */
 const ACCIDENTALS: Record<NonNullable<Sign>, { icon: "sharp" | "flat" | "natural"; size: number; width: number }> = {
-  1: { icon: "sharp", size: 5.34 * STEP * 0.85, width: 1.95 * STEP * 0.85 },
-  [-1]: { icon: "flat", size: 7.25 * STEP * 0.85, width: 1.62 * STEP * 0.85 },
-  0: { icon: "natural", size: 5.2 * STEP * 0.85, width: 1.37 * STEP * 0.85 },
+  1: { icon: "sharp", size: 5.34 * STEP, width: 1.95 * STEP },
+  [-1]: { icon: "flat", size: 7.25 * STEP, width: 1.62 * STEP },
+  0: { icon: "natural", size: 5.2 * STEP, width: 1.37 * STEP },
 };
-/** How wide a note's head is, a little smaller than a score's, and how thick the bar of its length, in points. */
-const [HEAD, LENGTH] = [2.6 * STEP * 0.85, STEP * 0.6];
-/** The points a column of signs before a chord takes: the widest sign and a gap. */
+/** How wide a note's head is at a score's size, and how thick the bar of its length, in points. */
+const [HEAD, LENGTH] = [2.6 * STEP, STEP * 0.5];
+/** The points a column of signs before a chord takes at a score's size: the widest sign and a gap. */
 const COLUMN = ACCIDENTALS[1].width + 2;
+/** How much smaller than a score's a key signature is drawn. */
+const SIGNATURE = 0.85;
+/**
+ * How much smaller than a score's the heads and signs of notes are at a zoom, in points a tick:
+ * small zoomed out, larger zoomed in, and slower than the zoom, so zooming in makes them room.
+ */
+const scaleAt = (zoom: Live) => zoom.times(1.5).plus(0.45).min(0.7);
 /** Points of the column of clefs while a track is open: the brace, then the signs. */
 const [BRACE, CLEF_W] = [12, 56];
 /** Points from one sharp or flat of a key signature to the next. */
@@ -272,10 +279,11 @@ const TrackClefs = ({ page, score, row, open, width, regions }: { page: Page; sc
           // The signature of the key that holds at the left edge of the view.
           const view = live.plane(PLANE);
           const shows = view.left.ge(region.from === -Infinity ? -1e9 : region.from).times(view.left.lt(region.to === Infinity ? 1e12 : region.to));
-          const glyph = ACCIDENTALS[region.fifths > 0 ? 1 : -1];
+          const sign = ACCIDENTALS[region.fifths > 0 ? 1 : -1];
+          const [size, width] = [sign.size * SIGNATURE, sign.width * SIGNATURE];
           return signatureSteps(staff.clef, region.fifths).map((step, index) => (
-            <box place={[CLEF_W + index * KEY_STEP + glyph.width / 2, at(staff, staff.bottom + step), 0, 0]} opacity={shows} inert>
-              <box at={[-glyph.size / 2, -glyph.size / 2]}><icon name={glyph.icon} size={glyph.size} color="text" /></box>
+            <box place={[CLEF_W + index * KEY_STEP + width / 2, at(staff, staff.bottom + step), 0, 0]} opacity={shows} inert>
+              <box at={[-size / 2, -size / 2]}><icon name={sign.icon} size={size} color="text" /></box>
             </box>
           ));
         }),
@@ -313,7 +321,8 @@ const SPLITS = [55, 57, 60, 62, 64];
 /**
  * An open track: its notes on staves, each a head on its line or space in the key at its time and
  * a bar as long as it plays, with the signs a score writes before them and ledger lines past the
- * staff. Zoomed out past the room a head or a sign needs, it fades and the bar stays.
+ * staff. Heads and signs grow a little as the music zooms in; zoomed out past the room one needs,
+ * it fades and the bar stays.
  */
 const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page: Page; score: Score; row: Row; end: number; open: Layout; chosen: Passage | null; colour: Color; dim: number }) => {
   const track = row.track;
@@ -321,6 +330,9 @@ const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page:
   const runs = page.song.clock.tempo_map.time_signatures;
   const notes = notesOf(track);
   const zoom = live.plane(PLANE).zoom;
+  const scale = scaleAt(zoom);
+  /** Whether what needs `needs` points a tick at a score's size has room at its size now. */
+  const fits = (needs: number) => zoom.minus(scale.times(needs)).ge(0);
   const picked = (note: Note) => chosen !== null && note.start >= chosen.from && note.start < chosen.to && (!chosen.pitches || (note.pitch >= chosen.pitches.low && note.pitch <= chosen.pitches.high));
   const y = (staff: Lines5, step: number) => yOf(staff, step) * ROW;
   const bars = (each: Note[]) => each.flatMap((note) => ((at) => [note.start, y(at.staff, at.step) - LENGTH / 2, note.length, LENGTH])(spelled(open, note)));
@@ -330,18 +342,18 @@ const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page:
       <box place={[0, row.top, end, row.height]} fill="fill" opacity={0.25} inert />
       <shapes place={[0, row.top, end, row.height]} units={[end, tall]} lines={[{ color: "text-muted", width: 1, points: lines }]} />
       <shapes key={`notes-${track.name}`} place={[0, row.top, end, row.height]} units={[end, tall]} opacity={dim * 0.6} rects={[{ color: colour, rects: bars(notes.filter((note) => !picked(note))) }, { color: "text", rects: bars(notes.filter(picked)) }]} />
-      {headsOf(open, notes, (tick) => barAt(runs, tick).bar, { head: HEAD, column: COLUMN }).map(({ note, staff, step, beside, zoom: shows, sign }) => {
+      {headsOf(open, notes, (tick) => barAt(runs, tick).bar, { head: HEAD, column: COLUMN }).map(({ note, staff, step, beside, needs, sign }) => {
         const left = beside ? HEAD - 1 : 0;
         const past = step < staff.bottom ? range(staff.bottom - 2, step, -2) : step > staff.bottom + 8 ? range(staff.bottom + 10, step, 2) : [];
         const glyph = sign && ACCIDENTALS[sign.sign];
         return (
           <box place={[note.start, row.top + yOf(staff, step), 0, 0]} inert>
-            <box opacity={zoom.ge(shows).times(dim)}>
-              {past.map((line) => <box at={[left - 3, (step - line) * STEP - 0.5]} w={HEAD + 6} h={1} fill="text-muted" />)}
-              <box at={[left, -HEAD / 2]}><icon name="notehead" size={HEAD} color={picked(note) ? "text" : colour} /></box>
+            <box opacity={fits(needs).times(dim)}>
+              {past.map((line) => <box at={[scale.times(left - 3), (step - line) * STEP - 0.5]} w={scale.times(HEAD + 6)} h={1} fill="text-muted" />)}
+              <box at={[scale.times(left), scale.times(-HEAD / 2)]}><icon name="notehead" size={scale.times(HEAD)} color={picked(note) ? "text" : colour} /></box>
             </box>
             {sign && glyph && (
-              <box at={[-2 - sign.column * COLUMN - glyph.width / 2 - glyph.size / 2, -glyph.size / 2]} opacity={zoom.ge(sign.zoom)}><icon name={glyph.icon} size={glyph.size} color="text" /></box>
+              <box at={[scale.times(-2 - sign.column * COLUMN - glyph.width / 2 - glyph.size / 2), scale.times(-glyph.size / 2)]} opacity={fits(sign.needs)}><icon name={glyph.icon} size={scale.times(glyph.size)} color="text" /></box>
             )}
           </box>
         );

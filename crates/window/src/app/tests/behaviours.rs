@@ -70,6 +70,28 @@ fn a_shape_with_a_live_width_grows_every_frame_and_runs_no_view() {
     assert_eq!(window.state.tools.as_ref().unwrap().view_runs(), runs);
 }
 
+const SCALES: &str = r#"import { h, input, live, tool } from "./sdk";
+export const scales = tool({
+  name: "scales", title: "Scales", when: "Never", doc: "Scales.", state: {}, sound: () => input,
+  view: () => (
+    <box key="holder" w={60} h={60}>
+      <icon name="plus" size={live.elapsed.times(20).min(40)} />
+    </box>
+  ),
+});
+"#;
+
+#[test]
+fn an_icon_of_a_live_size_draws_and_runs_no_view() {
+    let (_scratch, folder) = with_tools(&[("scales", SCALES)]);
+    let mut window = laid_out(opened(&folder));
+    let runs = window.state.tools.as_ref().unwrap().view_runs();
+    drawn_frame(&mut window, 0.5);
+    drawn_frame(&mut window, 1.5);
+    assert_eq!(window.state.project().problems(), Vec::new());
+    assert_eq!(window.state.tools.as_ref().unwrap().view_runs(), runs);
+}
+
 /// A name a press renames in place, a field that takes the keys as it appears.
 const RENAME: &str = r#"import { h, input, number, text, tool } from "./sdk";
 export const rename = tool({

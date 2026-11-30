@@ -39,6 +39,6 @@ test("a sign holds to the end of its bar on its step, a chord's close signs stan
   const heads = headsOf(layoutOf(track, () => fifthsOf("G major")), notesOf(track), (tick) => Math.floor(tick / BAR) + 1, { head: 10, column: 10 });
   // F♮, F♯ back, the F♯ after it none, F♮ again; the next bar's F♯ is the key's; C♯ and D♯ of one chord in two columns, D♯'s head beside C♯'s.
   expect(heads.flatMap(({ note, sign }) => (sign ? [[note.pitch, sign.sign, sign.column]] : []))).toEqual([[77, 0, 0], [78, 1, 0], [77, 0, 0], [73, 1, 1], [75, 1, 0]]);
-  expect(heads.flatMap(({ sign }) => (sign ? [sign.zoom] : []))).toEqual([24 / BAR, 24 / BEAT, 24 / BEAT, 34 / BEAT, 34 / BEAT]);
-  expect(heads.map(({ beside, zoom }) => [beside, zoom])).toEqual([[false, 24 / BAR], [false, 24 / BEAT], [false, 12 / BEAT], [false, 24 / BEAT], [false, 12 / BEAT], [false, 34 / BEAT], [true, 34 / BEAT]]);
+  expect(heads.flatMap(({ sign }) => (sign ? [sign.needs] : []))).toEqual([24 / BAR, 24 / BEAT, 24 / BEAT, 34 / BEAT, 34 / BEAT]);
+  expect(heads.map(({ beside, needs }) => [beside, needs])).toEqual([[false, 24 / BAR], [false, 24 / BEAT], [false, 12 / BEAT], [false, 24 / BEAT], [false, 12 / BEAT], [false, 34 / BEAT], [true, 34 / BEAT]]);
 });
