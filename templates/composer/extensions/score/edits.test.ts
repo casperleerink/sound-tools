@@ -393,3 +393,20 @@ test("a passage duplicated past the end lands right after it, the track's clip a
   expect(childOf(f.self, 0, 1)).toMatchObject({ state: { start: 0, length: 9 * BAR, notes: [note, { ...note, start: 8 * BAR }] } });
   expect([edits.end(), f.memory.passage]).toEqual([9 * BAR, { from: 8 * BAR, to: 9 * BAR, tracks: { from: "t00", to: "t00" }, pitches: null }]);
 });
+
+test("a MIDI file of one part dropped on a track plays with what it has from the bar's start, pedal and all; one of two parts makes a track each; each one step, chosen", () => {
+  const note = (start: number, pitch: number) => ({ start, length: BEAT, pitch, velocity: 100 });
+  const part = (name: string, pitch: number) => ({ name, start: 0, length: BAR, notes: [note(BEAT, pitch)], pedal: [{ start: 0, value: 127 }] });
+  const f = fakeSong({ children: [trackOf("t00", [clipOf("music", 0, 4 * BAR, [note(0, 60)])])] });
+  const edits = scoreEdits(f.song);
+  edits.drop([part("Lead", 72)], 3, "t00");
+  expect(childOf(f.self, 0, 1)).toMatchObject({ name: "music", state: { start: 0, length: 4 * BAR, notes: [note(0, 60), note(2 * BAR + BEAT, 72)], pedal: [{ start: 2 * BAR, value: 127 }, { start: 3 * BAR, value: 0 }] } });
+  expect(f.memory.passage).toEqual({ from: 2 * BAR, to: 3 * BAR, tracks: { from: "t00", to: "t00" }, pitches: null });
+  edits.drop([part("Bass", 48), part("Lead", 72)], 5, "t00");
+  const tracks = (f.self as { children: { name: string; state: { title?: string }; children: { tool: string; state: Music & { start: number } }[] }[] }).children.slice(1);
+  expect(tracks.map((track) => [track.state.title, track.children.find((child) => child.tool === "timeline")?.state])).toMatchObject([
+    ["Bass", { start: 0, notes: [note(4 * BAR + BEAT, 48)], pedal: [{ start: 4 * BAR, value: 127 }] }],
+    ["Lead", { start: 0, notes: [note(4 * BAR + BEAT, 72)] }],
+  ]);
+  expect(f.steps).toEqual(["Import notes", "Import notes"]);
+});

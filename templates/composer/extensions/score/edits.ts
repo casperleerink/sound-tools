@@ -1,13 +1,14 @@
 // What the score does to the piece where the composer points at it: bars chosen, added, taken
 // out and cleared, tempo marks, rit. and accel., fermatas and time signatures typed on the music,
 // and an instrument's notes opened. Each is one undo step, the tempo map and the records together.
-import { tempoSteps, type Frozen, type Note, type TempoMap } from "../sdk";
+import { tempoSteps, type Dropped, type Frozen, type Note, type TempoMap } from "../sdk";
 import { choose, lengthOf } from "../song/clips";
 import { FASTEST, SLOWEST } from "../song/marks";
 import { isRow, rowsOf, type Draft, type Memory, type Pitches, type Song } from "../song/model";
 import { barAt, tickOfBar } from "../song/time";
-import type { Clef } from "../track";
-import { isOneClip, oneClip, playedIn, putIn } from "./passage";
+import { freeName, type Clef } from "../track";
+import { addInstrumentTrack } from "../song/tracks";
+import { isOneClip, oneClip, playedIn, putIn, silence } from "./passage";
 import { keyAt, keyFrom } from "./key";
 import { beatOf, endLine, inSignature, moveMusic, movedMarks, pieceEnd, placesOf, retimed, signatureOf, ticksOfSignature, withBars } from "./bars";
 
@@ -176,6 +177,24 @@ export const scoreEdits = (song: Song) => {
     chooseForMenu(bar: number, track: string | null = null) {
       const chosen = chosenPassage(song);
       if (!chosen || bar < chosen.first || bar > chosen.last || (track !== null && !chosen.tracks.includes(track))) this.choose(bar, false, track);
+    },
+    /** The parts of a MIDI file dropped in the bar `bar`: one onto the instrument `track`, playing with what it has, else each onto a new instrument named after it; chosen. */
+    drop(parts: Dropped["parts"], bar: number, track: string | null) {
+      if (parts.length === 0) return;
+      const from = tickOfBar(runs(), bar);
+      const clips = parts.map(({ name: _, ...part }) => ({ ...silence(), ...part, start: from }));
+      const length = Math.max(...clips.map(lengthOf));
+      const last = Math.max(end(), from + length);
+      const names: string[] = [];
+      song.update("Import notes", (draft) => {
+        const owner = parts.length === 1 ? draft.children.find((child) => child.name === track) : undefined;
+        if (owner?.tool === "track") {
+          owner.children.push({ name: freeName(owner.children.map((child) => child.name), "clip"), tool: "timeline", state: clips[0]! });
+          names.push(owner.name);
+        } else parts.forEach((part, index) => names.push(addInstrumentTrack(draft, part.name || "Notes", [{ name: "clip", state: clips[index]! }])));
+        draft.children.forEach((child) => child.tool === "track" && names.includes(child.name) && oneClip(child, last));
+      });
+      this.chooseAcross(from, from + length - 1, { from: names[0]!, to: names.at(-1)! });
     },
     /** The beats, or the bars with `bars`, from the one at `from` to the one at `to`, either way, chosen on the tracks `tracks`, or every track, of only `pitches` if given. */
     chooseAcross(from: number, to: number, tracks: { from: string; to: string } | null = null, bars = false, pitches: Pitches | null = null) {

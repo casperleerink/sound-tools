@@ -2,7 +2,7 @@ import { h, live, Live, memo, type Color, type Note } from "../../../sdk";
 import { lengthAt, lengthOf } from "../../../song/clips";
 import { colourOf, muted, titleOf } from "../../../song/model";
 import { BAR, barAt, barStarts, tickOfBar } from "../../../song/time";
-import { GUTTER, laneGroups, PLANE, ROW, TIME, type Page, type Row, type Track } from "../../../song/view";
+import { GUTTER, laneGroups, PLANE, ROW, TIME, trackAt, type Page, type Row, type Track } from "../../../song/view";
 import { Button } from "../../button";
 import { EmptyState } from "../empty-state";
 import { DIM } from "../song/heads";
@@ -85,6 +85,11 @@ export const Staves = ({ page, score }: { page: Page; score: Score }) => {
               return score.edits.chooseAcross(p.x, p.x + p.dx, { from: from.track.name, to: from.track.name }, false, { low: pitchOf(low, fifthsAt(p.x)) - 1, high: pitchOf(high, fifthsAt(p.x)) + 1 });
             }
             score.edits.chooseAcross(p.x, p.x + p.dx, { from: from.track.name, to: to.track.name });
+          }}
+          onDrop={(d) => {
+            const row = rows.find((each) => d.y >= each.top && d.y < each.top + each.height);
+            score.edits.drop(d.parts, barOf(d.x), row?.kind === "track" ? row.track.name : null);
+            if (d.audio.length > 0) page.edits.clips.dropAudio(d.audio, { x: d.x, y: trackAt(rows, tracks, d.y) });
           }}>
           <box place={[0, 0, end, height + 1]} />
           {chosen && <box place={[chosen.from, top, chosen.to - chosen.from, bottom - top]} fill="selected" inert />}

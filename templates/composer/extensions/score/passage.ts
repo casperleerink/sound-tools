@@ -14,7 +14,7 @@ export type How = { pitches: Pitches | null; adds: boolean };
 const REPLACES: How = { pitches: null, adds: false };
 const within = (pitches: Pitches | null, pitch: number) => !pitches || (pitch >= pitches.low && pitch <= pitches.high);
 
-const silence = (): Music => ({ notes: [], pedal: [], bend: [], mod_wheel: [], pressure: [], controllers: {} });
+export const silence = (): Music => ({ notes: [], pedal: [], bend: [], mod_wheel: [], pressure: [], controllers: {} });
 const valueAt = (points: readonly Point[], tick: number) => Math.round(laneAt(points, tick, "linear"));
 const pedalAt = (pedal: readonly Change[], tick: number) => pedal.findLast((change) => change.start <= tick)?.value ?? 0;
 /** The order notes are saved in. */
