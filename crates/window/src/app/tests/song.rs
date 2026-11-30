@@ -115,7 +115,7 @@ fn a_drag_over_empty_space_chooses_the_clips_it_covers_and_delete_removes_them()
 }
 
 /// The old rule: audio lands at the nearest beat on the audio track under it, and a MIDI file of
-/// one part becomes a clip in the cell under it on that instrument track.
+/// one part becomes a clip in the cell under it on that instrument track, pedals and all.
 #[test]
 fn files_dropped_on_the_timeline_land_on_their_row_and_tick_as_one_undo_step_each() {
     let (_scratch, mut window) = song();
@@ -154,6 +154,8 @@ fn files_dropped_on_the_timeline_land_on_their_row_and_tick_as_one_undo_step_eac
     assert_eq!(start(&window.state, "t01/clip"), 7680);
     let clip = record(&window.state, "song/t01/clip.json");
     assert_eq!(clip["state"]["notes"][0]["pitch"], 60);
+    assert_eq!(clip["state"]["pedal"][0]["value"], 127);
+    assert_eq!(clip["state"]["controllers"]["67"][0]["value"], 127);
     act(&mut window.state, json!({ "action": "undo" }));
     assert_eq!(start(&window.state, "t01/clip"), Value::Null);
     assert_eq!(start(&window.state, "audio-2/region"), 7680);

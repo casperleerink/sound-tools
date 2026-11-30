@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use serde::Serialize;
 use sound_core::Assets;
-use sound_notes::Note;
+use sound_notes::Clip;
 
 use super::Waker;
 
@@ -20,11 +20,13 @@ pub enum Brought {
     Parts(Vec<Part>),
 }
 
-/// A part of a MIDI file, as a drop gives it to code: `{ name, notes }`.
+/// A part of a MIDI file, as a drop gives it to code: its name beside what a timeline of it
+/// holds, at tick 0.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Part {
     pub name: String,
-    pub notes: Vec<Note>,
+    #[serde(flatten)]
+    pub clip: Clip,
 }
 
 /// A file on its way into the project.
@@ -84,10 +86,7 @@ fn parts_in(path: &Path) -> Option<Result<Vec<Part>, String>> {
     });
     Some(parts.map(|parts| {
         (parts.into_iter())
-            .map(|(name, clip)| Part {
-                name,
-                notes: clip.notes,
-            })
+            .map(|(name, clip)| Part { name, clip })
             .collect()
     }))
 }
