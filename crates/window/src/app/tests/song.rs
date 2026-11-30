@@ -166,6 +166,28 @@ fn files_dropped_on_the_timeline_land_on_their_row_and_tick_as_one_undo_step_eac
 }
 
 #[test]
+fn a_midi_file_of_two_parts_becomes_a_new_track_for_each_pedals_and_all() {
+    let (_scratch, mut window) = song();
+    let outside = tempfile::tempdir().unwrap();
+    let tune = outside.path().join("tune.mid");
+    super::drops::midi(&tune, &[("Bass", 48), ("Lead", 60)]);
+    let value = json!({ "files": [tune], "x": 7680 + 100, "y": 0.5 });
+    act(
+        &mut window.state,
+        json!({ "key": "song", "action": "drop", "value": value }),
+    );
+    redraw(&mut window);
+    for (track, pitch) in [("track", 48), ("track-2", 60)] {
+        let clip = record(&window.state, &format!("song/{track}/clip.json"));
+        assert_eq!(clip["state"]["start"], 7680);
+        assert_eq!(clip["state"]["notes"][0]["pitch"], pitch);
+        assert_eq!(clip["state"]["pedal"][0]["value"], 127);
+        assert_eq!(clip["state"]["controllers"]["67"][0]["value"], 127);
+    }
+    assert_eq!(window.state.project().problems(), vec![]);
+}
+
+#[test]
 fn the_menu_of_add_track_adds_an_instrument_track_as_one_undo_step() {
     let (_scratch, mut window) = song();
     act(
