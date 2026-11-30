@@ -8,7 +8,7 @@ import { cards, type ToolFacts, type ToolFeeds } from "./feeds";
 import type { Fields, Inputs, Note, Preferences, Unit, ValuesOf } from "./fields";
 import type { IconName } from "./icons";
 import { defaultStates, type Tools } from "./records";
-import { registry, type ChildTools, type Context, type FilledStateOfTool, type InputsOfTool, type OwnedChild, type PreferencesOfTool, type ProjectTool, type ToolSpec } from "./tools";
+import { registry, type ChildTools, type Context, type FilledStateOfTool, type InputsOfTool, type OwnedChild, type PreferencesOfTool, type ProjectTool, type StateOfTool, type ToolSpec } from "./tools";
 import { Live, type LiveNode, type Num } from "./values";
 
 // Design tokens: every name comes from theme.json, so a misspelled one is a type error.
@@ -83,8 +83,8 @@ export type Pointer = {
   /** At a drag's end: the key of the keyed element of this view under the pointer. */
   over?: string;
 };
-/** Files dropped from the system: audio already copied into `assets/audio/` (its names there), MIDI read as parts. */
-export type Dropped = { x: number; y: number; audio: string[]; parts: { name: string; notes: Note[] }[] };
+/** Files dropped from the system: audio already copied into `assets/audio/` (its names there), MIDI read as parts: each its name beside the record of a timeline that plays it from tick 0. */
+export type Dropped = { x: number; y: number; audio: string[]; parts: ({ name: string; notes: Note[] } & StateOfTool<"timeline">)[] };
 
 /** One axis of a plane: points per unit (it scrolls over what is placed in it); a range it shows, stretched to the box (where it opens, if it zooms); or the key of a plane it moves with. */
 type Axis = number | [from: number, to: number] | string;

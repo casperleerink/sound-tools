@@ -480,12 +480,13 @@ export const clipEdits = (song: Song) => {
       song.update("Import notes", (draft) => {
         const owner = draft.children.find((child) => child.name === row?.name);
         const [only] = parts;
+        const placed = ({ name: _, ...timeline }: Parts[number]) => ({ ...timeline, start });
         if (owner?.tool === "track" && only && parts.length === 1) {
           const name = freeName(owner.children.map((child) => child.name), "clip");
-          owner.children.push({ name, tool: "timeline", state: { start, notes: only.notes } });
+          owner.children.push({ name, tool: "timeline", state: placed(only) });
           added = [`${owner.name}/${name}`];
         } else {
-          added = parts.map((part) => `${addInstrumentTrack(draft, part.name || "Notes", [{ name: "clip", state: { start, notes: part.notes } }])}/clip`);
+          added = parts.map((part) => `${addInstrumentTrack(draft, part.name || "Notes", [{ name: "clip", state: placed(part) }])}/clip`);
         }
       });
       choose(song, added);
