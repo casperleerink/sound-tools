@@ -56,12 +56,15 @@ fn drop_on(window: &mut rune::Runtime<State>, files: &[&Path], at: (f32, f32)) {
     redraw(window);
 }
 
-/// A MIDI file of a track for each of `parts`, named and playing one note of that pitch.
+/// A MIDI file of a track for each of `parts`, named and playing one note of that pitch, the
+/// right pedal down for its first half and the soft pedal (controller 67) down throughout.
 pub(super) fn midi(path: &Path, parts: &[(&str, u8)]) {
     let track = |name: &[u8], pitch: u8| {
         let mut events = vec![0x00, 0xFF, 0x03, name.len() as u8];
         events.extend(name);
-        events.extend([0x00, 0x90, pitch, 0x64, 0x83, 0x60, 0x80, pitch, 0x00]);
+        events.extend([0x00, 0xB0, 64, 127, 0x00, 0xB0, 67, 127]);
+        events.extend([0x00, 0x90, pitch, 0x64, 0x81, 0x70, 0xB0, 64, 0]);
+        events.extend([0x81, 0x70, 0x80, pitch, 0x00]);
         events.extend([0x00, 0xFF, 0x2F, 0x00]);
         let mut bytes = b"MTrk".to_vec();
         bytes.extend((events.len() as u32).to_be_bytes());

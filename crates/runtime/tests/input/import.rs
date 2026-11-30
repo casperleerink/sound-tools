@@ -59,17 +59,19 @@ fn a_sound_is_copied_into_the_assets_and_one_that_does_not_play_is_not() {
 }
 
 #[test]
-fn a_midi_file_becomes_its_parts() {
+fn a_midi_file_becomes_its_parts_with_all_they_play() {
     let project = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     let assets = Assets::new(project.path());
     let clip: sound_notes::Clip = serde_json::from_value(serde_json::json!({
-        "start": 0, "length": 1920, "notes": [{"start": 0, "length": 480, "pitch": 60, "velocity": 100}]
+        "start": 0, "length": 1920, "notes": [{"start": 0, "length": 480, "pitch": 60, "velocity": 100}],
+        "pedal": [{"start": 0, "value": 127}, {"start": 240, "value": 0}],
+        "controllers": {"67": [{"tick": 0, "value": 127}]}
     }))
     .unwrap();
     let bytes = sound_notes::midi_file::write(&clip, "Tune", 120.0, (4, 4)).unwrap();
     let path = outside.path().join("tune.mid");
-    std::fs::write(&path, bytes).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
     let Ok(Brought::Parts(parts)) = brought(&import(&assets, path, Arc::new(|| {}))) else {
         panic!("no parts");
     };
@@ -77,5 +79,10 @@ fn a_midi_file_becomes_its_parts() {
         panic!("{parts:?}");
     };
     assert_eq!(part.name, "Tune");
-    assert_eq!(part.notes, clip.notes);
+    let [(_, read)] = &sound_notes::midi_file::read(&bytes, "tune").unwrap()[..] else {
+        panic!("one part");
+    };
+    assert_eq!(&part.clip, read);
+    assert_eq!(part.clip.pedal, clip.pedal);
+    assert_eq!(part.clip.controllers, clip.controllers);
 }

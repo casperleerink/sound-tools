@@ -115,7 +115,7 @@ fn a_drag_over_empty_space_chooses_the_clips_it_covers_and_delete_removes_them()
 }
 
 /// The old rule: audio lands at the nearest beat on the audio track under it, and a MIDI file of
-/// one part becomes a clip in the cell under it on that instrument track.
+/// one part becomes a clip in the cell under it on that instrument track, pedals and all.
 #[test]
 fn files_dropped_on_the_timeline_land_on_their_row_and_tick_as_one_undo_step_each() {
     let (_scratch, mut window) = song();
@@ -154,6 +154,8 @@ fn files_dropped_on_the_timeline_land_on_their_row_and_tick_as_one_undo_step_eac
     assert_eq!(start(&window.state, "t01/clip"), 7680);
     let clip = record(&window.state, "song/t01/clip.json");
     assert_eq!(clip["state"]["notes"][0]["pitch"], 60);
+    assert_eq!(clip["state"]["pedal"][0]["value"], 127);
+    assert_eq!(clip["state"]["controllers"]["67"][0]["value"], 127);
     act(&mut window.state, json!({ "action": "undo" }));
     assert_eq!(start(&window.state, "t01/clip"), Value::Null);
     assert_eq!(start(&window.state, "audio-2/region"), 7680);
@@ -161,6 +163,28 @@ fn files_dropped_on_the_timeline_land_on_their_row_and_tick_as_one_undo_step_eac
     assert_eq!(start(&window.state, "audio-2/region"), Value::Null);
     let audio_track = window.state.project().root().join("state/song/audio-2");
     assert!(audio_track.exists());
+}
+
+#[test]
+fn a_midi_file_of_two_parts_becomes_a_new_track_for_each_pedals_and_all() {
+    let (_scratch, mut window) = song();
+    let outside = tempfile::tempdir().unwrap();
+    let tune = outside.path().join("tune.mid");
+    super::drops::midi(&tune, &[("Bass", 48), ("Lead", 60)]);
+    let value = json!({ "files": [tune], "x": 7680 + 100, "y": 0.5 });
+    act(
+        &mut window.state,
+        json!({ "key": "song", "action": "drop", "value": value }),
+    );
+    redraw(&mut window);
+    for (track, pitch) in [("track", 48), ("track-2", 60)] {
+        let clip = record(&window.state, &format!("song/{track}/clip.json"));
+        assert_eq!(clip["state"]["start"], 7680);
+        assert_eq!(clip["state"]["notes"][0]["pitch"], pitch);
+        assert_eq!(clip["state"]["pedal"][0]["value"], 127);
+        assert_eq!(clip["state"]["controllers"]["67"][0]["value"], 127);
+    }
+    assert_eq!(window.state.project().problems(), vec![]);
 }
 
 #[test]
