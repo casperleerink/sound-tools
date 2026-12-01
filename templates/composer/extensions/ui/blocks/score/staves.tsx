@@ -1,5 +1,5 @@
 import { h, live, Live, memo, type Color, type Note } from "../../../sdk";
-import { lengthAt, lengthOf } from "../../../song/clips";
+import { lengthAt } from "../../../song/clips";
 import { colourOf, muted, titleOf } from "../../../song/model";
 import { BAR, barAt, barStarts, tickOfBar } from "../../../song/time";
 import { GUTTER, laneGroups, PLANE, ROW, TIME, trackAt, type Page, type Row, type Track } from "../../../song/view";
@@ -11,7 +11,7 @@ import { RegionWave, shownLength, tint } from "../song/regions";
 import { INSET, Playhead } from "../time";
 import { AFTER } from "../../../score/bars";
 import { beatAt, chosenPassage, type Passage } from "../../../score/edits";
-import { isInstrument, layoutOf, noteAt, notesOf, signatureSteps, headsOf, SIGNS, spelled, staffOf, STEP, stepAt, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
+import { isInstrument, layoutOf, noteAt, notesOf, signatureSteps, signsOf, SIGNS, spelled, staffOf, STEP, stepAt, yOf, type Layout, type Staff as Lines5 } from "../../../score/open";
 import { fifthsAtOf, keyAt, fifthsOf, pitchOf, spell, type Sign } from "../../../score/key";
 import { CLEFS, type Clef } from "../../../track";
 import { MenuList, type Item } from "../../menu";
@@ -160,7 +160,7 @@ const Staff = ({ page, score, row, end, open, chosen }: { page: Page; score: Sco
   const { song } = page;
   const mine = chosen && chosen.tracks.includes(track.name) ? chosen : null;
   return memo(`track-${track.name}`, [track.children, song.clock.tempo_map, colour, dim, row.top, row.height, end, open, mine], () => {
-    if (open) return <OpenStaff page={page} score={score} row={row} end={end} open={open} chosen={mine} colour={colour} dim={dim} />;
+    if (open) return <OpenStaff page={page} row={row} end={end} open={open} chosen={mine} colour={colour} dim={dim} />;
     const tall = ROW - 2 * INSET;
     const notes = notesOf(track);
     const pitches = notes.map((note) => note.pitch);
@@ -199,8 +199,8 @@ const ACCIDENTALS: Record<NonNullable<Sign>, { icon: "sharp" | "flat" | "natural
   0: { icon: "natural", size: 5.2 * STEP, width: 1.37 * STEP },
 };
 /** How wide a note's head is at a score's size, and how thick the bar of its length, in points. */
-const [HEAD, LENGTH] = [2.6 * STEP, STEP * 0.5];
-/** The points a column of signs before a chord takes at a score's size: the widest sign and a gap. */
+/** How thick a note is, and how far one outside the key rides up or down its step, in points. */
+const [THICKNESS, RIDE] = [STEP - 2, 1.5];
 const COLUMN = ACCIDENTALS[1].width + 2;
 /** How much smaller than a score's a key signature is drawn. */
 const SIGNATURE = 0.85;
@@ -324,42 +324,42 @@ const TrackClefs = ({ page, score, row, open, width, regions }: { page: Page; sc
 const SPLITS = [55, 57, 60, 62, 64];
 
 /**
- * An open track: its notes on staves, each a head on its line or space in the key at its time and
- * a bar as long as it plays, with the signs a score writes before them and ledger lines past the
- * staff. Heads and signs grow a little as the music zooms in; zoomed out past the room one needs,
- * it fades and the bar stays.
+ * An open track: its notes on staves, each a bar on its line or space in the key at its time, as
+ * long as it plays, one raised out of the key a little high and one lowered low, with ledger lines
+ * past the staff. The signs a score writes show before their notes once zoomed in enough to have room.
  */
-const OpenStaff = ({ page, score, row, end, open, chosen, colour, dim }: { page: Page; score: Score; row: Row; end: number; open: Layout; chosen: Passage | null; colour: Color; dim: number }) => {
+const OpenStaff = ({ page, row, end, open, chosen, colour, dim }: { page: Page; row: Row; end: number; open: Layout; chosen: Passage | null; colour: Color; dim: number }) => {
   const track = row.track;
   const tall = row.height * ROW;
   const runs = page.song.clock.tempo_map.time_signatures;
   const notes = notesOf(track);
   const zoom = live.plane(PLANE).zoom;
   const scale = scaleAt(zoom);
-  /** Whether what needs `needs` points a tick at a score's size has room at its size now. */
-  const fits = (needs: number) => zoom.minus(scale.times(needs)).ge(0);
   const picked = (note: Note) => chosen !== null && note.start >= chosen.from && note.start < chosen.to && (!chosen.pitches || (note.pitch >= chosen.pitches.low && note.pitch <= chosen.pitches.high));
   const y = (staff: Lines5, step: number) => yOf(staff, step) * ROW;
-  const bars = (each: Note[]) => each.flatMap((note) => ((at) => [note.start, y(at.staff, at.step) - LENGTH / 2, note.length, LENGTH])(spelled(open, note)));
+  const placed = notes.map((note) => ({ note, ...spelled(open, note) }));
+  const bars = (each: typeof placed) =>
+    each.flatMap(({ note, staff, step }) => [note.start, y(staff, step) - THICKNESS / 2 - (note.pitch - pitchOf(step, open.fifthsAt(note.start))) * RIDE, note.length, THICKNESS]);
+  // Where one note ends and the next starts on the same step, its start shows.
+  const starts = (each: typeof placed) => each.flatMap(({ note, staff, step }) => [note.start, y(staff, step) - THICKNESS / 2 - 1, note.start, y(staff, step) + THICKNESS / 2 + 1]);
+  const ledgers = placed.flatMap(({ note, staff, step }) =>
+    (step < staff.bottom ? range(staff.bottom - 2, step, -2) : step > staff.bottom + 8 ? range(staff.bottom + 10, step, 2) : []).flatMap((line) => [note.start, y(staff, line), note.start + note.length, y(staff, line)]),
+  );
   const lines = open.staves.flatMap((staff) => [0, 2, 4, 6, 8].flatMap((line) => [0, y(staff, staff.bottom + line), end, y(staff, staff.bottom + line)]));
+  const [mine, chosenOnes] = [placed.filter(({ note }) => !picked(note)), placed.filter(({ note }) => picked(note))];
   return (
     <box>
       <box place={[0, row.top, end, row.height]} fill="fill" opacity={0.25} inert />
-      <shapes place={[0, row.top, end, row.height]} units={[end, tall]} lines={[{ color: "text-muted", width: 1, points: lines }]} />
-      <shapes key={`notes-${track.name}`} place={[0, row.top, end, row.height]} units={[end, tall]} opacity={dim * 0.6} rects={[{ color: colour, rects: bars(notes.filter((note) => !picked(note))) }, { color: "text", rects: bars(notes.filter(picked)) }]} />
-      {headsOf(open, notes, (tick) => barAt(runs, tick).bar, { head: HEAD, column: COLUMN }).map(({ note, staff, step, beside, needs, sign }) => {
-        const left = beside ? HEAD - 1 : 0;
-        const past = step < staff.bottom ? range(staff.bottom - 2, step, -2) : step > staff.bottom + 8 ? range(staff.bottom + 10, step, 2) : [];
-        const glyph = sign && ACCIDENTALS[sign.sign];
+      <shapes place={[0, row.top, end, row.height]} units={[end, tall]} lines={[{ color: "text-muted", width: 1, points: [...lines, ...ledgers] }]} />
+      <shapes key={`notes-${track.name}`} place={[0, row.top, end, row.height]} units={[end, tall]} opacity={dim} rects={[{ color: colour, rects: bars(mine) }, { color: "text", rects: bars(chosenOnes) }]}
+        lines={[{ color: "background", width: 2, points: starts(placed) }]} />
+      {signsOf(open, notes, (tick) => barAt(runs, tick).bar, COLUMN).map(({ note, staff, step, sign, column, needs }) => {
+        const glyph = ACCIDENTALS[sign];
         return (
           <box place={[note.start, row.top + yOf(staff, step), 0, 0]} inert>
-            <box opacity={fits(needs).times(dim)}>
-              {past.map((line) => <box at={[scale.times(left - 3), (step - line) * STEP - 0.5]} w={scale.times(HEAD + 6)} h={1} fill="text-muted" />)}
-              <box at={[scale.times(left), scale.times(-HEAD / 2)]}><icon name="notehead" size={scale.times(HEAD)} color={picked(note) ? "text" : colour} /></box>
+            <box at={[scale.times(-2 - column * COLUMN - glyph.width / 2 - glyph.size / 2), scale.times(-glyph.size / 2)]} opacity={zoom.minus(scale.times(needs)).ge(0).times(dim)}>
+              <icon name={glyph.icon} size={scale.times(glyph.size)} color="text" />
             </box>
-            {sign && glyph && (
-              <box at={[scale.times(-2 - sign.column * COLUMN - glyph.width / 2 - glyph.size / 2), scale.times(-glyph.size / 2)]} opacity={fits(sign.needs)}><icon name={glyph.icon} size={scale.times(glyph.size)} color="text" /></box>
-            )}
           </box>
         );
       })}

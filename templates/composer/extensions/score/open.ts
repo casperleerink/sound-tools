@@ -99,65 +99,45 @@ export function signatureSteps(clef: Clef, fifths: number): number[] {
   });
 }
 
-/**
- * A note of an open track as a score draws it: its head on its step, beside the chord's head a
- * step under it when `beside`; the sign before it, in a column from the head leftwards; and the
- * zoom, in points a tick, each needs to have room at the sizes given: drawn smaller, it needs as
- * much less.
- */
-export type Head = { note: Note; staff: Staff; step: number; beside: boolean; needs: number; sign: { sign: NonNullable<Sign>; column: number; needs: number } | null };
+/** The sign a score writes before a note of an open track, in a column from the note leftwards, and the zoom, in points a tick, it needs to have room at the size given. */
+export type Signed = { note: Note; staff: Staff; step: number; sign: NonNullable<Sign>; column: number; needs: number };
 
 /**
- * The heads of an open track's notes, `head` points wide, and their signs, a column of them
- * `column` wide. A sign holds on its step to the end of its bar, so a note needs one only where it
- * differs from what holds. A head or a sign has room after the head of the last note before it
- * near its step; up to a bar back, as one with no room in a bar covers music.
+ * The signs of an open track's notes, a column of them `column` points wide. A sign holds on its
+ * step to the end of its bar, so a note needs one only where it differs from what holds. It has
+ * room after the start of the last note before it within two steps; up to a bar back.
  */
-export function headsOf(layout: Layout, notes: readonly Note[], barOf: (tick: number) => number, { head, column: width }: { head: number; column: number }): Head[] {
+export function signsOf(layout: Layout, notes: readonly Note[], barOf: (tick: number) => number, column: number): Signed[] {
   return layout.staves.flatMap((staff) => {
     const mine = notes
       .filter((note) => staffOf(layout.staves.length, layout.split, note.pitch) === staff.index)
       .map((note) => ({ note, fifths: layout.fifthsAt(note.start) }))
       .map(({ note, fifths }) => ({ note, fifths, step: spell(note.pitch, fifths).step }))
       .sort((a, b) => a.note.start - b.note.start || a.step - b.step);
-    const room = (index: number, near: number) => {
-      const { note, step } = mine[index]!;
-      const before = mine.slice(0, index).findLast((each) => each.note.start < note.start && (Math.abs(each.step - step) <= near || note.start - each.note.start > BAR));
-      return before && note.start - before.note.start <= BAR ? note.start - before.note.start : BAR;
-    };
     const held = new Map<number, number>();
     let bar = 0;
-    const heads: Head[] = [];
-    const rooms = new Map<Note, number>();
+    const signs: (Signed & { room: number })[] = [];
     mine.forEach(({ note, fifths, step }, index) => {
       if (barOf(note.start) !== bar) {
         bar = barOf(note.start);
         held.clear();
       }
-      const chord = heads.filter((each) => each.note.start === note.start);
-      const under = chord.at(-1);
-      const beside = under !== undefined && !under.beside && step - under.step === 1;
       const by = note.pitch - pitchOf(step, 0);
-      let sign: Head["sign"] = null;
-      if (by !== (held.get(step) ?? lettersOf(fifths)[((step % 7) + 7) % 7])) {
-        held.set(step, by);
-        sign = { sign: by as NonNullable<Sign>, column: 0, needs: 0 };
-        rooms.set(note, room(index, 5));
-      }
-      heads.push({ note, staff, step, beside, needs: (head * (beside ? 2 : 1) + 2) / room(index, 1), sign });
+      if (by === (held.get(step) ?? lettersOf(fifths)[((step % 7) + 7) % 7])) return;
+      held.set(step, by);
+      const before = mine.slice(0, index).findLast((each) => each.note.start < note.start && Math.abs(each.step - step) <= 2);
+      signs.push({ note, staff, step, sign: by as NonNullable<Sign>, column: 0, needs: 0, room: Math.min(note.start - (before?.note.start ?? -BAR), BAR) });
     });
-    // A chord's signs from its top note down, each in the first column with none close to it. A
-    // head without its sign reads as another pitch, and a chord as other chords: they show together.
-    for (const start of new Set(heads.map((each) => each.note.start))) {
-      const signed = heads.filter((one) => one.note.start === start && one.sign).reverse();
-      signed.forEach((each, index) => {
-        const sign = each.sign!;
-        while (signed.slice(0, index).some((other) => other.sign!.column === sign.column && Math.abs(other.step - each.step) < 6)) sign.column++;
-        sign.needs = ((sign.column + 1) * width + head + 4) / rooms.get(each.note)!;
+    // A chord's signs from its top note down, each in the first column with none close to it; they
+    // show together, as a chord with some of its signs reads as another chord.
+    for (const start of new Set(signs.map((each) => each.note.start))) {
+      const chord = signs.filter((each) => each.note.start === start).reverse();
+      chord.forEach((each, index) => {
+        while (chord.slice(0, index).some((other) => other.column === each.column && Math.abs(other.step - each.step) < 6)) each.column++;
       });
-      const needs = Math.max(...signed.map((each) => each.sign!.needs));
-      for (const each of signed) [each.sign!.needs, each.needs] = [needs, Math.max(each.needs, needs)];
+      const needs = Math.max(...chord.map((each) => ((each.column + 1) * column + 2) / each.room));
+      for (const each of chord) each.needs = needs;
     }
-    return heads;
+    return signs.map(({ room: _, ...sign }) => sign);
   });
 }
