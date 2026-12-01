@@ -131,7 +131,8 @@ fn walk(scope: &Scope, node: &Node, bind: &mut impl FnMut(Shows)) {
             }
             return;
         }
-        Node::Child { .. } | Node::Field(_) | Node::Icon(_) => return,
+        Node::Icon(icon) => icon.live().into_iter().collect(),
+        Node::Child { .. } | Node::Field(_) => return,
     };
     live.into_iter().for_each(bind);
 }

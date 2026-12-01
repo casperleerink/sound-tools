@@ -4,7 +4,7 @@ import { song } from "../../../song";
 import { clipOf, tapeOf, trackOf } from "../../../song/fake";
 
 type Song = Self<typeof song>;
-const songOf = (children: unknown[], order: string[]) => ({ name: "song", state: { order, solo: [], sidechains: [], limit_off: false, sections: [] }, children }) as unknown as Song;
+const songOf = (children: unknown[], order: string[]) => ({ name: "song", state: { order, solo: [], sidechains: [], limit_off: false, sections: [], keys: [] }, children }) as unknown as Song;
 const three = () => songOf([trackOf("t00"), trackOf("t01"), tapeOf("audio-1")], ["t00", "t01", "audio-1"]);
 
 /** Renders the song as it opens: its memory new, as another view ran before. */

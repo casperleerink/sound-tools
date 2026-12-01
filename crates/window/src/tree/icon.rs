@@ -7,9 +7,11 @@ use std::path::Path;
 use rune::{El, Icon, el};
 use serde::Deserialize;
 use sound_core::{InstanceId, Problem, Project};
+use sound_typescript::live::Num;
 use sound_typescript::window::Tools;
 
 use crate::app::State;
+use crate::lives::Shows;
 
 use super::{Node, Scope};
 
@@ -21,7 +23,7 @@ const FOLDER: &str = "extensions/ui/icons/";
 #[cfg_attr(test, serde(deny_unknown_fields))]
 pub(crate) struct IconNode {
     name: String,
-    size: Option<f32>,
+    size: Option<Num>,
     color: Option<String>,
 }
 
@@ -69,11 +71,23 @@ fn loads(state: &State) -> u64 {
     state.tools.as_ref().map_or(0, Tools::loads)
 }
 
+impl IconNode {
+    /// A live size: the window sizes the icon every frame, at the top left of its parent and out
+    /// of the flow.
+    pub(super) fn live(&self) -> Option<Shows> {
+        let size = self.size.as_ref().filter(|size| size.fixed().is_none())?;
+        let at = Num::Fixed(0.0);
+        Some(Shows::Rect([at.clone(), at, size.clone(), size.clone()]))
+    }
+}
+
 /// An icon, 16 points square unless sized; one without a file takes its room and draws nothing.
 pub(super) fn drawn(scope: &Scope, i: &IconNode) -> El {
     let state = scope.state;
-    let size = i.size.unwrap_or(16.0);
-    match state
+    let size = (i.size.as_ref())
+        .map_or(Some(16.0), Num::fixed)
+        .unwrap_or(0.0);
+    let e = match state
         .icons
         .get(state.project().root(), loads(state), &i.name)
     {
@@ -81,6 +95,10 @@ pub(super) fn drawn(scope: &Scope, i: &IconNode) -> El {
             .color(state.theme.color(i.color.as_deref().unwrap_or("text")))
             .inert(),
         None => el().size(size, size),
+    };
+    match i.live() {
+        Some(shows) => scope.bind(e, shows),
+        None => e,
     }
 }
 

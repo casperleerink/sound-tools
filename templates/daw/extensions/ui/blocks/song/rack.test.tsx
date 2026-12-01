@@ -19,7 +19,7 @@ const fader = (name: string, gain_db: number | "-inf") => ({ name, tool: "fader"
 const returnOf = (name: string, title: string, effects: string[] = []) =>
   ({ name, tool: "bus", state: { title, colour: "mauve", pre_fader: false }, children: [chainOf(effects), fader("mix", 0)] });
 const song = (children: unknown[], state: object = {}) =>
-  ({ name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false, sections: [], ...state }, children: [...children, fader("master", 0), device("limit", "limiter")] });
+  ({ name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false, sections: [], keys: [], ...state }, children: [...children, fader("master", 0), device("limit", "limiter")] });
 /** Track 1: the synth, then a compressor, an EQ that is off and a delay, sending into Return A. */
 const rich = (state: object = {}) =>
   song([trackOf("t00", [device("synth", "instrument.synth"), chainOf(["comp", "eq", "dly"], ["eq"], { comp: "compressor", dly: "delay" }), fader("send-ret-a", -12)]), trackOf("t01"), returnOf("ret-a", "Return A")], state);
