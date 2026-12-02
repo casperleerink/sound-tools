@@ -467,9 +467,9 @@ export interface Notes {
 
 /**
  * An output of the sound, which a parent connects to another child: a number, in the units of
- * the number it drives, which a view also reads as `now.value(name)` and `outputs[name]`;
- * `{ bang }`, a bang where it goes above 0; or `Notes`, a note that ends where the gate falls or
- * the pitch moves. Inside `sound` only; a sound with more than one voice sends only numbers.
+ * the number it drives; `{ bang }`, a bang where it goes above 0; or `Notes`, a note that ends
+ * where the gate falls or the pitch moves. Inside `sound` only; a sound with more than one voice
+ * sends only numbers.
  */
 export function output(name: string, value: Operand | { bang: Operand; gate?: never } | Notes): void {
   const declared = outside("output");
@@ -511,7 +511,6 @@ export function graphToJson(build: () => unknown, outputs: readonly string[] = [
     const add = (node: GraphNode) => nodes.push(node) - 1;
     channels.flat().forEach(prepare);
     const numbers = declared.numbers.map(({ name, value }) => ({ name, node: use(value) }));
-    // A view reads a number output as the window reads a watch.
     const watches = numbers;
     const bangs = declared.bangs.map(({ name, value }) => ({ name, node: use(value) }));
     const notes = declared.notes.map(({ name, gate, pitch, velocity }) => ({

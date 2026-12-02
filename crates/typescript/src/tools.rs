@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use sound_core::{
     Assets, AudioThru, Automation, BehaviourContext, BehaviourError, Event, EventThru, GraphError,
     InputEndpoint, InstanceId, JsonTool, JsonToolDoc, Node, NodeId, OutputEndpoint, ParameterInfo,
-    Peaks, PlayedLanes, Problem, RecordStamp, Ticks, ValueRange, Watch,
+    PlayedLanes, Problem, RecordStamp, Ticks, ValueRange, Watch,
 };
 use sound_media::{AudioPlayer, AudioUpdate, Region};
 use sound_notes::{AUDIO_INPUT, AUDIO_OUTPUT, NOTES_INPUT, NoteEvent, NoteFeed, NoteFeedUpdate};
@@ -31,7 +31,6 @@ use crate::shortcuts;
 use crate::behaviours::{self, Declaration, End, Key};
 use crate::bun::Bun;
 use crate::feeds::played_name;
-use crate::meter::Meter;
 use crate::{FOLDER, lane, region, samples};
 
 /// A tool as `host.ts` sends it.
@@ -70,7 +69,7 @@ pub(crate) struct ToolInfo {
     pub tick: bool,
     /// It draws its own view; without one, its default view is a card, and it has no page.
     pub view: bool,
-    /// Its file was written for the views of an older Sound Tools, which it is without.
+    /// Its file imports names the SDK no longer has, from the views of an older Sound Tools.
     #[serde(default)]
     pub old_views: bool,
     /// It hears the computer keyboard, `onKey`.
@@ -106,7 +105,7 @@ pub(crate) struct ActionInfo {
     pub everywhere: bool,
 }
 
-/// What a tool is to a track, which goes in its `effects` or plays as its instrument.
+/// What a tool is to a track: an effect of its chain, or its instrument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ToolKind {
     /// One voice whose sound reads what comes in.
@@ -475,10 +474,6 @@ impl Named<Field> {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "the window uses it once it does all the old app did"
-)]
 impl ToolInfo {
     /// Whether its action `name` runs wherever the focus is.
     pub(crate) fn acts_everywhere(&self, name: &str) -> bool {
@@ -648,21 +643,6 @@ impl ToolInfo {
 
     pub(crate) fn field(&self, name: &str) -> Option<&Field> {
         self.fields.get(name)
-    }
-
-    /// The field at `path` in the record, see [`crate::path`]: `voices[2].detune` is the field
-    /// `detune` of the items of the list `voices`.
-    pub(crate) fn field_at(&self, path: &str) -> Option<&Field> {
-        let mut parts = crate::path::parts(path);
-        let mut field = self.fields.get(parts.next()?)?;
-        for part in parts {
-            field = match field {
-                Field::List { item, .. } if part.parse::<usize>().is_ok() => item,
-                Field::Object { fields } => fields.get(part)?,
-                _ => return None,
-            };
-        }
-        Some(field)
     }
 
     /// `state` with each field it leaves out at its default: the record as it plays, in the
@@ -1081,8 +1061,8 @@ impl Sounds {
             && self.passes()
         {
             let own = own_ports(None, context)?;
-            let passed = self.declare(parent, state, own, context)?;
-            return scopes(passed, context);
+            self.declare(parent, state, own, context)?;
+            return Ok(());
         }
         let code = self.code(state).map_err(BehaviourError::Other)?;
         let code = &*code;
@@ -1189,8 +1169,6 @@ impl Sounds {
         for (name, _) in &self.info.inputs.0 {
             context.input(name, InputEndpoint::new(signals, Signals::CONTROLS));
         }
-        // Every number the sound reads can be automated, as a number of any device, but a whole
-        // number, a boolean or a list, which are no straight line.
         let numbers: Vec<(ParameterInfo, f32)> = (self.moved(code))
             .map(|(name, range, default)| {
                 let record = state.get(name).and_then(Value::as_f64);
@@ -1209,7 +1187,7 @@ impl Sounds {
             let own = own_ports(Some(signals), context)?;
             self.declare(parent, state, own, context)?;
         }
-        scopes(Some(sound), context)
+        Ok(())
     }
 
     /// A parent with nothing of its own to play: no sound, no inputs and no `onNotes`. Its
@@ -1641,7 +1619,6 @@ fn wire(
             (Some(child), Key::Number) => {
                 match automation(child, to_name, &at, child_tools, context) {
                     Some(into) => {
-                        // What it plays, for a view that shows the number as it plays.
                         let shown = context.watch(&played_name(&format!("{child}.{to_name}")));
                         // Only a lane takes what a hand plays into the number.
                         let lane =
@@ -2051,61 +2028,6 @@ fn feeds<'a>(
         feeds.insert(child, feed);
     }
     Ok(feeds)
-}
-
-/// The sounds a view of every tool of every project draws as a wave, by the path of the child
-/// inside the tool that plays it, or no path for what the tool itself plays: only those are
-/// kept, so a song of many devices keeps the sound of none it does not show.
-static SCOPED: Mutex<BTreeSet<(Assets, InstanceId, String)>> = Mutex::new(BTreeSet::new());
-
-/// The name `owner` keeps the scope of the sound at `path` under, see [`show_sound`].
-pub(crate) fn scope_name(path: &str) -> String {
-    format!("scope:{path}")
-}
-
-#[allow(
-    dead_code,
-    reason = "the window uses it once it does all the old app did"
-)]
-/// Asks `owner` to keep the sound its child at `path` plays, or with no path what it plays
-/// itself, for a wave of its view. Whether it kept none: then it must run its behaviour again.
-pub(crate) fn show_sound(assets: &Assets, owner: &InstanceId, path: &str) -> bool {
-    let mut scoped = SCOPED.lock().unwrap_or_else(PoisonError::into_inner);
-    scoped.insert((assets.clone(), owner.clone(), path.to_string()))
-}
-
-/// Keeps each sound [`show_sound`] asked this owner for, whose own sound is `own`: a meter
-/// hears it and plays nothing on. A path with no such child, or one with no sound, keeps none.
-fn scopes(
-    own: Option<OutputEndpoint>,
-    context: &mut BehaviourContext<'_>,
-) -> Result<(), BehaviourError> {
-    let (assets, owner) = (context.assets().clone(), context.id().clone());
-    let paths: Vec<String> = {
-        let scoped = SCOPED.lock().unwrap_or_else(PoisonError::into_inner);
-        (scoped.range((assets.clone(), owner.clone(), String::new())..))
-            .take_while(|(project, of, _)| *project == assets && *of == owner)
-            .map(|(_, _, path)| path.clone())
-            .collect()
-    };
-    for path in paths {
-        let output = match path.is_empty() {
-            true => own,
-            false => context.child_output(&path, AUDIO_OUTPUT),
-        };
-        let Some(output) = output else {
-            continue;
-        };
-        let name = scope_name(&path);
-        let scope = context.scope(&name);
-        let meter = context.processor(&name, || Meter::new(Peaks::new(), scope))?;
-        match context.connect(output.to(InputEndpoint::new(meter, Meter::INPUT))) {
-            // An output named `audio` that carries something else than sound.
-            Err(BehaviourError::Graph(GraphError::PortTypeMismatch { .. })) => {}
-            connected => connected?,
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn key(value: &impl Hash) -> u64 {

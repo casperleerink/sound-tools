@@ -206,7 +206,7 @@ impl Num {
     }
 }
 
-/// A live value, as `sdk.ts`'s `Live` sends it.
+/// A live value, as `Live` of `sdk/values.ts` sends it.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Live {
@@ -217,9 +217,8 @@ pub enum Live {
     Bpm,
     /// Seconds since the view opened.
     Elapsed,
-    /// A number by its name: a field of the record, a number input or a number output of the
-    /// sound; of the instance at the path `child` inside it, its field or its output.
-    /// A field reads as it plays: what a lane or a cable plays into it, else its record.
+    /// A number of the record by its path, or of the instance at the path `child` inside it, as
+    /// it plays: what a lane or a cable plays into it, else the record.
     Value {
         name: String,
         child: Option<String>,
@@ -337,8 +336,8 @@ pub enum Live {
     Decibels {
         x: Num,
     },
-    /// What moves from frame to frame: `key` is its live value as `sdk.ts` writes it, so the
-    /// same one drawn twice is one, as a signal used twice is.
+    /// What moves from frame to frame: `key` is its live value as `sdk/values.ts` writes it, so
+    /// the same one drawn twice is one.
     Ease {
         x: Num,
         ease: Ease,
