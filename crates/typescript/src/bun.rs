@@ -50,10 +50,6 @@ const LOG_LINES: usize = 200;
 pub(crate) type Skipped = BTreeMap<String, String>;
 
 /// What the window tells.
-#[allow(
-    dead_code,
-    reason = "the window uses it once it does all the old app did"
-)]
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum Request<'a> {

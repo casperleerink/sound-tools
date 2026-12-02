@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sound_core::{
     AudioInput, BehaviourContext, BehaviourError, InputEndpoint, JsonTool, JsonToolDoc, Peaks,
-    Ports, PrepareConfig, ProcessContext, Processor, Scope, State, ToolSchema,
+    Ports, PrepareConfig, ProcessContext, Processor, State, ToolSchema,
 };
 
 pub(crate) const NAME: &str = "meter";
@@ -54,23 +54,18 @@ fn record(state: &Value) -> Result<Record, String> {
 
 fn apply(state: &Value, context: &mut BehaviourContext<'_>) -> Result<(), BehaviourError> {
     record(state).map_err(BehaviourError::Other)?;
-    let (peaks, scope) = (context.peaks(LEVEL), context.scope(LEVEL));
-    let meter = context.processor(PROCESSOR, || Meter::new(peaks, scope))?;
+    let peaks = context.peaks(LEVEL);
+    let meter = context.processor(PROCESSOR, || Meter { peaks })?;
     context.input("audio", InputEndpoint::new(meter, Meter::INPUT));
     Ok(())
 }
 
-pub(crate) struct Meter {
+struct Meter {
     peaks: Peaks,
-    scope: Scope,
 }
 
 impl Meter {
-    pub(crate) const INPUT: AudioInput = AudioInput::new(0);
-
-    pub(crate) fn new(peaks: Peaks, scope: Scope) -> Self {
-        Self { peaks, scope }
-    }
+    const INPUT: AudioInput = AudioInput::new(0);
 }
 
 impl Processor for Meter {
@@ -87,6 +82,5 @@ impl Processor for Meter {
     fn process(&mut self, context: &mut ProcessContext<'_>) {
         let inputs = context.audio_inputs.get(Self::INPUT);
         self.peaks.record_block(inputs);
-        self.scope.write(inputs);
     }
 }
