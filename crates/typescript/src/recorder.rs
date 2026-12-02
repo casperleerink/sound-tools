@@ -1,8 +1,8 @@
 //! The `recorder`: a child of a parent of the project that records what it hears while its
 //! input `record` is on and the song plays: the notes that reach its input `notes`, and the
-//! channels of the audio input its record names. The window writes the takes and gives them to
-//! the parent's `onTake` (`runtime`'s recorders); the processor here only says, to the frame,
-//! when a take starts and ends and what notes it heard.
+//! channels of the audio input its record names. The runtime writes the takes and gives them to
+//! the parent's `onTake`; the processor here only says, to the frame, when a take starts and
+//! ends and what notes it heard.
 
 use std::sync::Arc;
 

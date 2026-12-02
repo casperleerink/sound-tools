@@ -1,5 +1,3 @@
-// Tools
-
 import { ActionKey, AppKey, Clock, KeyName, Modifiers, PLAIN_KEYS, PlainKey, SHIFTED_KEYS, SYMBOL_KEYS } from "./clock";
 import { BangInput, Fields, InputNames, Inputs, NumberField, Outputs, Preferences, SoundOf, StateOf, ValuesOf } from "./fields";
 import type { Seen, ToolView, ViewContext } from "./view";

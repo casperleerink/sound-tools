@@ -23,8 +23,8 @@ use crate::tools::ToolInfo;
 use crate::{NoteMessage, behaviours};
 
 /// How long one step of a load, the start of Bun or a file, may take before Bun counts as
-/// hung. A file's step is its import, the sound of every combination of its choices and the
-/// first draw of its cards: all of it takes well under a second.
+/// hung. A file's step is its import, the sound of every combination of its choices and a
+/// first run of its tick and view: all of it takes well under a second.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long Bun may say nothing while it has something to do before it counts as hung. It
@@ -66,8 +66,8 @@ pub(crate) enum Request<'a> {
         /// has the edits it sent after those.
         edits: u64,
     },
-    /// The clock started or stopped, or its repeat or click changed: what bindings follow. Also
-    /// before an event, so its handler reads where the playhead is.
+    /// The clock started or stopped, or its repeat or click changed, which views draw again
+    /// for. Also before an event, so its handler reads where the playhead is.
     Clock {
         #[serde(flatten)]
         clock: Clock,
@@ -82,7 +82,7 @@ pub(crate) enum Request<'a> {
         #[serde(flatten)]
         clock: Clock,
     },
-    /// A key of the computer keyboard went down or up on a card or a page that has the keys.
+    /// A key of the computer keyboard went down or up, for the `onKey` of its tool.
     Key {
         instance: Played<'a>,
         key: &'a str,
@@ -146,8 +146,8 @@ pub(crate) enum Request<'a> {
         /// Every preference of each tool that has some, by tool.
         preferences: &'a BTreeMap<String, Map<String, Value>>,
     },
-    /// An action on the element `key` of the view of `instance`: `press`, `drag` with `{dx, dy}`,
-    /// or one the element names, such as `toggle` or `set` with a number.
+    /// An action on the element `key` of the view of `instance`: `press` and `drag` with a
+    /// pointer, `drop`, `enter`, `commit`, or one the element names, such as `set` with a number.
     Act {
         instance: &'a InstanceId,
         key: &'a str,
@@ -219,7 +219,7 @@ impl Default for Transport {
 }
 
 impl Transport {
-    /// What bindings follow: not the playhead, which moves on every frame.
+    /// What a view that reads it draws again for: not the playhead, which moves on every frame.
     pub(crate) fn followed(&self) -> (bool, Option<[u64; 2]>, bool, bool, bool) {
         (
             self.playing,
@@ -302,7 +302,7 @@ pub(crate) enum RecordEdit {
 pub(crate) enum Event {
     /// The control loops ran the last frame.
     Framed,
-    /// The tick of a tool, or a click on its card, failed: the first time.
+    /// Code of a tool failed: the first time.
     Failed { tool: String, message: String },
     /// The code of an instance changed its record or those of its children, as one edit
     /// called `label`.
@@ -338,9 +338,8 @@ pub(crate) enum Event {
         value: Option<f64>,
         at: Option<f64>,
     },
-    /// A card or a control loop played a note of an instance, or of its child `child`: a key
-    /// held for `seconds` from `at`, engine time in seconds, or from now; `velocity` from 0 to
-    /// 1.
+    /// Code played a note of an instance, or of its child `child`: a key held for `seconds`
+    /// from `at`, engine time in seconds, or from now; `velocity` from 0 to 1.
     Note {
         instance: InstanceId,
         child: Option<String>,
@@ -349,8 +348,7 @@ pub(crate) enum Event {
         seconds: f32,
         at: Option<f64>,
     },
-    /// A card or a control loop sent a note event to an instance, or to its child `child`, at
-    /// `at` or now.
+    /// Code sent a note event to an instance, or to its child `child`, at `at` or now.
     Send {
         instance: InstanceId,
         child: Option<String>,
@@ -452,14 +450,14 @@ pub(crate) struct Loaded {
     pub errors: Vec<LoadError>,
 }
 
-/// A tool as Bun loaded it: everything the runtime needs of its code but its cards and loop.
+/// A tool as Bun loaded it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LoadedTool {
     pub info: ToolInfo,
     /// The sound for every combination of its choices.
     pub sounds: Vec<(Map<String, Value>, Result<Graph, String>)>,
-    /// The ops of its view at its defaults, after one tick.
+    /// Whether its tick and its view at its defaults ran, or why not.
     pub view: Result<Value, String>,
 }
 

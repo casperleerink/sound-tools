@@ -1,6 +1,5 @@
 //! The `meter`: a child of a parent of the project that hears a sound on its input `audio` and
-//! keeps its level and its last sound, for a view to show with `now.peak` and `now.scope`. It
-//! plays nothing on.
+//! keeps its level for a view. It plays nothing on.
 
 use std::sync::Arc;
 
@@ -13,7 +12,7 @@ use sound_core::{
 };
 
 pub(crate) const NAME: &str = "meter";
-/// What its peaks and its scope are kept under, which `now.peak` and `now.scope` read.
+/// What its peaks are kept under, which the feed `peak` of every instance reads.
 pub(crate) const LEVEL: &str = "level";
 const PROCESSOR: &str = "meter";
 
@@ -32,7 +31,7 @@ pub(crate) fn json_tool() -> JsonTool {
         check: Arc::new(|state| record(state).map(drop)),
         doc: Some(JsonToolDoc {
             group: crate::BLOCKS,
-            when: "Show the level or the sound of something a parent plays".to_string(),
+            when: "Show the level of something a parent plays".to_string(),
             markdown: include_str!("meter.md").to_string(),
         }),
         behaviour: Box::new(apply),

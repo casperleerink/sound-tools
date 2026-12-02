@@ -70,7 +70,7 @@ pub(crate) struct ToolInfo {
     pub tick: bool,
     /// It draws its own view; without one, its default view is a card, and it has no page.
     pub view: bool,
-    /// Its file was written for the views of an older Sound Tools, which it is without.
+    /// Its file imports names the SDK no longer has, from the views of an older Sound Tools.
     #[serde(default)]
     pub old_views: bool,
     /// It hears the computer keyboard, `onKey`.
@@ -106,7 +106,7 @@ pub(crate) struct ActionInfo {
     pub everywhere: bool,
 }
 
-/// What a tool is to a track, which goes in its `effects` or plays as its instrument.
+/// What a tool is to a track: an effect of its chain, or its instrument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ToolKind {
     /// One voice whose sound reads what comes in.
@@ -1189,8 +1189,6 @@ impl Sounds {
         for (name, _) in &self.info.inputs.0 {
             context.input(name, InputEndpoint::new(signals, Signals::CONTROLS));
         }
-        // Every number the sound reads can be automated, as a number of any device, but a whole
-        // number, a boolean or a list, which are no straight line.
         let numbers: Vec<(ParameterInfo, f32)> = (self.moved(code))
             .map(|(name, range, default)| {
                 let record = state.get(name).and_then(Value::as_f64);
@@ -1641,7 +1639,6 @@ fn wire(
             (Some(child), Key::Number) => {
                 match automation(child, to_name, &at, child_tools, context) {
                     Some(into) => {
-                        // What it plays, for a view that shows the number as it plays.
                         let shown = context.watch(&played_name(&format!("{child}.{to_name}")));
                         // Only a lane takes what a hand plays into the number.
                         let lane =

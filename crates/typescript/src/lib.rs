@@ -235,9 +235,9 @@ impl Extensions {
     /// Loads the tools of the project in `folder`, for [`FirstLoad::register`]. `None` when it
     /// has no `extensions/` folder, which is every project that has not asked for its own
     /// tools. Bun starts only when the folder has a tool file; the SDK is written either way,
-    /// for the agent that writes the first one, with the records of the built-in tools of
-    /// `schemas`. Bun `logs` for a runtime that holds the project, see [`Bun::start`]. Waits
-    /// for Bun, up to a timeout for each file: not on the thread that draws.
+    /// for the agent that writes the first one, with the records of the `built_in` tools. Bun
+    /// `logs` for a runtime that holds the project, see [`Bun::start`]. Waits for Bun, up to a
+    /// timeout for each file: not on the thread that draws.
     pub fn load(folder: &Path, built_in: &BuiltIn, logs: bool) -> Option<FirstLoad> {
         let folder = folder.join(FOLDER);
         if !folder.is_dir() {
