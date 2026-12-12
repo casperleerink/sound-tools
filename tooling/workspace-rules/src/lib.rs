@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn core_depends_on_no_workspace_crate() -> anyhow::Result<()> {
-        let metadata = MetadataCommand::new().exec()?;
+        let metadata = MetadataCommand::new().no_deps().exec()?;
         let workspace: HashSet<&str> = metadata
             .workspace_packages()
             .into_iter()

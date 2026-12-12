@@ -71,7 +71,7 @@ pub(crate) fn loudest<'a>(samples: impl IntoIterator<Item = &'a f32>) -> f32 {
 /// Keeps `value` in `peak` when it is the largest since the last take, as [`Peaks::record`]
 /// does. Realtime safe.
 pub(crate) fn keep_largest(peak: &AtomicU32, value: f32) {
-    if value > 0.0 {
+    if value > 0.0 && value.to_bits() > peak.load(Ordering::Relaxed) {
         peak.fetch_max(value.to_bits(), Ordering::Relaxed);
     }
 }

@@ -213,7 +213,9 @@ fn the_drive_is_oversampled_so_little_folds_back() {
         let mut harness = Harness::with_notes(vec![note(0, ticks(2.0), pitch, 127)], state);
         let left = harness.play_left(frames(0.6));
         let bin = 44 * 2_usize.pow(u32::from(pitch - 69) / 12);
-        let folded = Spectrum::of(&left[frames(0.5)..], bin, SAMPLE_RATE).out_of_tune_db;
+        let folded = Spectrum::of(&left[frames(0.5)..], bin, SAMPLE_RATE)
+            .unwrap()
+            .out_of_tune_db;
         println!("{} Hz: out of tune {folded:.1} dB", bin * 10);
         assert!(folded < most, "{pitch}: {folded}");
     }
