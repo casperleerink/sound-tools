@@ -92,7 +92,7 @@ pub(super) fn list(state: &State) -> Option<El> {
     let ask = match state.panel.agent.is_some() {
         true => Button::new(ask_words(files))
             .variant(ButtonVariant::Neutral)
-            .on_press_tx(|s: &mut State, tx: &mut Tx| {
+            .on_press(|s: &mut State, tx: &mut Tx| {
                 s.problems_open = false;
                 s.ask_to_fix(Some(tx));
                 s.handled();

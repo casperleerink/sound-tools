@@ -189,7 +189,7 @@ fn send_button(theme: &Theme, sidebar: &Sidebar) -> El {
         true => theme
             .kit
             .interactive(button.focusable(true))
-            .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, act, tx)),
+            .on_press(move |s: &mut State, tx: &mut Tx| press(s, act, tx)),
         false => button,
     }
 }
@@ -224,7 +224,7 @@ fn chips(theme: &Theme, sidebar: &Sidebar) -> El {
                 .center()
                 .radius(theme.kit.radius.sm)
                 .focusable(true)
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, Act::Remove(index), tx))
+                .on_press(move |s: &mut State, tx: &mut Tx| press(s, Act::Remove(index), tx))
                 .child(icon(&icons::X, 12.0).color(theme.color("text-secondary")));
             row()
                 .key(format!("agent-chip-{index}"))
@@ -265,7 +265,7 @@ fn went_back(theme: &Theme, line: String) -> El {
         .center()
         .radius(theme.kit.radius.sm)
         .focusable(true)
-        .on_press_tx(|s: &mut State, tx: &mut Tx| press(s, Act::DismissWentBack, tx))
+        .on_press(|s: &mut State, tx: &mut Tx| press(s, Act::DismissWentBack, tx))
         .child(icon(&icons::X, 12.0).color(muted));
     row()
         .key("agent-went-back")

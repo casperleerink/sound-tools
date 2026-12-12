@@ -282,7 +282,7 @@ pub(crate) fn template_row<S: 'static>(
         .items_start()
         .radius(theme.kit.radius.md)
         .border(1.0, theme.color("border-strong"))
-        .on_press_tx(press)
+        .on_press(press)
         .child(words)
         .children(trailing);
     match picked {
@@ -300,7 +300,7 @@ fn remove_button<S: Host>(theme: &Theme, index: usize, choice: &Choice) -> Optio
     let button = IconButton::new(&TRASH)
         .variant(IconButtonVariant::Ghost)
         .label(remove_words(&saved.name))
-        .on_press_tx(move |s: &mut S, tx: &mut Tx| super::run(s, Act::Remove(index), None, tx))
+        .on_press(move |s: &mut S, tx: &mut Tx| super::run(s, Act::Remove(index), None, tx))
         .build(&theme.kit)
         .key(format!("remove-template-{index}"));
     Some(button)

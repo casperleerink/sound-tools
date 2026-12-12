@@ -249,7 +249,7 @@ impl Notice<'_> {
         let button = self.button.map(|Pressed { key, label, press }| {
             Button::new(label)
                 .variant(ButtonVariant::Neutral)
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut Tx| {
                     press(s, tx);
                     s.handled();
                 })

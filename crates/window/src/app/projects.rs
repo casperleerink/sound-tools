@@ -157,7 +157,7 @@ pub(super) fn empty(state: &State) -> El {
     let ask = state.panel.agent.as_ref().map(|_| {
         Button::new("Ask the agent")
             .variant(ButtonVariant::Neutral)
-            .on_press_tx(|state: &mut State, tx: &mut Tx| state.agent_keys(false, tx))
+            .on_press(|state: &mut State, tx: &mut Tx| state.agent_keys(false, tx))
             .build(&theme.kit)
             .key("ask-the-agent")
     });

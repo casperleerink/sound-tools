@@ -400,7 +400,7 @@ fn setup_button(
         } else {
             ControlSize::Large
         })
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, act, tx))
+        .on_press(move |s: &mut State, tx: &mut Tx| press(s, act, tx))
         .build(&theme.kit)
         .key(button_key(&button.id));
     if wide { built.w_full() } else { built }
@@ -417,7 +417,7 @@ fn reason_line(theme: &Theme, page: &Page, provider: Provider, reason: &Reason) 
         Button::new(label)
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Large)
-            .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, Act::CopyDetails(provider), tx))
+            .on_press(move |s: &mut State, tx: &mut Tx| press(s, Act::CopyDetails(provider), tx))
             .build(&theme.kit)
             .key(copy_key(provider))
     });

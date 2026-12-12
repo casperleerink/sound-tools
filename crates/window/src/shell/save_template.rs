@@ -111,7 +111,7 @@ impl SaveTemplate {
                 .padding(theme.space(3))
                 .radius(theme.kit.radius.md)
                 .border(1.0, theme.color("border-strong"))
-                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                .on_press(move |s: &mut S, tx: &mut Tx| {
                     super::run(s, Act::Content(content), None, tx)
                 })
                 .child(words);

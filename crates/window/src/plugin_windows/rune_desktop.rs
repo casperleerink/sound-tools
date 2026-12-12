@@ -81,14 +81,12 @@ impl Desktop for RuneDesktop {
             .on_close(on_close)
             .on_focus(on_focus)
             .on_modifiers(on_modifiers);
-        let options = WindowOptions {
-            min_size: Some((0.0, 0.0)),
-            resizable,
-            // macOS places the content's corner there, with the main display's scale: set below.
-            position: position.filter(|_| cfg!(not(target_os = "macos"))),
-            physical_size,
-            ..WindowOptions::default()
-        };
+        let mut options = WindowOptions::default()
+            .min_size((0.0, 0.0))
+            .resizable(resizable);
+        // macOS places the content's corner there, with the main display's scale: set below.
+        options.position = position.filter(|_| cfg!(not(target_os = "macos")));
+        options.physical_size = physical_size;
         let plugins = self.plugins.clone();
         let owner = native::owner();
         let spec = WindowSpec::from_app(format!("plugin-{}", window.number()), app)

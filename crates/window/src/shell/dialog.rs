@@ -83,9 +83,9 @@ pub(crate) fn button<S: 'static>(
     let button = Button::new(label)
         .variant(variant)
         .disabled(!enabled)
-        .on_press_tx(press)
+        .on_press(press)
         .build(&theme.kit)
-        .key(key);
+        .key(key.into());
     match variant {
         ButtonVariant::Neutral => button,
         _ if enabled => button.default_button(),
