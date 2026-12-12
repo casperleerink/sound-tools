@@ -186,6 +186,7 @@ mod tests {
                         out_of_tune += amplitude * amplitude;
                     }
                 }
+                assert_eq!(measured.harmonics.len(), harmonics.len());
                 for (measured, expected) in measured.harmonics.iter().zip(&harmonics) {
                     assert!((measured - expected).abs() < 1e-12, "{measured} {expected}");
                 }
