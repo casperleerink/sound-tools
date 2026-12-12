@@ -46,7 +46,7 @@ fn pill(theme: &Theme, key: &str, label: String, mark: Option<El>, open: bool, m
         } else {
             rune::Color::TRANSPARENT
         })
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, Act::Menu(menu), tx))
+        .on_press(move |s: &mut State, tx: &mut Tx| press(s, Act::Menu(menu), tx))
         .children(mark)
         .child(
             text(label)
@@ -104,7 +104,7 @@ pub(super) fn new_button(state: &State, sidebar: &Sidebar) -> Option<El> {
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Large)
         .help(NEW_THREAD)
-        .on_press_tx(|s: &mut State, tx: &mut Tx| press(s, Act::NewThread, tx))
+        .on_press(|s: &mut State, tx: &mut Tx| press(s, Act::NewThread, tx))
         .build(kit)
         .key(NEW_BUTTON);
     let open = matches!(sidebar.menu, Some(Menu::New | Menu::Recent));
@@ -113,7 +113,7 @@ pub(super) fn new_button(state: &State, sidebar: &Sidebar) -> Option<El> {
         .control_size(ControlSize::Large)
         .label(NEW_MENU)
         .expanded(open)
-        .on_press_tx(|s: &mut State, tx: &mut Tx| press(s, Act::Menu(Menu::New), tx))
+        .on_press(|s: &mut State, tx: &mut Tx| press(s, Act::Menu(Menu::New), tx))
         .build(kit)
         .key(NEW_MENU_BUTTON);
     Some(row().gap(2.0).items_center().child(new).child(more))
@@ -273,7 +273,7 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
                 } else {
                     rune::Color::TRANSPARENT
                 })
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, Act::Pick(at), tx))
+                .on_press(move |s: &mut State, tx: &mut Tx| press(s, Act::Pick(at), tx))
                 .child(
                     col()
                         .grow(1.0)

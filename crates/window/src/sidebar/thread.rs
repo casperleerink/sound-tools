@@ -204,7 +204,7 @@ fn turn(state: &State, index: usize, shown: TurnShown<'_>) -> El {
 /// Space press.
 fn quiet(theme: &Theme, key: String, label: String, ink: Color, body: El, act: Act) -> El {
     row()
-        .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, act, tx))
+        .on_press(move |s: &mut State, tx: &mut Tx| press(s, act, tx))
         .on_key(move |s: &mut State, key: &KeyEvent, tx: &mut Tx| {
             let enter = key.key == Key::Enter;
             if enter {
@@ -519,7 +519,7 @@ fn approval(theme: &Theme, words: &[sound_agent::Span], command: Option<&str>) -
             Button::new(*label)
                 .variant(variant)
                 .control_size(ControlSize::Large)
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| press(s, act, tx))
+                .on_press(move |s: &mut State, tx: &mut Tx| press(s, act, tx))
                 .build(kit)
                 .key(approval_key(place))
         });
@@ -563,7 +563,7 @@ fn new_thread_button(theme: &Theme) -> El {
         .icon(&icons::PLUS)
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Large)
-        .on_press_tx(|s: &mut State, tx: &mut Tx| press(s, Act::NewThread, tx))
+        .on_press(|s: &mut State, tx: &mut Tx| press(s, Act::NewThread, tx))
         .build(&theme.kit)
 }
 
@@ -572,7 +572,7 @@ fn no_agent(theme: &Theme, sentence: String) -> El {
     let open = Button::new(OPEN_SETTINGS)
         .variant(ButtonVariant::Submit)
         .control_size(ControlSize::ExtraLarge)
-        .on_press_tx(|s: &mut State, tx: &mut Tx| press(s, Act::OpenSettings, tx))
+        .on_press(|s: &mut State, tx: &mut Tx| press(s, Act::OpenSettings, tx))
         .build(&theme.kit)
         .key("agent-open-settings")
         .w_full();
@@ -647,7 +647,7 @@ fn instructions(state: &State, sidebar: &Sidebar) -> El {
         .variant(IconButtonVariant::Ghost)
         .control_size(ControlSize::Large)
         .label("Back to the thread")
-        .on_press_tx(|s: &mut State, tx: &mut Tx| press(s, Act::CloseInstructions, tx))
+        .on_press(|s: &mut State, tx: &mut Tx| press(s, Act::CloseInstructions, tx))
         .build(kit)
         .key("agent-instructions-back");
     let header = row()

@@ -623,7 +623,7 @@ fn signature(state: &State) -> El {
     .help("Time signature: click to type, such as 3/4")
     .focusable(true)
     .cursor(Cursor::Text)
-    .on_press_tx(|s: &mut State, tx: &mut Tx| {
+    .on_press(|s: &mut State, tx: &mut Tx| {
         s.type_into(Typed::Signature, tx);
         s.handled();
     })

@@ -346,7 +346,7 @@ fn recent_row(theme: &Theme, index: usize, folder: &Path) -> El {
         .py(theme.space(2))
         .gap(2.0)
         .radius(theme.kit.radius.md)
-        .on_press_tx(move |start: &mut Start, tx: &mut Tx| start.open(&folder, tx))
+        .on_press(move |start: &mut Start, tx: &mut Tx| start.open(&folder, tx))
         .child(
             text(name)
                 .font(theme.text("heading"))

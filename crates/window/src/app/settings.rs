@@ -380,7 +380,7 @@ fn sections(state: &State, page: &Page) -> El {
     let back = Button::new("Back")
         .icon(&ARROW_LEFT)
         .variant(ButtonVariant::GhostMuted)
-        .on_press_tx(|s: &mut State, tx: &mut Tx| s.close_settings(tx))
+        .on_press(|s: &mut State, tx: &mut Tx| s.close_settings(tx))
         .build(kit)
         .key(BACK);
     let rows = state.sections().map(|section| {

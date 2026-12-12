@@ -1,6 +1,6 @@
 //! Audio: the output and the input device, the system's default first.
 
-use rune::{El, Icon, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, icon, row, text};
 use sound_core::DeviceChoice;
 
 use super::{Act, MIC, Page, VOLUME, control};
@@ -162,7 +162,7 @@ fn device_row(
         .gap(10.0)
         .items_center()
         .focusable(true)
-        .on_press_tx(move |s: &mut State, tx| s.pick_device(output, index, tx))
+        .on_press(move |s: &mut State, tx: &mut Tx| s.pick_device(output, index, tx))
         .child(dot)
         .child(
             text(name.to_string())
