@@ -122,12 +122,12 @@ function runs(tool: string, what: string) {
   say({ type: "runs", tool, what });
 }
 
-/** What the control loop and the cards of each instance keep. */
+/** The memory of each instance, and of each card. */
 const memories = new Map<string, unknown>();
-/** The tools whose tick or a click on whose card failed. */
+/** The tools whose code failed: `fail` tells only the first failure. */
 const failed = new Set<string>();
 
-/** Tells the runtime the first failure of a tool: it lists it as a problem. */
+/** Tells the runtime the first failure of a tool's code: it lists it as a problem. */
 function fail(tool: string, message: string) {
   if (!failed.has(tool)) {
     failed.add(tool);
@@ -298,7 +298,6 @@ function described(spec: Spec, file: string) {
   const inputs = Object.entries(spec.inputs ?? {});
   const sounds = combinations(spec).map((choices) => [choices, made(() => sound(spec, choices))] as const);
   beats.set(spec.name, sounds.some(([, graph]) => "Ok" in graph && readsBeat(graph.Ok)));
-  // Before its actions are read: a `Transport` in its view gives it `play`.
   const view = made(() => checkView(spec));
   return {
     info: {
@@ -345,7 +344,6 @@ function readsBeat(graph: Graph): boolean {
 /** Whether the sound of each tool reads the beat, once worked out. */
 const beats = new Map<string, boolean>();
 
-// A `Transport` asks of the tool that draws it and of its children, some of which a file loaded later describes.
 sdk.host.readsBeat = (tool) => {
   const spec = sdk.host.tools.get(tool);
   if (spec && !beats.has(tool)) {
@@ -804,7 +802,7 @@ const preferencesOf = (spec: Spec) => {
   return kept(`${spec.name} preferences`, [told], () => frozen(filledObject(spec.preferences ?? {}, told)));
 };
 
-/** The shown instances whose tools have no view, and the project's view of such a card. */
+/** The shown instances a card draws, as the runtime said. */
 let carded = new Set<string>();
 let genericCard: unknown;
 /** The project's cards of built-in tools, by tool name, from `ui/blocks/cards/<tool>.tsx`. */
@@ -1145,7 +1143,7 @@ function updater(instance: string, defaults?: Record<string, unknown>) {
     if (!own || (!spec && !defaults)) {
       return;
     }
-    // A tool with no code here, such as a built-in one, has its defaults from its generic card.
+    // A tool with no code here, such as a built-in one, has its defaults from the card that draws it.
     const state = spec ? filledState(spec, own) : (frozen({ ...defaults, ...(own.state as object) }) as State);
     // The children only when the change reads them: an update of a parent of a thousand takes
     // that edits its own fields costs nothing for them.
@@ -1182,9 +1180,8 @@ function updater(instance: string, defaults?: Record<string, unknown>) {
 }
 
 /**
- * What a view, `tick`, an action, `onKey` and `onNotes` of an instance get: its records as they
- * are when read, also by a handler a `memo` kept from an earlier run and after an `update`, and
- * its memory.
+ * What the code of an instance gets: its records as they are when read, also by a handler a
+ * `memo` kept from an earlier run and after an `update`, and its memory.
  */
 function contextOf<Extra extends object>(
   instance: string,
@@ -1260,7 +1257,7 @@ function shower(instance: string) {
 /** Questions to the window, by number, which its answers settle, and the instance that asked: `openFile`, `render`, `exportNotes`, `confirm`. */
 const asked = new Map<number, { resolve: (answer: unknown) => void; instance: string }>();
 let questions = Number(bunNumber) * 2 ** 32;
-/** Questions asked since the last ops, which go after them: a menu a new dialog opens belongs to it. */
+/** Questions asked and not sent yet: they go after the rest of what the request says. */
 const unsaid: object[] = [];
 function ask<Answer>(instance: string, message: { type: string } & Record<string, unknown>): Promise<Answer> {
   const question = ++questions;
@@ -1289,9 +1286,9 @@ function offerAdder(instance: string) {
 // ---------------------------------------------------------------------------------------------
 // The clock code reads, and what it asks the window.
 
-/** Where the piece plays as last told: what moves on every frame, which no binding follows. */
+/** Where the piece plays as last told. */
 let transport: Transport = { playing: false, tick: 0, bar: 1, beat: 1, bpm: 120, repeat: null, click: false, keys: false, automation: false };
-/** What of the clock bindings follow, one for every tool. */
+/** The parts of the clock a view that read them draws again for; the rest move every frame, which `live` shows. */
 const following = ({ playing: false, repeat: null as { from: number; to: number } | null, click: false, keys: false, automation: false });
 let flushing = false;
 let tempoMap: TempoMap = { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 120 }] };
@@ -1302,7 +1299,7 @@ function wholeTick(tick: number, what: string): number {
   return Math.round(tick);
 }
 
-/** The clock as the code of `instance` gets it: what bindings follow, and what moves it. */
+/** The clock as the code of `instance` gets it. */
 function clockFor(instance: string): SdkClock {
   const moving = (name: "tick" | "bar" | "beat" | "bpm") => transport[name];
   const op = (message: object) => say({ type: "transport", ...message });
@@ -1354,13 +1351,13 @@ function setClock({ time, transport: next }: Clock) {
   [...views].filter((id) => shown.has(id)).forEach(drawNext);
 }
 
-/** The views that read each part of the clock that bindings follow, and those that read the tempo map, when they last ran. */
+/** The views that read each part of `following`, and those that read the tempo map, when they last ran. */
 const followsClock: Record<keyof typeof following, Set<string>> = { playing: new Set(), repeat: new Set(), click: new Set(), keys: new Set(), automation: new Set() };
 const followsTempoMap = new Set<string>();
 /** The instance whose view runs now. */
 let drawing: string | undefined;
 
-/** Sends the ops at once when code changed something outside a request, such as after an `await`. */
+/** Sends the questions once the code that asked is done, also outside a request, such as after an `await`. */
 function later() {
   if (!flushing) {
     flushing = true;
@@ -1406,7 +1403,7 @@ function defaultOf(field: Field): unknown {
   }
 }
 
-/** The ops of a tool's view at its defaults, after one tick: a check without a window. */
+/** Runs a tool's tick once and its view at its defaults, so one that throws is a problem when it loads. */
 function checkView(spec: Spec): unknown {
   const memory = freshMemory(spec);
   const performs = { play() {}, send() {}, update() {}, held: () => false, select() {}, openFile: async () => null, render: async () => null, confirm: async () => false, addOffer() {}, openWindow() {}, show() {}, catalog: [], shortcut: () => null, preferences: preferencesOf(spec), prefer() {} };
@@ -1425,12 +1422,8 @@ function checkView(spec: Spec): unknown {
   return null;
 }
 
-/**
- * Runs the code of each instance that `call` picks, with what all its code gets; its cards
- * follow what it changed. `what` names that code in a problem.
- */
+/** Runs `call` on the code of each instance, with what all its code gets. `what` names that code in a problem. */
 function run<Extra extends object>(
-  // Only the clock: a key or notes request has an `instance` of its own, which the cards would draw.
   { time, transport }: Clock,
   instances: Played[],
   what: string,
@@ -1463,7 +1456,7 @@ function caught(result: unknown, failed: (error: unknown) => void) {
   }
 }
 
-/** Does what the window said. The instance whose code goes on after an answer, which draws again once it ran. */
+/** Does what the window said. Returns the instance whose code goes on after an answer, to draw again once it ran. */
 function handle(request: Request): string | undefined {
   switch (request.type) {
     case "records":

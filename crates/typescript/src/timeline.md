@@ -31,5 +31,3 @@ The lanes need a timeline that plays once: one that loops or waits for a launch 
 The piece ends where the last timeline that plays once, or the last region, stops: a render and an export play to there. A loop and one with `"plays": false` do not count.
 
 Its number input `launch` starts it at the next `quantize` point when above 0, and stops it there at 0 or below. `send({ child: "bass", number: "launch" }, 1)` is not saved and a render does not hear it; a number cable into `launch` is heard in a render too. A clip launcher is a set of looping timelines with `"plays": false`: start one and stop the others at the same bar.
-
-A looping timeline shows its parent's view `outputs["bass.playing"]`, 1 while it plays; `queued`, 1 for a start and -1 for a stop that waits; and `phase`, 0 to 1 over a round.

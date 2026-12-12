@@ -1,8 +1,5 @@
-//! A gain in decibels as a record saves it: a number, or `"-inf"` for silence.
-//!
-//! JSON has no infinity, and silence is the one gain a fader needs that no number gives. So the
-//! bottom of a volume is saved as the string `"-inf"`, and every other gain as the number it
-//! always was. A record of before this reads as it did and is written back the same.
+//! A gain in decibels as a record saves it: a number, or `"-inf"` for silence, which JSON has no
+//! number for.
 
 use serde::de::{self, Visitor};
 use serde::{Deserializer, Serializer};

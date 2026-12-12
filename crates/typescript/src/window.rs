@@ -100,7 +100,7 @@ pub struct Shown {
     /// The shown instances whose tools have no view, which the project's card of their tool or
     /// its generic card draws.
     pub cards: BTreeSet<InstanceId>,
-    /// The numbers a lane moves of each shown instance, see `holds`.
+    /// The numbers a lane moves of each shown instance.
     pub holds: BTreeMap<InstanceId, Vec<String>>,
     /// The numbers a lane moves that a hand writes into now, as `holds` names them: an update
     /// of one is a [`Want::Write`].
@@ -508,7 +508,7 @@ impl Tools {
             catalog,
             keys,
         } = shown;
-        // Bun never reads it.
+        // No news to Bun, which never reads it.
         self.writes = writes;
         let told = serde_json::to_value(&catalog).unwrap_or_default();
         if instances == self.shown
@@ -1511,7 +1511,8 @@ impl Tools {
     }
 
     /// A number field of `instance`, or of its child at the path `child`, as it plays at `tick`:
-    /// what a lane plays into it, else its record, at its default where the record leaves it out.
+    /// what a lane or a cable plays into it, else its record, at its default where the record
+    /// leaves it out.
     pub fn field_now(
         &self,
         project: &Project,
@@ -2111,7 +2112,7 @@ impl Tools {
     }
 }
 
-/// The keys down on the sound of a tool of the project, followed from what its keys did.
+/// The keys down on a sound, followed from what its tap heard.
 #[derive(Default)]
 struct Keys {
     tap: Option<EventTap<NoteEvent>>,
