@@ -91,7 +91,6 @@ fn a_window_is_made_once(format: PluginFormat) {
     let made_before = times(&log, MADE_A_WINDOW);
     desktop.open(&harness.plugins, &slot);
     assert!(harness.plugins.window_is_open(&slot));
-    assert!(harness.plugins.take_card_change());
     let opening: Vec<String> = window_calls(&log).split_off(asked.len());
     let expected: &[&str] = match format {
         // CLAP's order for an embedded window asks the API right before `create`.
@@ -347,11 +346,9 @@ fn a_window_the_plugin_closes_itself_is_freed_at_the_next_poll() {
     desktop.open(&harness.plugins, &slot);
     // Nothing changes until the next poll.
     assert!(harness.plugins.window_is_open(&slot));
-    harness.plugins.take_card_change();
 
     harness.plugins.poll(&harness.project);
     assert!(!harness.plugins.window_is_open(&slot));
-    assert!(harness.plugins.take_card_change());
     let calls = window_calls(&log);
     assert_eq!(
         &calls[calls.len() - 2..],
@@ -380,14 +377,12 @@ fn another_state_brings_the_window_back(format: PluginFormat) {
     let slot = id(SLOT);
     desktop.open(&harness.plugins, &slot);
     let before = desktop.window().position;
-    harness.plugins.take_card_change();
 
     // Another state file is another plugin load.
     let mut changes = Changes::new();
     changes.create(slot.clone(), record(format, "organ"));
     harness.project.commit("Choose organ", changes).unwrap();
     assert!(!harness.plugins.window_is_open(&slot));
-    assert!(harness.plugins.take_card_change());
     let calls = window_calls(&log);
     assert!(
         calls.contains(&LET_GO_OF_ITS_WINDOW.to_string()),
@@ -428,7 +423,6 @@ fn a_deleted_record_takes_the_window(format: PluginFormat) {
     let mut desktop = Desktop::new(1.0);
     let slot = id(SLOT);
     desktop.open(&harness.plugins, &slot);
-    harness.plugins.take_card_change();
 
     let mut changes = Changes::new();
     changes.delete(&slot);

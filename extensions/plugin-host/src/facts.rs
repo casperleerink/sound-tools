@@ -1,6 +1,6 @@
 //! What a card of a plugin knows that is no record: whether it plays, its window and its
-//! parameters. Read every frame a card shows, so it calls into no plugin but to list the
-//! parameters once.
+//! parameters. Read several times a second, so it asks the plugin only what the host does not
+//! know yet.
 
 use std::collections::BTreeMap;
 
@@ -54,9 +54,9 @@ struct ParameterFacts {
     steps: Option<u32>,
     /// The values of its steps that have names, for a list of them.
     names: Vec<StepFacts>,
-    /// A lane may move it.
+    /// The plugin lets a host automate it.
     automatable: bool,
-    /// A lane of the track can move it: it takes any value in its range.
+    /// A lane can move it: it is automatable and takes any value in its range.
     lane: bool,
 }
 

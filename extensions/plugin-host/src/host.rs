@@ -214,15 +214,13 @@ struct Hosted {
     /// says yes until [`Plugins::open_window`] finds out.
     has_window: bool,
     window: PluginWindow,
-    /// For starting the plugin again.
     config: PrepareConfig,
     restart: Restart,
     /// The next run of the behaviour loads the plugin again instead of keeping it.
     needs_load: bool,
     /// What the load reported that stays true while the plugin plays.
     notes: Vec<PluginProblem>,
-    /// Read the first time a pin or the card needs them. Shared, so a card keeps the list of a
-    /// plugin with thousands of parameters without a copy per frame.
+    /// Read the first time a pin or the card needs them. Shared, as a plugin may have thousands.
     parameters: Option<Rc<BTreeMap<u32, Parameter>>>,
     pins: BTreeMap<u32, PinState>,
     laned: Laned,
@@ -294,11 +292,8 @@ fn record_of<'a>(project: &'a Project, id: &InstanceId) -> Option<&'a PluginReco
 struct Table {
     loaded: BTreeMap<InstanceId, Hosted>,
     retired: Vec<Hosted>,
-    /// A window opened or closed, or a plugin's parameters or their text changed.
-    card_changed: bool,
     /// For the app, at the next [`Plugins::settle_windows`].
     commands: Vec<WindowCommand>,
-    /// Counts every window asked for, so each has an id of its own.
     windows_made: u64,
     placements: Placements,
     /// A write that fails is not tried again until a window changes again, so it is said once.
@@ -328,7 +323,7 @@ struct Inner {
     writes_state: bool,
     /// `false` for [`Plugins::listing`].
     loads: bool,
-    /// Whether each plugin plays in a process of its own, see `bridge`.
+    /// `Some` when each plugin plays in a process of its own.
     isolation: Option<Isolation>,
     /// Records whose plugin stopped working, with what they held then. Each stays silent and
     /// reported until [`Plugins::start_again`], or until its record names another plugin or
@@ -337,7 +332,7 @@ struct Inner {
     stopped: RefCell<BTreeMap<InstanceId, Stopped>>,
     /// Kept so that dropping the host can still save.
     assets: RefCell<Option<Assets>>,
-    /// The project folder, from the first poll. Window placements are kept by it.
+    /// The project folder, from the first poll.
     root: RefCell<Option<std::path::PathBuf>>,
     placement_store: PlacementStore,
     table: RefCell<Table>,
@@ -345,8 +340,7 @@ struct Inner {
     gestures: RefCell<BTreeMap<InstanceId, PinGesture>>,
 }
 
-/// The last chance to save, should the app end by dropping what holds the project: whoever polls
-/// the host must hold it weakly ([`Plugins::downgrade`]), else nothing is saved.
+/// The last chance to save, should the app end by dropping what holds the project.
 impl Drop for Inner {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
@@ -379,8 +373,7 @@ impl Drop for Inner {
 #[derive(Clone)]
 pub struct Plugins(Rc<Inner>);
 
-/// Whoever polls the host holds one of these, so dropping the project ends the host and saves
-/// every plugin.
+/// For whoever polls the host, so dropping the project ends the host and saves every plugin.
 #[derive(Clone)]
 pub struct WeakPlugins(Weak<Inner>);
 
@@ -469,8 +462,8 @@ impl Plugins {
         }))
     }
 
-    /// Calls into the plugin, so not for drawing a frame. Gives up on a table that a plugin's
-    /// own call has borrowed.
+    /// Calls into the plugin, so not for drawing a frame. Gives up on a borrowed table, as every
+    /// read of this host does: a plugin may call back while the host calls it.
     pub fn parameter_value(&self, id: &InstanceId, parameter: u32) -> Option<ParameterValue> {
         let mut table = self.0.table.try_borrow_mut().ok()?;
         let plugin = &mut table.loaded.get_mut(id)?.plugin;
@@ -482,8 +475,7 @@ impl Plugins {
     }
 
     /// A pin of `parameter` at what the plugin of `id` plays now, or at its default when it
-    /// cannot say: on a step for a stepped one, inside its range for the rest. Calls into the
-    /// plugin, as [`Self::parameter_value`].
+    /// cannot say: on a step for a stepped one, inside its range for the rest.
     pub fn pin_now(&self, id: &InstanceId, parameter: &Parameter) -> crate::Pin {
         let now = self.parameter_value(id, parameter.id);
         let now = now.map_or(parameter.default, |now| now.value);
@@ -497,15 +489,14 @@ impl Plugins {
         }
     }
 
-    /// The same `Rc` until the plugin says its parameters changed, so a card can tell a new list
-    /// by its pointer. The first call asks the plugin, as [`Self::parameter_value`].
+    /// Asks the plugin once, until it says its parameters changed.
     pub fn parameters(&self, id: &InstanceId) -> Option<Rc<BTreeMap<u32, Parameter>>> {
         let mut table = self.0.table.try_borrow_mut().ok()?;
         Some(table.loaded.get_mut(id)?.parameters().clone())
     }
 
-    /// The plugin's own text for `value`, such as `1.2 kHz`. A card reads it every frame, so
-    /// the plugin is asked once per value, as [`Self::parameter_value`] asks it.
+    /// The plugin's own text for `value`, such as `1.2 kHz`. A card reads it again and again, so
+    /// the plugin is asked once per value.
     pub fn parameter_text(&self, id: &InstanceId, parameter: u32, value: f64) -> Option<String> {
         let mut table = self.0.table.try_borrow_mut().ok()?;
         let hosted = table.loaded.get_mut(id)?;
@@ -698,7 +689,6 @@ impl Plugins {
     }
 
     /// Whether the plugin of this record stopped working and waits for [`Self::start_again`].
-    /// Read while drawing a card, so it gives up on a borrowed table.
     pub fn has_stopped(&self, id: &InstanceId) -> bool {
         self.0
             .stopped
@@ -711,7 +701,6 @@ impl Plugins {
     pub fn start_again(&self, id: &InstanceId) {
         if self.0.stopped.borrow_mut().remove(id).is_some() {
             self.retry(id);
-            self.0.table.borrow_mut().card_changed = true;
         }
     }
 
@@ -726,11 +715,6 @@ impl Plugins {
     /// asked to be loaded again, or its parameters changed.
     pub fn take_retries(&self) -> Vec<InstanceId> {
         std::mem::take(&mut self.0.retries.borrow_mut())
-    }
-
-    /// Whether a card needs drawing again since the last call.
-    pub fn take_card_change(&self) -> bool {
-        std::mem::take(&mut self.0.table.borrow_mut().card_changed)
     }
 
     /// For a render, which reads the project's files: ends open turns of a knob and saves every
@@ -770,7 +754,6 @@ impl Plugins {
         let Table {
             loaded,
             retired,
-            card_changed,
             commands,
             ..
         } = &mut *table;
@@ -783,7 +766,6 @@ impl Plugins {
             // The placements still say which were open.
             if let Some(window) = hosted.give_up_window() {
                 commands.push(WindowCommand::Close { window });
-                *card_changed = true;
             }
             if let Some(assets) = assets
                 && let Err(problem) = save(hosted, assets)
@@ -876,7 +858,6 @@ impl Plugins {
         let Table {
             loaded,
             retired,
-            card_changed,
             commands,
             ..
         } = &mut *table;
@@ -894,7 +875,6 @@ impl Plugins {
             if let Some(mut hosted) = loaded.remove(&id) {
                 if let Some(window) = hosted.give_up_window() {
                     commands.push(WindowCommand::Close { window });
-                    *card_changed = true;
                 }
                 closed_for_good.push(id.clone());
                 // So undo of a delete brings the plugin back as it sounded.
@@ -918,12 +898,10 @@ impl Plugins {
                 && let Some(window) = hosted.give_up_window()
             {
                 commands.push(WindowCommand::Close { window });
-                *card_changed = true;
                 if let Some(id) = id {
                     closed_for_good.push(id.clone());
                 }
             }
-            // Only loaded plugins are started again.
             if requests.restart && hosted.restart == Restart::Idle {
                 hosted.restart = Restart::Asked;
             }
@@ -935,8 +913,7 @@ impl Plugins {
                 hosted.needs_load = true;
                 self.retry(id);
             }
-            // A run of the behaviour checks the pins again. The list is a new `Rc` even when
-            // equal, because the plugin's text, which it does not hold, may have changed.
+            // A run of the behaviour checks the pins again.
             if requests.parameters_changed
                 && let Some(id) = id
                 && let Some(before) = hosted.parameters.take()
@@ -946,7 +923,6 @@ impl Plugins {
                     self.retry(id);
                 }
                 hosted.parameters = Some(parameters);
-                *card_changed = true;
             }
             if requests.pedal_unmapped {
                 problems.push(PluginProblem::NoPedal {
@@ -980,7 +956,6 @@ impl Plugins {
                 if let Some(window) = hosted.give_up_window() {
                     commands.push(WindowCommand::Close { window });
                 }
-                *card_changed = true;
                 let stopped = Stopped {
                     format: hosted.format,
                     plugin_id: hosted.plugin_id.clone(),

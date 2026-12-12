@@ -1,11 +1,9 @@
-//! The scan's child process for the tests of this crate, which have no runtime: lists one
-//! bundle, one line of JSON per plugin. The runtime uses its own executable instead. Started
-//! with `plugin_host::PLAY_ARGUMENT`, it plays one plugin in a process of its own.
+//! The child processes of this crate's tests, which have no runtime: it lists one bundle, or
+//! with `PLAY_ARGUMENT` plays one plugin. The runtime uses its own executable instead.
 
 use std::path::PathBuf;
 
 fn main() -> std::process::ExitCode {
-    // A plugin in a process of its own, as the runtime starts one with the same argument.
     #[cfg(unix)]
     {
         let arguments: Vec<_> = std::env::args_os().skip(1).collect();

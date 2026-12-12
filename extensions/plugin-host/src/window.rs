@@ -1,14 +1,7 @@
 //! A plugin's own window, from the host's side. The app makes and takes down the real window:
 //! the host says what it wants as [`WindowCommand`]s and hears what happened through the
 //! `Plugins::window_*` calls. So the host knows no toolkit, and never calls one while it holds
-//! its table. Nothing here knows a plugin format; that is [`crate::backend::PluginGui`].
-//!
-//! A plugin in a Win32 window counts its size in physical pixels, as both formats say for
-//! Win32; Cocoa counts points. A [`WindowSize`] is in the plugin's pixels.
-//!
-//! Both formats call a plugin's window on the main thread only, except CLAP's
-//! `clap_host_gui.closed`, which may come from any thread and only sets a flag the next poll
-//! reads.
+//! its table.
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -19,8 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::PluginProblem;
 use crate::backend::PluginGui;
 
-/// In the plugin's own pixels: physical on Windows, points elsewhere. The app opens a window
-/// of this content size, with `physical_size` on Windows.
+/// Of the content, in the pixels both formats count: physical on Windows, points elsewhere.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowSize {
     pub width: u32,
@@ -39,19 +31,17 @@ const DEFAULT_SIZE: WindowSize = WindowSize {
 pub struct WindowId(u64);
 
 impl WindowId {
-    /// One more than `made`, which counts them.
     pub(crate) fn next(made: &mut u64) -> Self {
         *made += 1;
         Self(*made)
     }
 
-    /// Unique for the life of the host, for a key of the app's own.
+    /// Unique for the life of the host.
     pub fn number(self) -> u64 {
         self.0
     }
 
-    /// For the app's tests of its side of the windows, which give it commands of their own.
-    /// The host hears no event of a window it did not make.
+    /// For the app's tests, which give it commands of their own.
     pub const fn numbered(number: u64) -> Self {
         Self(number)
     }
@@ -308,12 +298,8 @@ impl PluginWindow {
         Some((window, self.wanted_size.take()?))
     }
 
-    /// The first step of opening a window: everything the plugin has to say before the app
-    /// makes `window`. [`Self::attach`] is the last.
-    ///
-    /// Both formats ask this order for an embedded window: create, ask how big, set the parent,
-    /// show. The scale is not set here: both formats say not to on Cocoa, where sizes are
-    /// already points, and on Windows it is not known until the window is on its display.
+    /// The first step of opening a window; [`Self::attach`] is the last. Both formats ask this
+    /// order for an embedded window: create, ask how big, set the parent, show.
     pub(crate) fn prepare(
         &mut self,
         gui: &mut dyn PluginGui,

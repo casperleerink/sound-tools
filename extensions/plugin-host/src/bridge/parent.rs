@@ -3,9 +3,8 @@
 //!
 //! Every control call waits for its answer. A child is hung only when its main thread has not
 //! come back to its loop for [`Isolation::hung_after`], or [`Isolation::hung_loading_after`]
-//! for a request that loads or saves. A crash, a hang, or an answer that is
-//! no answer of ours makes the plugin crashed, and from then on every call answers at once with
-//! nothing.
+//! for a request that loads or saves. A crash, a hang, or an answer that is no answer of ours
+//! makes the plugin crashed, and from then on every call answers at once with nothing.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};

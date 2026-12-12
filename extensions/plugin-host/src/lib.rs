@@ -31,14 +31,13 @@ use sound_core::{
 };
 use sound_notes::{AUDIO_INPUT, AUDIO_OUTPUT, NOTES_INPUT};
 
+use crate::parameters::lane_of_pin;
 use crate::processor::{AutomatedPin, AutomatedPins, HostedPlugin, HostedUpdate};
 
 #[cfg(unix)]
 pub use bridge::{PLAY_ARGUMENT, remember_this_program, serve as serve_plugin};
 pub use host::{Isolation, PluginProblem, Plugins, WeakPlugins};
-pub use parameters::{
-    MAX_NAMED_STEPS, Parameter, ParameterValue, StepName, Steps, lane_of_pin, read_parameters,
-};
+pub use parameters::{Parameter, ParameterValue, StepName, Steps, read_parameters};
 pub use scan::{
     SCAN_ARGUMENT, ScanCache, ScanCommand, ScanFailure, ScannedPlugin, default_search_paths,
     one_per_plugin, scan_one_bundle,
@@ -191,12 +190,6 @@ pub struct Pin {
 }
 
 impl PluginRecord {
-    /// The key of this plugin in a picker. The offers and the label of a placed plugin build it
-    /// the same way, so a picker can mark the plugin that is already there.
-    pub fn offer_key(format: PluginFormat, plugin_id: &str) -> String {
-        format!("{}:{plugin_id}", format.name())
-    }
-
     pub fn new(format: PluginFormat, plugin_id: &str, state_asset: &str) -> Option<Self> {
         Some(Self {
             format,
@@ -208,15 +201,6 @@ impl PluginRecord {
 
     fn asset(&self) -> AssetName {
         self.state_asset.0.clone()
-    }
-
-    /// Whether a lane may move `parameter`: one not pinned yet only while the record has room
-    /// to pin it.
-    pub fn can_take_lane(&self, parameter: &Parameter) -> bool {
-        match self.parameters.get(&parameter.id) {
-            Some(pin) => parameter.takes_lane_at(pin),
-            None => parameter.takes_lane() && self.parameters.len() < MAX_AUTOMATED,
-        }
     }
 }
 
@@ -241,7 +225,6 @@ impl State for PluginRecord {
                 self.plugin_id
             ));
         }
-        // As many as lanes can move of one device.
         if self.parameters.len() > MAX_AUTOMATED {
             return Err(format!(
                 "parameters holds {} pins, and a plugin record holds at most {MAX_AUTOMATED}",
@@ -284,8 +267,7 @@ pub fn register(registry: &mut Registry, plugins: Plugins) -> Result<(), Registr
                 None
             }
         })
-        // Pins the parameter of the id sent at what the plugin plays now, so pinning changes no
-        // sound.
+        // At what the plugin plays now, so pinning changes no sound.
         .command("pin", move |record, context, parameter| {
             let id = context.instance;
             let parameter = u32::try_from(parameter? as i64).ok()?;
@@ -315,8 +297,6 @@ fn apply(
         HostedPlugin::silent()
     })?;
     context.input(NOTES_INPUT, InputEndpoint::new(node, HostedPlugin::NOTES));
-    // All three ports, whatever the plugin is: one record serves as an instrument and as an
-    // effect.
     context.input(AUDIO_INPUT, InputEndpoint::new(node, HostedPlugin::INPUT));
     context.output(AUDIO_OUTPUT, OutputEndpoint::new(node, HostedPlugin::AUDIO));
     let config = context.prepare_config();

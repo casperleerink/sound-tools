@@ -11,7 +11,7 @@ use crate::{Pin, PluginProblem};
 
 /// A longer list is a knob, not a choice a composer reads through, and asking the plugin for
 /// every name would be thousands of calls.
-pub const MAX_NAMED_STEPS: u32 = 128;
+const MAX_NAMED_STEPS: u32 = 128;
 
 /// One parameter a host may set. Read-only and hidden ones are never listed.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -28,7 +28,6 @@ pub struct Parameter {
 }
 
 impl Parameter {
-    /// A pin outside the range moves nothing: a card says it is out of range.
     pub fn takes(&self, value: f64) -> bool {
         (self.minimum..=self.maximum).contains(&value)
     }
@@ -59,8 +58,7 @@ pub struct Steps {
     /// record is the plugin's own value of it.
     first: f64,
     last: f64,
-    /// When the plugin says the steps are a list (CLAP `IS_ENUM`, VST 3 `kIsList`) of at most
-    /// [`MAX_NAMED_STEPS`]. A value the plugin gives no text for has no name here.
+    /// Only of a list (CLAP `IS_ENUM`, VST 3 `kIsList`) of at most `MAX_NAMED_STEPS`. A value the plugin gives no text for has no name here.
     pub names: Vec<StepName>,
 }
 
@@ -122,10 +120,6 @@ impl Steps {
         // Not a number is the first step, as `as` makes it.
         index.clamp(0.0, gaps) as u32
     }
-
-    pub fn all_named(&self) -> bool {
-        self.names.len() == self.count as usize
-    }
 }
 
 pub(crate) fn by_id(parameters: Vec<Parameter>) -> BTreeMap<u32, Parameter> {
@@ -149,7 +143,7 @@ pub(crate) fn playable<'a>(
 }
 
 /// A lane names a pin by its path in the record, as a number of a built-in device.
-pub fn lane_of_pin(id: u32) -> String {
+pub(crate) fn lane_of_pin(id: u32) -> String {
     format!("parameters.{id}.value")
 }
 
@@ -225,7 +219,6 @@ mod tests {
         });
         let names: Vec<_> = short.names.iter().map(|step| step.name.as_str()).collect();
         assert_eq!(names, ["step 0", "step 2"]);
-        assert!(!short.all_named());
     }
 
     /// The steps of VST 3 are fractions, which a value in single precision is not quite.

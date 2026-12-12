@@ -37,12 +37,11 @@ pub(crate) trait LoadedPlugin {
     }
 
     /// Whether every value sent has been played, so what [`Self::value`] says is the plugin's
-    /// own. Stays false for a plugin whose block failed, so nothing of it is read.
+    /// own.
     fn sent_values_played(&mut self) -> bool;
 
-    /// The value of each of `ids` now, once every value sent has been played (see
-    /// [`Self::sent_values_played`]), and `None` before. One call, so a plugin in another
-    /// process answers it from one moment.
+    /// The value of each of `ids`, and `None` before [`Self::sent_values_played`]. One call, so
+    /// a plugin in another process answers it from one moment.
     fn read_pins(&mut self, ids: &[u32]) -> Option<Vec<(u32, f64)>> {
         if !self.sent_values_played() {
             return None;
@@ -131,8 +130,7 @@ pub(crate) trait PluginGui {
 
     fn size(&mut self) -> Option<WindowSize>;
 
-    /// Physical pixels per logical pixel. Only on Windows, where both formats count physical
-    /// pixels; never on macOS, where CLAP forbids it. A plugin may ignore it.
+    /// Physical pixels per point. Only on Windows: CLAP forbids it on macOS.
     fn set_scale(&mut self, scale: f64);
 
     /// # Safety
@@ -151,9 +149,8 @@ pub(crate) trait PluginGui {
     /// the window to end on.
     fn resize(&mut self, wanted: WindowSize) -> Option<WindowSize>;
 
-    /// A key the window got while the plugin's own view did not have the keyboard. `true` says
-    /// the plugin used it. Only VST 3 has a call for this; a CLAP plugin takes the keyboard in
-    /// its own view, through the system.
+    /// `true` says the plugin used it. Only VST 3 has a call for this; a CLAP plugin takes the
+    /// keyboard in its own view, through the system.
     fn key(&mut self, _keystroke: &Keystroke, _direction: KeyDirection) -> bool {
         false
     }
@@ -163,7 +160,6 @@ pub(crate) trait PluginGui {
 
 pub(crate) struct Opening {
     pub plugin: Box<dyn LoadedPlugin>,
-    /// The audio side, for the engine.
     pub started: Box<dyn Started>,
     /// What stays true while it plays, such as a sustain pedal that cannot reach it.
     pub notes: Vec<PluginProblem>,
