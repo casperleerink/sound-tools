@@ -103,6 +103,13 @@ pub(crate) enum TransportCommand {
     Loop(Option<Range<Ticks>>),
 }
 
+#[derive(Clone, Copy)]
+struct Jump {
+    at: u64,
+    to: u64,
+    length: Option<u64>,
+}
+
 pub(crate) struct TransportState {
     playing: bool,
     /// Whether the previous block played. Compared per block, not per command, so a pause and
@@ -137,6 +144,7 @@ pub(crate) struct TransportState {
     looped: Option<Range<Ticks>>,
     /// Where playback goes on from once it reaches a tick, once.
     jump_at: Option<(Ticks, Ticks)>,
+    next_jump: Option<Jump>,
     clock: Arc<Clock>,
 }
 
@@ -156,6 +164,7 @@ impl TransportState {
             heard_tick: Ticks(0),
             looped: None,
             jump_at: None,
+            next_jump: None,
             clock,
         }
     }
@@ -214,18 +223,7 @@ impl TransportState {
     /// jump, so a sub-block can end there. `None` with neither, while stopped, and from such a
     /// tick on: a seek past it plays on. Call after [`Self::begin_block`], which sets the preroll.
     pub(crate) fn frames_to_jump(&self) -> Option<u64> {
-        if !self.playing {
-            return None;
-        }
-        let ends = (self.looped.as_ref().map(|looped| looped.end))
-            .into_iter()
-            .chain(self.jump_at.map(|(at, _)| at));
-        let left = ends
-            .filter_map(|end| {
-                let end = self.clock.frame_of(end);
-                end.0.checked_sub(self.position.0).filter(|left| *left > 0)
-            })
-            .min()?;
+        let left = self.next_jump?.at.saturating_sub(self.position.0);
         Some(left.saturating_add(self.preroll))
     }
 
@@ -237,7 +235,7 @@ impl TransportState {
 
     /// The next jump the device makes without a seek, while playing: the frame it is at, the
     /// frame it goes on from, and for the loop its length, as it goes back again and again.
-    fn next_jump(&self) -> Option<(u64, u64, Option<u64>)> {
+    fn find_next_jump(&self) -> Option<Jump> {
         if !self.playing {
             return None;
         }
@@ -245,23 +243,32 @@ impl TransportState {
             let at = self.clock.frame_of(at).0;
             (at > self.position.0).then_some(at)
         };
-        let jump =
-            (self.jump_at).and_then(|(at, to)| Some((ahead(at)?, self.clock.frame_of(to).0, None)));
+        let jump = (self.jump_at).and_then(|(at, to)| {
+            Some(Jump {
+                at: ahead(at)?,
+                to: self.clock.frame_of(to).0,
+                length: None,
+            })
+        });
         let looped = self.looped.as_ref().and_then(|looped| {
             let (at, to) = (ahead(looped.end)?, self.clock.frame_of(looped.start).0);
-            Some((at, to, at.checked_sub(to).filter(|length| *length > 0)))
+            Some(Jump {
+                at,
+                to,
+                length: at.checked_sub(to).filter(|length| *length > 0),
+            })
         });
         [jump, looped]
             .into_iter()
             .flatten()
-            .min_by_key(|(at, ..)| *at)
+            .min_by_key(|jump| jump.at)
     }
 
     /// Where the frame `frame` of a processor ahead of the device plays: past the next jump
     /// of the device it goes on from where the device will, as the device will when it gets
     /// there. `end` keeps a frame right on the jump before it, for the end of a range.
     fn played_at(&self, frame: u64, end: bool) -> u64 {
-        let Some((at, to, length)) = self.next_jump() else {
+        let Some(Jump { at, to, length }) = self.next_jump else {
             return frame;
         };
         let over = match frame.checked_sub(at) {
@@ -278,7 +285,7 @@ impl TransportState {
     /// Whether a processor ahead of the device that starts a block at `frame` goes on from
     /// where the device will jump to, right there.
     fn on_jump(&self, frame: u64) -> bool {
-        let Some((at, _, length)) = self.next_jump() else {
+        let Some(Jump { at, length, .. }) = self.next_jump else {
             return false;
         };
         match (frame.checked_sub(at), length) {
@@ -292,7 +299,7 @@ impl TransportState {
     /// reaches the next jump of the device, when that is inside `frames`: its block ends
     /// there, so the rest plays from where the device goes on.
     pub(crate) fn frames_to_wrap(&self, from: usize, frames: usize, lead: u64) -> Option<usize> {
-        let (at, _, length) = self.next_jump()?;
+        let Jump { at, length, .. } = self.next_jump?;
         let lead = lead.saturating_add(from as u64);
         let frame = self.position.0 + lead.saturating_sub(self.preroll);
         let left = match frame.checked_sub(at) {
@@ -318,6 +325,7 @@ impl TransportState {
             self.preroll = self.latency;
         }
         self.heard_tick = self.clock.tick_at(self.position);
+        self.next_jump = self.find_next_jump();
     }
 
     /// Whether the project plays.

@@ -2,6 +2,7 @@
 
 use std::f64::consts::TAU;
 
+use realfft::{FftError, RealFftPlanner};
 use sound_core::{AudioOutput, Ports, PrepareConfig, ProcessContext, Processor};
 
 /// Makes the next frame of a signal, left and right. Called on the audio thread.
@@ -116,13 +117,27 @@ pub struct Spectrum {
 }
 
 impl Spectrum {
-    pub fn of(samples: &[f32], bin: usize, sample_rate: u32) -> Self {
+    pub fn of(samples: &[f32], bin: usize, sample_rate: u32) -> Result<Self, FftError> {
         let window = samples.len();
+        if window == 0 {
+            return Ok(Self {
+                harmonics: Vec::new(),
+                out_of_tune_db: f64::NAN,
+            });
+        }
+        let transform = RealFftPlanner::<f64>::new().plan_fft_forward(window);
+        let mut input: Vec<f64> = samples.iter().copied().map(f64::from).collect();
+        let mut spectrum = transform.make_output_vec();
+        transform.process(&mut input, &mut spectrum)?;
         let bin_hz = f64::from(sample_rate) / window as f64;
         let top = (20_000.0 / bin_hz) as usize;
         let (mut harmonics, mut out_of_tune) = (Vec::new(), 0.0);
         for each in 1..=top {
-            let amplitude = amplitude_at(samples, 0, each as f64 * bin_hz, sample_rate);
+            let index = each % window;
+            let index = index.min(window - index);
+            let amplitude = spectrum
+                .get(index)
+                .map_or(0.0, |value| 2.0 * value.norm() / window as f64);
             match each % bin == 0 {
                 true => harmonics.push(amplitude),
                 false => out_of_tune += amplitude * amplitude,
@@ -130,15 +145,53 @@ impl Spectrum {
         }
         let fundamental = harmonics.first().copied().unwrap_or_default();
         let out_of_tune_db = 10.0 * (out_of_tune / (fundamental * fundamental)).log10();
-        Self {
+        Ok(Self {
             harmonics,
             out_of_tune_db,
-        }
+        })
     }
 
     /// A harmonic against the fundamental, in dB: 2 is the second.
     pub fn harmonic_db(&self, number: usize) -> f64 {
         let level = |index: usize| self.harmonics.get(index).copied().unwrap_or_default();
         20.0 * (level(number - 1) / level(0)).log10()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_spectrum_matches_direct_measurements_for_even_and_odd_windows() {
+        for window in [63, 64, 100] {
+            for sample_rate in [32_000, 48_000] {
+                let samples: Vec<f32> = (0..window)
+                    .map(|frame| {
+                        let phase = TAU * frame as f64 / window as f64;
+                        (0.1 + 0.5 * (3.0 * phase + 0.2).sin()
+                            + 0.15 * (6.0 * phase).cos()
+                            + 0.02 * (7.0 * phase).sin()) as f32
+                    })
+                    .collect();
+                let measured = Spectrum::of(&samples, 3, sample_rate).unwrap();
+                let bin_hz = f64::from(sample_rate) / window as f64;
+                let mut harmonics = Vec::new();
+                let mut out_of_tune = 0.0;
+                for each in 1..=(20_000.0 / bin_hz) as usize {
+                    let amplitude = amplitude_at(&samples, 0, each as f64 * bin_hz, sample_rate);
+                    if each % 3 == 0 {
+                        harmonics.push(amplitude);
+                    } else {
+                        out_of_tune += amplitude * amplitude;
+                    }
+                }
+                for (measured, expected) in measured.harmonics.iter().zip(&harmonics) {
+                    assert!((measured - expected).abs() < 1e-12, "{measured} {expected}");
+                }
+                let expected = 10.0 * (out_of_tune / harmonics[0].powi(2)).log10();
+                assert!((measured.out_of_tune_db - expected).abs() < 1e-9);
+            }
+        }
     }
 }

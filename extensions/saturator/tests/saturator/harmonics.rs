@@ -24,13 +24,13 @@ fn spectra(state: SaturatorState, bin: usize, amplitude: f32) -> (Spectrum, Spec
     rig.render(settle);
     let [left, right] = rig.render(WINDOW);
     assert_eq!(left, right);
-    let ours = Spectrum::of(&left, bin, SAMPLE_RATE);
+    let ours = Spectrum::of(&left, bin, SAMPLE_RATE).unwrap();
     let mut plain = sine(hz, amplitude);
     let plain: Vec<f32> = (0..settle + WINDOW)
         .map(|_| transfer(&state, plain()[0]))
         .skip(settle)
         .collect();
-    (ours, Spectrum::of(&plain, bin, SAMPLE_RATE))
+    (ours, Spectrum::of(&plain, bin, SAMPLE_RATE).unwrap())
 }
 
 fn at(curve: Curve, drive_db: f32) -> SaturatorState {
