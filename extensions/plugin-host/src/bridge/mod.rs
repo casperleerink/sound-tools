@@ -1,10 +1,8 @@
 //! A plugin in a process of its own, so a plugin that crashes or hangs costs its own slot and
 //! not the app.
 //!
-//! One process per plugin a record loads: the same program, started with [`PLAY_ARGUMENT`]. It
-//! loads the plugin with the backend of its format (`child.rs`). On this side the plugin is a
-//! [`crate::backend::LoadedPlugin`] and a [`crate::processor::PluginAudio`] like any other
-//! (`parent.rs`), so the table in `host.rs` knows no difference but the crash.
+//! One process per plugin a record loads: the same program, started with [`PLAY_ARGUMENT`]
+//! (`child.rs`). On this side (`parent.rs`) the plugin is like any other, but that it can crash.
 //!
 //! Two sockets: control (one request and its answer at a time, `protocol.rs`) and audio (one
 //! byte each way per sub-block, the block itself in shared memory, `shared.rs`). A dead child

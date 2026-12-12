@@ -128,9 +128,8 @@ pub fn read_only_plugins() -> Result<Plugins> {
     with_cache(Loading::Only, ScanCache::of_this_machine())
 }
 
-/// The host `runtime --plugins` uses: it looks at every bundle again, whatever the cache of
-/// this machine remembers, and writes the result. A plugin that hung or crashed once is tried
-/// again with it, as `Scan again` in a picker does.
+/// The host of `--plugins`: it looks at every bundle again, the ones that crashed or hung
+/// included, and writes the result.
 pub fn plugins_refreshing_the_cache() -> Result<Plugins> {
     with_cache(Loading::None, ScanCache::of_this_machine().refreshing())
 }

@@ -10,8 +10,7 @@
 //!   Steinberg's `editorhost.cpp` does: refuse a view that is not the frame's, refuse a request
 //!   from inside another one (a plugin that answers `onSize` with the same request would run
 //!   the host out of stack), skip a view that already has the size, and end on the view's own
-//!   size. The window follows at the next poll, which is the one place that has the
-//!   application.
+//!   size. The window follows at the next poll.
 //! - A `ViewRect` is in logical pixels on macOS and physical pixels on Windows.
 //!
 //! Every call is on the UI thread, `resizeView` included by the format. The frame still uses

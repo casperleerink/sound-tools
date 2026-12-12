@@ -34,7 +34,6 @@ impl Table {
     pub(super) fn close(&mut self, window: Option<WindowId>) {
         if let Some(window) = window {
             self.commands.push(WindowCommand::Close { window });
-            self.card_changed = true;
         }
     }
 
@@ -48,14 +47,13 @@ impl Table {
 }
 
 impl Plugins {
-    /// `None` when no plugin is loaded for the record. A card asks on every frame, so this
-    /// calls into no plugin, and gives up on a table that a plugin's own call has borrowed.
+    /// `None` when no plugin is loaded for the record. Calls into no plugin.
     pub fn window_offered(&self, id: &InstanceId) -> Option<bool> {
         let table = self.0.table.try_borrow().ok()?;
         table.loaded.get(id).map(|hosted| hosted.has_window)
     }
 
-    /// From the moment it is asked for. Read while drawing a card, as [`Self::window_offered`].
+    /// From the moment it is asked for.
     pub fn window_is_open(&self, id: &InstanceId) -> bool {
         let Ok(table) = self.0.table.try_borrow() else {
             return false;
@@ -81,7 +79,6 @@ impl Plugins {
             loaded,
             placements,
             commands,
-            card_changed,
             windows_made,
             ..
         } = &mut *table;
@@ -104,12 +101,9 @@ impl Plugins {
                 plugin_id: plugin_id.clone(),
             }),
         };
-        // A plugin that turns out to have no window says so once, and the card stops offering
-        // one for the rest of this session.
         if matches!(prepared, Err(PluginProblem::NoWindow { .. })) {
             *has_window = false;
         }
-        *card_changed = true;
         commands.push(match prepared? {
             Prepared::AlreadyOpen(window) => WindowCommand::Focus { window },
             Prepared::Opening(size) => WindowCommand::Open {
@@ -126,9 +120,7 @@ impl Plugins {
 
     /// The plugin and the piece it plays in.
     fn title(&self, hosted: &Hosted) -> String {
-        let name = self
-            .installed_name(hosted.format, &hosted.plugin_id)
-            .unwrap_or_else(|| hosted.plugin_id.clone());
+        let name = self.name_of(hosted);
         let root = self.0.root.borrow();
         let folder = root.as_deref().and_then(std::path::Path::file_name);
         match folder {
@@ -198,7 +190,6 @@ impl Plugins {
             return;
         };
         let _closing = hosted.give_up_window();
-        table.card_changed = true;
         table.keep_open(&id, false);
     }
 
@@ -281,7 +272,6 @@ impl Plugins {
             })
             .collect();
         windows.extend(loaded.values_mut().filter_map(Hosted::give_up_window));
-        table.card_changed = true;
         windows
     }
 

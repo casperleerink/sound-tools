@@ -1,4 +1,4 @@
-//! A host that looks a plugin up and loads none, which is what `runtime --inspect` opens:
+//! A host that looks a plugin up and loads none, which is what `--inspect` opens:
 //! loading one runs somebody else's code in this process. It still reports what it can check
 //! without one.
 

@@ -92,7 +92,7 @@ impl<'a> SharedHandler<'a> for SharedCallbacks {
 }
 
 impl HostGuiImpl for SharedCallbacks {
-    /// The hints are read once, when the window is made, so a plugin keeps its first answer.
+    /// This host reads no hints, and asks whether a window can resize once, as it is made.
     fn resize_hints_changed(&self) {}
 
     fn request_resize(&self, new_size: GuiSize) -> Result<(), HostError> {
@@ -104,13 +104,13 @@ impl HostGuiImpl for SharedCallbacks {
 
     fn request_show(&self) -> Result<(), HostError> {
         Err(HostError::Message(
-            "a plugin's window is opened from its card in the track panel",
+            "a plugin's window is opened from its card",
         ))
     }
 
     fn request_hide(&self) -> Result<(), HostError> {
         Err(HostError::Message(
-            "a plugin's window is closed from its card in the track panel",
+            "a plugin's window is closed from its card",
         ))
     }
 
@@ -146,8 +146,7 @@ impl HostStateImpl for MainThreadCallbacks<'_> {
 }
 
 impl HostParamsImplMainThread for MainThreadCallbacks<'_> {
-    /// Only a change of the list or its names is noted: the host reads the pins' values at every
-    /// poll anyway.
+    /// Values are not noted: the host reads the pins' at every poll anyway.
     fn rescan(&self, flags: ParamRescanFlags) {
         let list = ParamRescanFlags::INFO | ParamRescanFlags::TEXT | ParamRescanFlags::ALL;
         if flags.intersects(list) {
@@ -155,8 +154,7 @@ impl HostParamsImplMainThread for MainThreadCallbacks<'_> {
         }
     }
 
-    /// The host keeps nothing about a parameter but the value in a record, which is the
-    /// composer's and stays.
+    /// The host keeps only the value in a record, which is the composer's and stays.
     fn clear(&self, _param_id: ClapId, _flags: ParamClearFlags) {}
 }
 
@@ -260,7 +258,6 @@ fn parameters_of(instance: &mut PluginInstance<SoundToolsHost>) -> Vec<Parameter
         let Some(info) = params.get_info(&plugin, index, &mut buffer) else {
             continue;
         };
-        // A read-only parameter is the plugin's to set, and a hidden one is not for a person.
         if info
             .flags
             .intersects(ParamInfoFlags::IS_READONLY | ParamInfoFlags::IS_HIDDEN)
@@ -504,13 +501,10 @@ impl LoadedPlugin for ClapPlugin {
         self.send_waiting();
         Requests {
             restart,
-            // CLAP has no call that asks to be unloaded: a restart is all it asks for.
             reload: false,
-            // Cleared here: the host keeps it until the bytes are written.
             state_is_dirty: self
                 .instance
                 .access_handler(|main| main.state_is_dirty.replace(false)),
-            // CLAP sends the pedal as MIDI, so there is no mapping that can move.
             pedal_unmapped: false,
             window_closed,
             window_size: (size != 0).then(|| {
@@ -564,7 +558,6 @@ impl LoadedPlugin for ClapPlugin {
     }
 
     fn send(&mut self, change: ParameterChange) {
-        // A newer value replaces one still waiting: only the last counts.
         self.waiting.insert(change.id, change.value);
         self.send_waiting();
     }

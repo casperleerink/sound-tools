@@ -13,8 +13,7 @@ use vst3::Steinberg::{int32, kResultOk};
 
 use crate::parameters::{Parameter, Steps};
 
-/// Every parameter a host may set, in the controller's order. Read-only and hidden ones are
-/// left out.
+/// Every parameter a host may set, in the controller's order.
 ///
 /// # Safety
 ///
@@ -30,7 +29,6 @@ pub(super) unsafe fn of_controller(controller: &ComPtr<IEditController>) -> Vec<
             if controller.getParameterInfo(index, &mut info) != kResultOk {
                 continue;
             }
-            // A read-only parameter is the plugin's to set, and a hidden one is not for a person.
             let left_out = ParameterFlags_::kIsReadOnly | ParameterFlags_::kIsHidden;
             if has(&info, left_out as int32) {
                 continue;
