@@ -143,10 +143,10 @@ impl State {
         };
         let mut keys = Vec::new();
         tree::enterable(self, instance, &root, &mut keys);
-        let (prefix, path) = (self.prefix_of(instance), format!("/{path}/"));
+        let prefix = self.prefix_of(instance);
         let found = (keys.into_iter())
             .filter(|key| !entered.contains(key))
-            .find(|key| path.contains(&format!("/{prefix}{key}/")));
+            .find(|key| depth_in(path, &format!("{prefix}{key}")).is_some());
         let Some(key) = found else {
             return;
         };
@@ -235,18 +235,17 @@ impl State {
                 .then(|| over.strip_prefix(&prefix).map(str::to_string))
                 .flatten();
         }
-        let path = format!("/{}/", picked?.path());
-        let at = |key: &str| path.find(&format!("/{prefix}{key}/"));
+        let path = picked?.path();
         // Over itself, or what is in it, is over nothing else.
-        if at(&press.element).is_some() {
+        if depth_in(path, &dragged).is_some() {
             return None;
         }
         let root = self.root(&press.instance)?;
         let mut keys = Vec::new();
         tree::keyed(self, &press.instance, &root, &mut keys);
         (keys.into_iter())
-            .filter_map(|key| Some((at(&key)?, key)))
-            .max_by_key(|(at, _)| *at)
+            .filter_map(|key| Some((depth_in(path, &format!("{prefix}{key}"))?, key)))
+            .max_by_key(|(depth, _)| *depth)
             .map(|(_, key)| key)
     }
 
@@ -323,4 +322,10 @@ impl State {
             false => Err(anyhow!("{}", self.session.notice().unwrap_or_default())),
         }
     }
+}
+
+/// How deep in `path`, Rune's path of an element, the element keyed `key` is.
+fn depth_in(path: &str, key: &str) -> Option<usize> {
+    let segment = rune::path_segment(key);
+    path.split('/').position(|step| step == segment)
 }
