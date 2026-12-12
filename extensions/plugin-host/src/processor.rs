@@ -1,10 +1,6 @@
-//! The engine processor around a plugin's audio side, and the note contract it speaks.
-//!
-//! The note translation and the automation lanes are here and not in a backend: both formats
-//! need the same keys that are down, the same memory of the pedal and the wheels, the same
-//! expansion of `AllOff` and the same bound on events per block. A backend only writes one
-//! event down, through [`Started::push`]. The plugin smooths its parameters itself, so nothing
-//! here ramps a lane.
+//! The engine processor around a plugin's audio side, and what both formats share of notes and
+//! automation lanes: a backend only writes one event down, through [`Started::push`]. The
+//! plugin smooths its parameters itself, so nothing here ramps a lane.
 //!
 //! Both formats want processing stopped on the thread that processes, so this wrapper stops the
 //! plugin before it lets it go: in [`Processor::update`] and [`Processor::leaving`]. The
@@ -402,15 +398,13 @@ pub(crate) trait PluginAudio: Send {
     fn stop(&mut self);
 }
 
-/// A plugin in this process: its [`Started`] audio side, and what the note contract and the
-/// lanes need remembered between blocks.
+/// A plugin in this process.
 pub(crate) struct Player {
     started: Box<dyn Started>,
     laned: Laned,
     /// The keys this player has sent a note on for and no note off yet, so an `AllOff` ends
     /// exactly those. A plugin need not understand a note off that matches every key.
     keys_down: [bool; 128],
-    /// The pins of the record.
     pins: AutomatedPins,
     /// The pins whose value in the plugin is a lane's, with that value.
     held: PinValues,

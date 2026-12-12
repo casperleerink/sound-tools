@@ -3,24 +3,6 @@
 //! No extension: audio clips, the Sampler and the Drum pad all read files through this crate,
 //! and none of them depends on another. The core knows no audio files; to it a file under
 //! `assets/audio/` is an asset like any other.
-//!
-//! - [`AudioAsset`] is how a record names a file: `"voice.wav"`, which is
-//!   `assets/audio/voice.wav`. Never a path outside the project.
-//! - [`import`] copies a file into `assets/audio/` under a free name.
-//! - [`load`] gives the file in memory, [`Audio`], shared by everything that plays it, and
-//!   [`info`] what it is, how long and at what rate.
-//! - [`Loader`] reads what takes long once, such as an instrument, and in the window on a
-//!   thread of its own.
-//! - [`Resampler`] plays it at another sample rate than the engine's.
-//! - [`Varispeed`] plays it at any speed, for an instrument that plays a sample at the pitch of
-//!   a key.
-//! - [`Shifter`] moves the pitch of one voice and keeps its length, for pitch correction.
-//! - [`Periods`] are what a region with warp points needs to play longer or shorter than its
-//!   file at its pitch.
-//! - [`Overview`] is what a waveform of it draws, made from the file and never saved;
-//!   [`Waves`] makes and keeps them away from the thread that draws.
-//! - [`TakeFile`] is a recording on its way in: a WAV file that grows while it records.
-//! - [`analysis`] measures a sound: its loudness, peaks, spectrum and pitch.
 
 pub mod analysis;
 mod file;
@@ -33,7 +15,6 @@ mod stream;
 mod stretch;
 mod take;
 mod varispeed;
-mod waves;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -61,7 +42,6 @@ pub use stream::{HEAD_SECONDS, ReadAhead};
 pub use stretch::Periods;
 pub use take::{TakeFile, TakeOverview};
 pub use varispeed::{MAX_STEP, Varispeed, varispeed};
-pub use waves::{Wake, Waves};
 
 /// The folder of audio files, under `assets/`.
 pub const AUDIO_FOLDER: &str = "audio";
@@ -136,14 +116,8 @@ pub enum MediaError {
 /// What is known of a file, by path, while its size and modification time stay the same. One
 /// small entry per file a project ever named, for as long as the process runs.
 ///
-/// A file that plays is shared by everything that plays it and let go of when the last of
-/// them lets go: the cache holds no file alive, but it keeps what the file is, its [`Info`],
-/// so asking how long it is costs one look at its size and time. A file that does not play
-/// is kept as its error, so asking again reads nothing, and a file that was not there as that.
-/// A file whose size or modification time changed is read again.
-///
-/// The lock is held only to look up and to put in, never while a file is read, so a look from
-/// the thread that draws ([`cached`]) never waits for a read.
+/// It holds no file alive, only its [`Info`], its error or that it was missing, so asking again
+/// reads nothing. The lock is never held while a file is read, so [`cached`] never waits.
 struct Known {
     length: u64,
     modified: Option<SystemTime>,
@@ -467,17 +441,10 @@ pub fn resampler(file_rate: u32, engine_rate: u32) -> Arc<Resampler> {
 
 /// Copies an audio file into `assets/audio/` and gives the name a record uses for it.
 ///
-/// The file is read and checked first, so what lands in the project always plays. Its name
-/// comes from the file name, in the letters an asset name allows: `My Take (2).WAV` becomes
-/// `my-take-2.wav`. When that name is taken it becomes `my-take-2-2.wav`, then `-3`
-/// ([`Assets::reserve`]), and a file that is already there is never written over. The copy is
-/// written under a temporary name and renamed over the name it reserved, so a half-written
-/// file never has the name, and it works on every file system, FAT and network shares too.
-/// Nothing is left behind when it fails.
-///
-/// What it read comes back with the name, as the file in memory. While the caller holds it,
-/// the first [`load`] of it reads nothing; the cache itself holds it weakly, so a copy that
-/// never becomes a clip does not stay in memory.
+/// The file is checked first, so what lands in the project always plays. `My Take (2).WAV`
+/// becomes `my-take-2.wav`, or `my-take-2-2.wav` when that is taken ([`Assets::reserve`]); no
+/// file is written over. The copy is written under a temporary name and renamed, so a
+/// half-written file never has the name, and nothing is left behind when it fails.
 pub fn import(assets: &Assets, source: &Path) -> Result<Imported, MediaError> {
     let shown = source.display().to_string();
     let bytes = fs::read(source).map_err(|source| match source.kind() {

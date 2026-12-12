@@ -1,10 +1,6 @@
 //! The `fader`: a child of a parent of the project that turns a sound up or down on a fader's
 //! scale, pans it and mutes it, with no click, and keeps the level of what it sends on for a
 //! view. A mixer strip, a send or a master volume is one.
-//!
-//! The volume, the pan and the mute are automatable like the numbers of a device. The processor
-//! works out one gain per channel when something moves and ramps to the new pair, so no change
-//! clicks.
 
 mod decibels;
 

@@ -4,10 +4,9 @@
 import type { Frozen } from "./tools";
 
 /**
- * The clock of the project, one for all tools: where the piece plays and how fast. A binding
- * that reads `playing`, `repeat`, `click`, `computerKeys` or `tempo_map` runs
- * again when it changes. `tick`, `bar`, `beat` and `bpm` move on every frame: read them in a
- * handler, `tick` or `onKey`, and show them with `now.tick` and `now.bpm`.
+ * The clock of the project, one for all tools: where the piece plays and how fast. A view that
+ * reads `playing`, `repeat`, `click`, `computerKeys` or `tempo_map` runs again when it changes. `tick`, `bar`, `beat` and `bpm` move on every frame: read them in a
+ * handler, `tick` or `onKey`, and show them with `live.playhead` and `live.bpm`.
  */
 export interface Clock {
   readonly playing: boolean;

@@ -173,17 +173,6 @@ impl Overview {
             .map(|edge| self.peak_at(level, edge[0], edge[1]));
         peaks.collect()
     }
-
-    /// The peaks of `count` columns of equal width over the file, from second `from` to second
-    /// `to`: what a waveform of that many columns across that part of the file shows.
-    pub fn columns(&self, from: f64, to: f64, count: usize) -> Vec<f32> {
-        let rate = f64::from(self.sample_rate);
-        let step = (to - from) / count.max(1) as f64;
-        let edges: Vec<u64> = (0..=count)
-            .map(|edge| ((from + step * edge as f64) * rate).max(0.0) as u64)
-            .collect();
-        self.peaks(&edges)
-    }
 }
 
 #[cfg(test)]
@@ -228,11 +217,6 @@ mod tests {
         // Past the end, and nothing asked for.
         assert_eq!(overview.peak(200_000, 300_000), 0.0);
         assert_eq!(overview.peak(5, 5), 0.0);
-        let columns = overview.columns(0.0, 200_000.0 / 48_000.0, 20);
-        assert_eq!(columns.len(), 20);
-        assert_eq!(columns[1], 0.5);
-        assert_eq!(columns[10], 0.25);
-        assert_eq!(columns.iter().filter(|peak| **peak > 0.0).count(), 2);
     }
 
     #[test]

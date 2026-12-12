@@ -1,5 +1,3 @@
-// Live values: numbers the window works out on every frame, without running code.
-
 /** What a live value is made of, as the window gets it. */
 export type LiveNode =
   | { op: "tick" | "playing" | "elapsed" | "bpm" }
@@ -34,8 +32,8 @@ export function liveKey(value: unknown): string {
 
 /**
  * A number the window works out on every frame, without running code. Combine it with the
- * methods, which take a live value or a number. Code cannot read one: `if (now.tick > 960)` is a
- * type error.
+ * methods, which take a live value or a number. Code cannot read one: `if (live.playhead > 960)`
+ * is a type error.
  */
 export class Live {
   constructor(readonly node: LiveNode) {}
@@ -65,7 +63,7 @@ export class Live {
   /** Of an angle in radians. */
   sin(): Live { return new Live({ op: "sin", x: this }); }
   cos(): Live { return new Live({ op: "cos", x: this }); }
-  /** What is left over after whole `other`s, from 0 up: `now.elapsed.mod(1)` goes 0 to 1 every second. */
+  /** What is left over after whole `other`s, from 0 up: `live.elapsed.mod(1)` goes 0 to 1 every second. */
   mod(other: Num): Live { return new Live({ op: "mod", a: this, b: other }); }
   pow(exponent: Num): Live { return new Live({ op: "pow", a: this, b: exponent }); }
   /** An amplitude in decibels: 1 is 0 dB; -120 at the lowest. */

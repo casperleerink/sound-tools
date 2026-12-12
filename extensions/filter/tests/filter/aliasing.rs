@@ -22,7 +22,9 @@ fn out_of_tune_db(drive_db: f32, bin: usize) -> f64 {
     let mut rig = Rig::new(state, sine(bin as f64 * BIN_HZ, 0.5));
     rig.render(SAMPLE_RATE as usize);
     let [left, _] = rig.render(WINDOW);
-    Spectrum::of(&left, bin, SAMPLE_RATE).out_of_tune_db
+    Spectrum::of(&left, bin, SAMPLE_RATE)
+        .unwrap()
+        .out_of_tune_db
 }
 
 /// The SVF is linear: without drive it adds nothing out of tune. The drive runs at four times

@@ -204,7 +204,7 @@ fn a_bundle_that_crashed_is_remembered_and_not_tried_again() {
     assert_eq!(scan.plugins, [], "the bundle was tried again");
     assert_eq!(scan.failures.len(), 1);
 
-    // Unless everything is looked at again, which is what `runtime --plugins` does.
+    // Unless everything is looked at again, as `sound-tools --plugins` does.
     let plugins = Plugins::new(search, scanner(), cache.refreshing());
     let scan = plugins.scan();
     assert_eq!(scan.failures, []);

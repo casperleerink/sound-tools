@@ -19,13 +19,12 @@ Here the instrument of `rhodes`:
 
 - Nothing checks whether a plugin is an instrument or an effect. A plugin that takes no audio
   in replaces the sound that reached it.
-- The composer can change the record in the app, pins too. Read it before you write it.
+- Turning a knob in the plugin's own window writes its pin. Read the record before you write it.
 
 ## Never edit the state asset
 
-Do not open, edit or copy `assets/plugin-state/<name>.bin`. The app writes it, and undo never
-changes it. Deleting a record does not delete its file. To make a plugin start fresh, delete the
-file while no app has the project open.
+The app writes `assets/plugin-state/<name>.bin`, also over your edit, and undo never changes it.
+To make a plugin start fresh, delete the file while no app has the project open.
 
 ## Which plugins this machine has
 
@@ -52,7 +51,7 @@ sound-tools --plugin-params clap com.example.synth
     1  Wave    0 to 2       default 0     3 steps: 0 = Sine, 1 = Saw, 2 = Square  not automatable
 
 Values are in the format's own units: a `clap` plugin's own value, always `0` to `1` for `vst3`.
-The list can be thousands of lines, so search it, for example with `grep -i cutoff`.
+The list can be thousands of lines, so search it.
 
 `parameters` pins them by id. A pin wins over the state file and moves the plugin live:
 
@@ -80,14 +79,8 @@ and not `not automatable`, takes a lane.
 
 ## When it does not play
 
-`problems.txt` says what is wrong. Some lines need more:
-
-- `the plugins of this machine are still being looked at`: read `problems.txt` again in a few
-  seconds.
-- `the state of the plugin ... could not be read`: usually two records name one `state_asset`
-  for different plugins. Give each its own name.
-- `... offers the host no way to send the sustain pedal`, or `... asked to be started again ...
-  and did not start`: nothing to fix in the file.
+`problems.txt` says what is wrong. `the state of the plugin ... could not be read` usually means
+two records name one `state_asset` for different plugins: give each its own name.
 
 ## VST
 

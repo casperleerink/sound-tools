@@ -1,6 +1,5 @@
 //! The `meter`: a child of a parent of the project that hears a sound on its input `audio` and
-//! keeps its level and its last sound, for a view to show with `now.peak` and `now.scope`. It
-//! plays nothing on.
+//! keeps its level for a view. It plays nothing on.
 
 use std::sync::Arc;
 
@@ -9,11 +8,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sound_core::{
     AudioInput, BehaviourContext, BehaviourError, InputEndpoint, JsonTool, JsonToolDoc, Peaks,
-    Ports, PrepareConfig, ProcessContext, Processor, Scope, State, ToolSchema,
+    Ports, PrepareConfig, ProcessContext, Processor, State, ToolSchema,
 };
 
 pub(crate) const NAME: &str = "meter";
-/// What its peaks and its scope are kept under, which `now.peak` and `now.scope` read.
+/// What its peaks are kept under, which the feed `peak` of every instance reads.
 pub(crate) const LEVEL: &str = "level";
 const PROCESSOR: &str = "meter";
 
@@ -32,7 +31,7 @@ pub(crate) fn json_tool() -> JsonTool {
         check: Arc::new(|state| record(state).map(drop)),
         doc: Some(JsonToolDoc {
             group: crate::BLOCKS,
-            when: "Show the level or the sound of something a parent plays".to_string(),
+            when: "Show the level of something a parent plays".to_string(),
             markdown: include_str!("meter.md").to_string(),
         }),
         behaviour: Box::new(apply),
@@ -55,23 +54,18 @@ fn record(state: &Value) -> Result<Record, String> {
 
 fn apply(state: &Value, context: &mut BehaviourContext<'_>) -> Result<(), BehaviourError> {
     record(state).map_err(BehaviourError::Other)?;
-    let (peaks, scope) = (context.peaks(LEVEL), context.scope(LEVEL));
-    let meter = context.processor(PROCESSOR, || Meter::new(peaks, scope))?;
+    let peaks = context.peaks(LEVEL);
+    let meter = context.processor(PROCESSOR, || Meter { peaks })?;
     context.input("audio", InputEndpoint::new(meter, Meter::INPUT));
     Ok(())
 }
 
-pub(crate) struct Meter {
+struct Meter {
     peaks: Peaks,
-    scope: Scope,
 }
 
 impl Meter {
-    pub(crate) const INPUT: AudioInput = AudioInput::new(0);
-
-    pub(crate) fn new(peaks: Peaks, scope: Scope) -> Self {
-        Self { peaks, scope }
-    }
+    const INPUT: AudioInput = AudioInput::new(0);
 }
 
 impl Processor for Meter {
@@ -88,6 +82,5 @@ impl Processor for Meter {
     fn process(&mut self, context: &mut ProcessContext<'_>) {
         let inputs = context.audio_inputs.get(Self::INPUT);
         self.peaks.record_block(inputs);
-        self.scope.write(inputs);
     }
 }

@@ -1,7 +1,7 @@
 //! The scan: what plugins this machine has, found in child processes.
 //!
 //! Loading a plugin runs its code, so each bundle is listed by a child process of its own: a
-//! crash costs one bundle and is reported. The child is this program with [`SCAN_ARGUMENT`].
+//! crash costs one bundle and is reported.
 //!
 //! Every child has a deadline that covers the whole bundle, the child and the threads that read
 //! its output. Licensed plugins hang while they are listed when they cannot reach their server,
@@ -66,7 +66,7 @@ impl ScannedPlugin {
 
     /// The plugin a picker lists for this one, of `plugins`: itself, or its twin in the format
     /// that comes first, see [`PluginFormat`].
-    pub(crate) fn listed<'a>(&'a self, plugins: &'a [Self]) -> &'a Self {
+    fn listed<'a>(&'a self, plugins: &'a [Self]) -> &'a Self {
         let twins = plugins.iter().filter(|other| other.is_twin_of(self));
         twins
             .chain([self])
@@ -74,16 +74,14 @@ impl ScannedPlugin {
             .unwrap_or(self)
     }
 
-    /// Whether the plugin says it plays notes, which puts it in the instrument picker. CLAP
-    /// writes `instrument` and VST 3 `Instrument`.
+    /// CLAP writes `instrument` and VST 3 `Instrument`.
     pub fn is_instrument(&self) -> bool {
         self.features
             .iter()
             .any(|feature| feature.eq_ignore_ascii_case("instrument"))
     }
 
-    /// Whether the plugin says it is an effect, which puts it in the effect picker. CLAP writes
-    /// `audio-effect` and VST 3 `Fx`.
+    /// CLAP writes `audio-effect` and VST 3 `Fx`.
     pub fn is_effect(&self) -> bool {
         self.features.iter().any(|feature| {
             feature.eq_ignore_ascii_case("audio-effect") || feature.eq_ignore_ascii_case("fx")
@@ -91,7 +89,7 @@ impl ScannedPlugin {
     }
 
     pub fn offer_key(&self) -> String {
-        crate::PluginRecord::offer_key(self.format, &self.id)
+        format!("{}:{}", self.format.name(), self.id)
     }
 }
 
@@ -180,7 +178,6 @@ impl ScanCommand {
         Ok(Self::new(program, [OsString::from(SCAN_ARGUMENT)]))
     }
 
-    /// The program, which also plays a plugin in a process of its own, see `bridge`.
     #[cfg(unix)]
     pub(crate) fn program(&self) -> &Path {
         &self.program
@@ -455,13 +452,9 @@ pub fn scan_one_bundle(format: PluginFormat, bundle: &Path) -> Result<String, St
 }
 
 /// What this machine's plugins were last time, so that a start pays for nothing it has already
-/// paid for.
-///
-/// It belongs to the machine and not to a project: a project folder in git must not carry a
-/// list of what one laptop happens to have. A bundle is remembered with a [`Stamp`], so only a
-/// plugin that was installed, updated or replaced is looked at again. A bundle that crashed or
-/// hung is not tried again on every start, only by `Scan again` in a picker
-/// ([`Self::retrying_failures`]) and `runtime --plugins` ([`Self::refreshing`]).
+/// paid for. A bundle is looked at again only when its [`Stamp`] changed, one that crashed or
+/// hung too, else it would cost its deadline at every start. [`Self::retrying_failures`] and
+/// [`Self::refreshing`] look at more.
 ///
 /// A cache with no file keeps the last scan in memory, shared by its clones, so a scan again
 /// while the app runs still looks only at what changed.
@@ -515,8 +508,7 @@ impl ScanCache {
         Self::kept_at(Some(path.into()))
     }
 
-    /// Nothing is kept on disk, so what this machine has changes nothing. The scans of one host
-    /// still remember each other, in memory.
+    /// Nothing is kept on disk.
     pub fn none() -> Self {
         Self::kept_at(None)
     }

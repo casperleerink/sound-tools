@@ -21,7 +21,7 @@ pub(super) struct Scanning {
     notices: Vec<String>,
     generation: u64,
     looking_again: bool,
-    /// [`Plugins::scan_again`] runs. It can take as long as a scan, so the picker says one runs.
+    /// [`Plugins::scan_again`] runs, which can take as long as the first scan.
     retrying: bool,
 }
 
@@ -76,13 +76,12 @@ impl Plugins {
         scanning(&self.0.scanned).scan.not_looked_at == 0
     }
 
-    /// Goes up whenever the scan learns something, and once more when it ends, so a picker
-    /// knows to fill its menu again. Cheap enough for every frame.
+    /// Goes up whenever the scan learns something, and once more when it ends.
     pub fn scan_generation(&self) -> u64 {
         scanning(&self.0.scanned).generation
     }
 
-    /// The first scan or [`Self::scan_again`]. Cheap enough for every poll.
+    /// The first scan or [`Self::scan_again`].
     pub fn scan_is_running(&self) -> bool {
         let scanned = scanning(&self.0.scanned);
         self.0.started.get() && (!scanned.scan.finished || scanned.retrying)
@@ -99,9 +98,8 @@ impl Plugins {
     }
 
     /// Looks again on a thread of its own, for a plugin installed, updated or removed while the
-    /// app runs. A bundle the cache already has costs no child process, so this is cheap when
-    /// nothing changed. Only in a host that scans in the background, once its first scan is
-    /// over, and one at a time.
+    /// app runs. Only in a host that scans in the background, once its first scan is over, and
+    /// one at a time.
     fn look_again(&self) {
         self.look(false);
     }
@@ -197,8 +195,7 @@ impl Plugins {
         std::mem::take(&mut scanning(&self.0.scanned).notices)
     }
 
-    /// For a picker, which asks as it is filled, so this also looks again for a plugin installed
-    /// while the app runs.
+    /// Also looks again, for the next call: a plugin may be installed while the app runs.
     pub fn instruments(&self) -> Vec<ScannedPlugin> {
         let mut instruments = self.scan().plugins;
         self.look_again();
@@ -214,22 +211,10 @@ impl Plugins {
         effects
     }
 
-    /// `None` when missing. A card asks on every frame, so this scans nothing and copies one
-    /// name.
+    /// `None` when missing. Scans nothing.
     pub fn installed_name(&self, format: PluginFormat, plugin_id: &str) -> Option<String> {
         let scanned = scanning(&self.0.scanned);
         Some(scanned.scan.find(format, plugin_id)?.name.clone())
-    }
-
-    /// The key of the row a picker lists this plugin under, see [`crate::one_per_plugin`]: its own,
-    /// or that of its twin in the format a picker prefers. As cheap as
-    /// [`Self::installed_name`].
-    pub fn offer_key(&self, format: PluginFormat, plugin_id: &str) -> String {
-        let scan = &scanning(&self.0.scanned).scan;
-        match scan.find(format, plugin_id) {
-            Some(found) => found.listed(&scan.plugins).offer_key(),
-            None => PluginRecord::offer_key(format, plugin_id),
-        }
     }
 
     pub fn installed(&self, format: PluginFormat, plugin_id: &str) -> Option<ScannedPlugin> {
@@ -280,8 +265,7 @@ fn scanning(scanned: &Mutex<Scanning>) -> MutexGuard<'_, Scanning> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Says the scan is over, however its thread ended, so nothing waits for a scan that is not
-/// running.
+/// Says the scan is over, however its thread ended.
 struct Over(Arc<Mutex<Scanning>>);
 
 impl Drop for Over {
@@ -328,11 +312,9 @@ fn end_look(held: &mut Scanning) {
     }
 }
 
-/// Counts a change only when the look found something new, so a look that found nothing fills
-/// no picker and retries no record.
+/// Counts a change only when the look found something new.
 fn publish_again(scanned: &Mutex<Scanning>, scan: Scan) {
     let mut guard = scanning(scanned);
-    // Reborrowed, so its fields can be borrowed apart.
     let held = &mut *guard;
     if held.scan.plugins == scan.plugins && held.scan.failures == scan.failures {
         return;
