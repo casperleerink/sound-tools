@@ -1,5 +1,6 @@
-//! On Windows, puts the app icon into the program: Explorer, the Start menu and the taskbar show
-//! it.
+//! On Windows, puts the app icon into the program, which Explorer, the Start menu and the taskbar
+//! show, and gives its main thread the stack it has on macOS and Linux: laying out the window
+//! takes more than the 1 MB of Windows.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .nth(2)
             .ok_or("crates/window is not in a repository")?;
         embed_icon(&repository.join("tooling/icon/sound-tools.ico"))?;
+        println!("cargo::rustc-link-arg-bins=/STACK:{}", 8 << 20);
     }
     Ok(())
 }
