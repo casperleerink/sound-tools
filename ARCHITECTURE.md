@@ -37,7 +37,7 @@ This is the main rule of the codebase.
 - Three layers: the core knows no music; extensions build blocks in Rust through core hooks, and a block names no DAW idea; tools of the project, in TypeScript, own the structure (tracks, clips, a mixer layout, what play and record mean), so a project can change them. The app knows no extension but where it registers them.
 - Tools find each other by port names, not by type, so a parent depends on no instrument, effect or plugin.
 - The core does own the musical clock, and nothing more musical: position, tempo map, play, pause, jump and a repeat range. Nearly every tool and request talks in bars and beats, so one clock beats one per extension.
-- `project.json` holds only what the core and the app use (`tooling/workspace-rules`); a song's sections live in its record. Rejected: sections beside the clock for the song alone.
+- `project.json` holds only what the core and the app use (`tooling/workspace-rules`); a song's sections and keys live in its record. Rejected: sections beside the clock.
 
 ## Tools, instances and behaviours
 
@@ -99,8 +99,9 @@ The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). 
 
 - The audio thread plays at real-time priority, also on Linux. Without it a slow laptop played a piece at 2.5 times the cost and dropped out.
 - Every audio port is stereo: no channel negotiation, no half-connected cable; a plugin's stereo output fits one port.
-- Time signatures are runs of whole bars and sections start at a bar number, so neither falls inside a bar. Rejected: ticks.
-- Changing the time signatures moves bar lines and sections, never notes. Rejected: keeping bar positions, which moves every clip and breaks those off the bar lines.
+- Time signatures are runs of whole bars: none starts inside a bar. Rejected: ticks.
+- Changing the time signatures moves bar lines, never notes. Rejected: keeping bar positions, which moves clips off bar lines.
+- A rit. or accel. is a tempo change with `to`; a fermata divides its beat's tempo. Both play as 32nd-note steps, so conversions stay exact. Rejected: a curve (no exact inverse); steps a tool writes (the mark is lost).
 - Bar math lives in `TimeSignatures`: no extension assumes a bar length.
 - The loop, and a jump at a tick, go back on the frame of their end, and each processor ahead of the device on its own frame first, so processors need no loop code. Rejected: a seek when the device gets there, which with latency cut what rang one latency early: a click on every repeat.
 - The engine runs every processor every block, playing or not: live keys and effect tails sound while stopped.
@@ -114,8 +115,9 @@ The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). 
 
 `templates/`, `crates/runtime/src/templates.rs`.
 
-- A project keeps its own copy of the template's code. Rejected: the template loaded from the app, which makes a project look different under two releases and needs an "eject" to change one file; hashes of the files, which leave a merge nothing to merge from.
-- A saved template is a folder in the support folder, laid out as one of `templates/`, so it can be shared as it is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no later tempo: the core cannot tell a tool's setup from its music, but a tool says which children it must have and which fields are its content (a song's sections). A project made from one keeps no template code: nothing newer to update from.
+- A project keeps its own copy of the template's code. Rejected: the template loaded from the app, which looks different under two releases and needs an "eject" to change a file; file hashes, which leave a merge nothing to merge from.
+- Composer draws the DAW's song as a score: equal quarter notes. Added or removed beats move the rest. One hidden clip per instrument; a track opens in place as staves. Passages: beats by tracks, or pitches; paste replaces, a drag adds. Rejected: own records; seconds across; re-barring; a piano roll.
+- A saved template is laid out as one of `templates/`, to share as is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no later tempo: the core cannot tell setup from music, but a tool says which children it must have and which fields are content (a song's sections). Its projects keep no template code.
 
 ## Audio files and the Sampler
 
@@ -139,7 +141,7 @@ The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). 
 - A recorded note is saved at the tick the engine sounded it, so playback matches what was heard. The raw performance is kept as an asset.
 - Live input and the sound of other apps are `project.json` connections. Input and output keep their own clocks: the engine drops old frames or plays silence instead of resampling. Rejected for app sound: a virtual device of our own, which needs a driver install.
 - A take goes to the `onTake` of its recorder's parent: what it becomes, and where, is structure, which the project owns. Rejected: the recorder writing children itself.
-- A hand writes automation only into a lane that exists, while Write automation is on and the piece plays (touch, `crates/typescript/src/touch.rs`): the lane lets go while the hand holds its number, and the drag is one undo step that leaves the device's record as it was. It writes few points on a 1/32 grid, so people and agents can read and edit the lane. Rejected: a trip through Bun; recording on the audio thread, which would give the core lanes; latch and write modes; fitting curves to the hand.
+- A hand writes automation only into a lane that exists, while Write automation is on and the piece plays (touch): the lane lets go while the hand holds its number, and the drag is one undo step that leaves the device's record as it was. It writes few points on a 1/32 grid, so people and agents can read and edit the lane. Rejected: a trip through Bun; recording on the audio thread, which would give the core lanes; latch and write modes; fitting curves to the hand.
 
 ## Built-in instruments and effects
 
@@ -157,10 +159,10 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 `extensions/plugin-host`.
 
 - What a plugin sends out is dropped or read into fixed-size queues, so a plugin cannot make our audio thread allocate. What its own process sends back is read only as numbers held to a bound.
-- Inspect loads no plugin: printing must not run third-party code.
-- A session that plays runs every plugin in a process of its own (the same program), so a crash or a hang costs its slot: silent (an effect lets the sound through), a problem, back only by Start again. Rejected: one process for all plugins, where one crash silences all; one per track, which this host cannot know.
+- Inspect loads no plugin: printing a project must not run third-party code.
+- A session that plays runs every plugin in a process of its own, so a crash or a hang costs its slot: silent (an effect lets the sound through), a problem, back only by Start again. Rejected: one process for all plugins, where one crash silences all; one per track, which this host cannot know.
 - The audio thread waits for each sub-block of a plugin's process, one round trip of about 10 µs. Rejected: playing a block behind, a block of latency per plugin in a chain.
-- A child is hung when its main thread is gone 10 s, longer while it loads or saves: the app waits that long, and a longer freeze is worse than a lost plugin.
+- A child is hung after 10 s without its main thread, longer while it loads or saves: a longer freeze is worse than a lost plugin.
 - Renders stay in their own process, so a crash fails the render instead of leaving a plugin out. Windows (the OS) plays plugins in-process for now: Rust has no Unix sockets there. So does a window session on macOS.
 - Plugins that talk between instances see only those in their process.
 
@@ -168,15 +170,15 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 
 `crates/window`, on Rune.
 
-- **Rune, because an agent can check a window.** It draws one headless on every OS (`--snap`), lists its controls by key and label (`--tree`) and acts on them (`--act`, `--script`), so agents and tests use it as a composer would. A control declares its meaning once: role, label, state, actions. Rejected: keeping GPUI, where each was ours to write (pictures on macOS only, no tree) and every frame redrew the window; both side by side; running older projects' view code: their sound and records open and play, their views do not.
-- **Rune is pre-release**: pinned at one rev (root `Cargo.toml`); it takes no pull requests.
-- **Only `crates/window` knows the toolkit.** It builds the one binary: shell, agent sidebar, plugin windows, renderer of tools. `crates/runtime`, `crates/typescript`, `crates/agent` and the extensions are plain Rust with plain tests.
-- **Four layers for what a project draws**, each built only from those below: (1) theme tokens, `extensions/theme.json`; (2) primitives, behaviours and live values, `sdk/view.ts` and the window; (3) components, `extensions/ui/`; (4) blocks, `extensions/ui/blocks/`. Only layer 2 is the SDK. Growth goes to 3 and 4, code the project owns. A new primitive or prop needs a reason no layer above can meet; a more general primitive beats a new one. Rejected: components in the SDK, which grew to 329 exports an agent had to read and no project could change.
+- **Rune, because an agent can check a window.** It draws one headless on every OS (`--snap`), lists its controls by key and label (`--tree`) and acts on them (`--act`, `--script`), so agents and tests use it as a composer would. A control declares its meaning once: role, label, state, actions. Rejected: keeping GPUI (pictures on macOS only, no tree, every frame redrawn); both side by side; running older projects' view code: they play, their views do not.
+- **Rune is pre-release**: pinned at one rev with its patches (root `Cargo.toml`), and it takes no pull requests.
+- **Only `crates/window` knows the toolkit.** It builds the one binary. Every other crate is plain Rust with plain tests.
+- **Four layers for what a project draws**, each built only from those below: (1) theme tokens, `extensions/theme.json`; (2) primitives, behaviours and live values, `sdk/view.ts` and the window; (3) components, `extensions/ui/`; (4) blocks, `extensions/ui/blocks/`. Only layer 2 is the SDK. Growth goes to 3 and 4, code the project owns. A new primitive or prop needs a reason no layer above can meet; a more general primitive beats a new one. Rejected: components in the SDK, which grew to 329 exports no project could change.
 - **The window owns what moves; code hears the end.** A camera (`plane`), a hand (`drag`) and a source (`feed`), each named by a key, move each frame. Code reads them as live values and hears a press, a drag's end, a drop or a commit. A view runs again only when meaning changes (records, memory, facts, clock flags, keymap), never for scroll, zoom, a drag's moves, the playhead, meters or hover. Rejected: `onMove`, every pointer move through Bun.
 - **A drag plays before it saves**: its `plays` reach the engine unsaved; the `update` at its end is one undo step; Escape puts the sound back. A number an automation lane holds is refused by the host (an `update`) and the window (a drag), unless write automation takes it (Recording), so components need no branches for it.
 - **Feeds and facts come from Rust**, registered per tool: display data (peaks, spectra, waves), worked out once a frame and only while shown; and what Rust knows that is no record (fields, a region's length), whose change runs the view.
 - **Device cards are project TypeScript** (layer 4): `ui/blocks/cards/<tool>.tsx` when the project has one, else the generic card, built from facts. A card reads its device's feeds and sends it commands. Rejected: cards in Rust, which no project can change.
-- **The chrome is Rust on rune-kit**: title row and transport, project menu, left panel (agent, history), notices, settings, start screen, dialogs. It takes the project's theme tokens, so the two look like one app, and the transport works while code is broken. Rejected: a transport per page.
+- **The chrome is Rust on rune-kit**: transport, menus, panels, dialogs. It takes the project's theme tokens, so the two look like one app, and the transport works while code is broken. Rejected: a transport per page.
 - **One window.** Small windows became dialogs and Settings a page inside it, so a run without a window acts on them too. Menus are drawn by the app on every OS; file dialogs are the system's. Plugin editors get their own Rune window, the plugin's view a child of it.
 - One project a process: "Open project…" starts the app again, tearing down the device and plugins.
 - A `view` is a plain function of its records, run again on every change, with `memo` for parts. Rejected: signals that run a view once, as Solid: a runtime to own, with rules on where a value may be read; Luau, with which an agent did half as well.

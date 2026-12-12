@@ -251,8 +251,8 @@ export type FieldProps = {
   align?: "center" | "end";
   placeholder?: string;
 };
-/** `extensions/ui/icons/<name>.svg` of the project, `size` points square (16 when left out), tinted `color`. */
-export type IconProps = { name: IconName; size?: number; color?: Color };
+/** `extensions/ui/icons/<name>.svg` of the project, `size` points square (16 when left out), tinted `color`; a live size draws it at the top left of its parent, out of the flow. */
+export type IconProps = { name: IconName; size?: Num; color?: Color };
 /** The card of a child at `path` inside this tool, such as `t00/synth`: its own view, or one control per field. */
 export type ChildProps = { path: string };
 

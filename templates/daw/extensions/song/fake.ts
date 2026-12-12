@@ -1,14 +1,14 @@
 // A song for the tests of `song/`: its records, memory and clock as the window keeps them, and
 // what its code asked for: each undo step by its label, what it sent, selected, rendered and showed.
+import type { TempoMap } from "../sdk";
 import { memory as fresh, type Memory, type Song } from "./model";
 
 type Records = { state?: Partial<Song["state"]>; children: unknown[] };
-type TempoMap = { time_signatures: { signature: string; bars: number }[]; tempo_changes: { tick: number; bpm: number }[] };
 /** The tempo map of `project.json` and the sections of the song's record. */
 type Piece = { tempo_map: TempoMap; sections: readonly { readonly bar: number; readonly name: string }[] };
 
 export function fakeSong(records: Records, { tick = 0, piece = {}, answers = {} }: { tick?: number; piece?: Partial<Piece>; answers?: { confirm?: boolean; render?: string | null } } = {}) {
-  let self = { state: { order: [], solo: [], sidechains: [], limit_off: false, sections: piece.sections ?? [], ...records.state }, children: structuredClone(records.children) };
+  let self = { state: { order: [], solo: [], sidechains: [], limit_off: false, sections: piece.sections ?? [], keys: [], ...records.state }, children: structuredClone(records.children) };
   let map: TempoMap = piece.tempo_map ?? { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 120 }] };
   const steps: string[] = [];
   const sent: [unknown, number][] = [];
