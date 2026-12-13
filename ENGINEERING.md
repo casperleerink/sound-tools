@@ -7,23 +7,21 @@ How to work in this codebase: the rules for code, the audio thread, and testing.
 Rules are traps to avoid, not general advice. Add a rule only when it is non-obvious, happened more than once and is actionable.
 
 - Correctness and clarity first. Optimize only the audio path or measured hot spots.
-- Comments and docs: see [AGENTS.md](AGENTS.md), "Docs and comments".
 - No `unwrap()` or panicking indexing outside tests. Propagate with `?`.
 - Never discard errors with `let _ =`. Use `?`, an `error:` line on stderr (the log keeps it) or an explicit `match`. Errors from background work must reach the window.
 - Full-word variable names.
 - Main thread: small record writes are fine there. Work whose size or time the user controls (assets, plugin state, folder listings, downloads, processes) goes to a thread of its own, which sends its result or error through a channel and wakes the window; the next frame reads it.
-- Audio thread: nothing from "What may not happen on the audio thread" below.
 - Check a crate's current version and changelog before using it from memory: agents write for older APIs.
 - A record field read with `deserialize_with` needs `#[schemars(with = ...)]` naming the type it really reads, or its type in `sdk/` is wrong.
 - Every dependency is declared once in `[workspace.dependencies]`. Every crate uses the workspace lints.
 - Before writing DSP math in an extension, look in `sound_dsp`: extensions kept copying it. A helper a second crate needs moves there, not into a copy.
-- Extensions depend on the core, `sound_dsp` and small shared crates, never on each other. `tooling/workspace-rules` fails the tests if one does. This keeps the build wide and parallel.
+- Extensions depend on the core, `sound_dsp` and small shared crates, never on each other, so the build stays wide and parallel. `tooling/workspace-rules` checks it.
 - Warnings fail CI only (`.cargo/ci-config.toml`), never a local build: a warning in agent-written code must not break a composer's build.
 - Never vary `rustflags` or environment variables between builds. Any change rebuilds everything. CI's `RTSAN_ENABLE=1` is the one exception.
 
 ## The audio engine
 
-The engine is in `crates/core`. It follows what Pure Data, Elementary and similar engines do: edit a graph on a normal thread, compile it to a flat schedule there, and hand that to the audio thread through a lock-free queue.
+The engine is in `crates/core`. Edit a graph on a normal thread, compile it to a flat schedule there, and hand that to the audio thread through a lock-free queue, as Pure Data and Elementary do.
 
 ### Threads
 
@@ -32,7 +30,7 @@ The engine is in `crates/core`. It follows what Pure Data, Elementary and simila
 | Main, the "control side" in engine code | Window, project, graph, compiler, tempo map, plugin handles | Allocate, lock, small I/O. Compiles schedules and builds processors. |
 | Audio (device callback) | Live processors, current schedule, buffers | Only preallocated work. |
 
-The engine is a value, not global state. The device callback, offline rendering and tests all call the same `Engine::process_block`. Pd needed years to add multiple instances because it started with globals.
+The engine is a value, not global state. The device callback, offline rendering and tests all call the same `Engine::process_block`. Pd started with globals and needed years to add instances.
 
 ### What may not happen on the audio thread
 
@@ -41,15 +39,14 @@ No allocation, no freeing, no locks, no I/O, no logging, no UI calls. So no `Mut
 How the engine keeps to that:
 
 - Two fixed-size rings connect control and audio. One edit is one batch of commands. The audio thread applies a command by swapping: the new value goes in, the old one rides back in the same batch on the return ring, and the control side drops it. Nothing is ever freed on the audio thread.
-- The audio thread takes a batch only when the return ring has room, so a full ring never forces a drop. The control side keeps batches that did not fit and sends them later, in order. Edits are never lost.
+- The audio thread takes a batch only when the return ring has room, so a full ring never forces a drop. The control side sends what did not fit later, in order.
 - Every `Arc` the audio thread might release must come back the same way.
 - A whole edit is validated and compiled before anything is sent. A half-applied edit never reaches the engine.
-- Status (counters, playhead) goes out through a triple buffer. The counters only grow, so reading the latest never misses a count; a seek counts as a jump, so a reader can tell a playhead that moved back from one that played on. Meters use `Peaks`, an atomic maximum per channel, so a meter sees the loudest block since it last looked.
-- Events are `Copy` types in preallocated per-port buffers. Overflow is counted, never allocated.
-- Processors have two phases, from Pd: `prepare` on the control thread may allocate; `update` and `process` on the audio thread may not. `update` swaps values out of its message and never drops them.
-- Processors live in a slot table. A routing change sends a new schedule and every surviving processor keeps its state.
+- Status goes out through a triple buffer, and its counters only grow, so reading the latest never misses a count.
+- Events sit in preallocated per-port buffers. Overflow is counted, never allocated.
+- `prepare` on the control thread may allocate; `update` and `process` on the audio thread may not. `update` swaps values out of its message and never drops them.
 - Device buffers are split into sub-blocks of at most 64 frames. Edits are taken at each sub-block start. A processor with an automation input plays its sub-block in pieces, split where a lane bends, so automation lands on its frame. The plugin host cuts its own, so a plugin in another process costs one call per sub-block.
-- Time is integers: engine time is a frame counter, and ticks convert to frames through one function in `clock.rs`, which rounds in one place. Every part then agrees on the frame of a tick.
+- Time is integers, and ticks convert to frames in one place, `clock.rs`, so every part agrees on the frame of a tick.
 - Timeline processors make their own events from the transport info of each block, instead of the control thread scheduling ahead. Timing then never depends on control thread latency.
 
 ### How the realtime sanitizer check runs
@@ -58,7 +55,7 @@ How the engine keeps to that:
 
 - The CI job `test` in `.github/workflows/ci.yml` runs the whole test suite with the sanitizer on, on main.
 - A test in `crates/core/tests/engine.rs` starts a child that allocates inside `process` and expects the abort, so a sanitizer that is silently off fails CI.
-- Each call into a plugin is in a `ScopedDisabler`; for a plugin in its own process that is the socket write, poll and read of a block. Because that could hide our own buffers growing, the plugin host is also tested with a counting global allocator.
+- Each call into a plugin is in a `ScopedDisabler`; for a plugin in its own process that is the socket write, poll and read of a block. That could hide our own buffers growing, so the plugin host is also tested with a counting global allocator.
 
 `no_denormals` wraps the body of `process_block`, so offline renders and the device compute the same.
 
@@ -73,18 +70,18 @@ How the engine keeps to that:
 ## Testing
 
 - DSP, graph, clock and project state tests are plain `#[test]`. Offline rendering through `process_block` makes audio testable: render frames, then assert on samples or snapshot a summary with `insta`.
-- A test that changes a file tells the code, as the watcher does: `Project::apply_outside_changes`, or `Opened::save_code` for tools. A busy Mac drops file events for minutes, so only CI runs the tests that start the system's watcher.
+- A test that changes a file tells the code, as the watcher does: `Project::apply_outside_changes`. A busy Mac drops file events for minutes, so only CI runs the tests that start the system's watcher.
 - Property tests (`proptest`) cover the graph compiler, the clock, transport events and state application.
 - Recording is tested with a simulated input device and output timing. No test needs real hardware.
 - A test that runs tools of the project needs Bun and fails without it (`tooling/fetch-bun.sh`), so no test passes by skipping. It waits for Bun's answers, never for a fixed time.
 - A file under `tests/` with helper functions starts with `#![allow(clippy::unwrap_used)]`, because `allow-unwrap-in-tests` covers only `#[test]` functions.
-- Verify with `cargo verify`, never the whole workspace: it tests the crates the branch changed and runs clippy on those and every crate that uses them, one run at a time per machine, so parallel agents fit in 8 GB. Its arguments go to nextest: `-E 'test(name)'` while iterating, `-p runtime -E 'test(song)'` when you changed behaviour a dependent tests. The pull request's Linux job runs every test, and main runs them on all three systems.
+- `cargo verify` tests the crates the branch changed and runs clippy on those and every crate that uses them, one run at a time per machine, so parallel agents fit in 8 GB. Its arguments go to nextest: `-E 'test(name)'` while iterating, `-p runtime -E 'test(song)'` when you changed behaviour a dependent tests.
 
-CI runs the commands of [README.md](README.md), "Checks", side by side, with the realtime sanitizer on for the macOS tests. A pull request runs only lint, the Linux tests and clippy on Windows, to stay fast; main runs everything, and a release needs main green on its commit. Add Miri for new unsafe code.
+A pull request runs only lint, the Linux tests and clippy on Windows, to stay fast; the label `full-ci` adds the Windows tests. Main runs everything on all three systems, with the realtime sanitizer on macOS, and a release needs main green on its commit. Add Miri for new unsafe code.
 
-To try Linux from a Mac: an `ubuntu:24.04` Docker container with the README packages, `CARGO_TARGET_DIR` on a volume, run as a normal user (root can write into the read-only folders some tests make). Set `CARGO_BUILD_JOBS=4` on Docker Desktop's default memory.
+To try Linux from a Mac: an `ubuntu:24.04` Docker container with the README packages, `CARGO_TARGET_DIR` on a volume, `CARGO_BUILD_JOBS=4`, run as a normal user (root can write into the read-only folders some tests make).
 
-To check Windows from a Mac: `cargo install cargo-xwin`, `brew install llvm`, `rustup target add x86_64-pc-windows-msvc`, then `cargo xwin clippy --target x86_64-pc-windows-msvc --workspace --all-targets` with `/opt/homebrew/opt/llvm/bin` on the `PATH`. It catches compile errors in minutes; only the Windows CI job on main runs the tests.
+To check Windows from a Mac: `cargo xwin clippy --target x86_64-pc-windows-msvc --workspace --all-targets`, with Homebrew's `llvm/bin` on the `PATH`. It catches compile errors only.
 
 ### Seeing the window without one
 
@@ -102,5 +99,5 @@ In a project's `extensions/`, `bun check -p .` and `bun test` check its tools; a
 Clone them next to this repo and read them before designing something they already solved.
 
 - [Rune](https://github.com/anomalyco/rune): the window's toolkit, at the rev the root `Cargo.toml` pins.
-- [Pure Data](https://github.com/pure-data/pure-data): the classic audio graph. `src/d_ugen.c` (graph sort, buffers), `src/m_sched.c` (scheduler, clocks), `src/g_canvas.c` (rebuilding the graph), `src/d_delay.c` (feedback delay). Also what not to copy: globals, silently dropped cycles, sort-dependent delays.
-- [Elementary](https://github.com/elemaudio/elementary): compiled schedules swapped into a realtime runtime. `runtime/elem/Runtime.h` (schedule swap, garbage collection), `runtime/elem/GraphRenderSequence.h`, `runtime/elem/builtins/Feedback.h`. Also what not to copy: dropping a schedule when its queue is full, freeing on the audio thread, crossfading the whole output on every edit.
+- [Pure Data](https://github.com/pure-data/pure-data): the classic audio graph. `src/d_ugen.c` (graph sort, buffers), `src/m_sched.c` (scheduler, clocks), `src/d_delay.c` (feedback delay). Not to copy: globals, silently dropped cycles, sort-dependent delays.
+- [Elementary](https://github.com/elemaudio/elementary): compiled schedules swapped into a realtime runtime, in `runtime/elem`. Not to copy: dropping a schedule when its queue is full, freeing on the audio thread, crossfading the whole output on every edit.

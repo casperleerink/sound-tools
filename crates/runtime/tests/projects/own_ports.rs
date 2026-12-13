@@ -1,7 +1,6 @@
 //! The ports of a parent itself are ends of its connections: its `notes` and its audio input
 //! pass into a child, a child's number passes out to the parent's parent, and every device of a
-//! track hears the track's notes. Bun is not part of the build, so where it is not installed,
-//! these tests say so and pass.
+//! track hears the track's notes.
 
 use midi::{Keyboard, Played};
 use plugin_host::PluginFormat;

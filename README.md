@@ -4,7 +4,7 @@
 
 # Sound Tools
 
-A small DAW that an AI agent can work in. A project is a folder of small JSON files, and the running app applies every change to them live, so an agent adds a part by writing a file and you hear it without a build. The agent sidebar runs Claude Code in the project folder. Any coding agent in a terminal works too.
+A small DAW that an AI agent can work in. A project is a folder of small JSON files, and the running app applies every change to them live, so an agent adds a part by writing a file and you hear it without a build. The agent sidebar runs Claude Code or Pi in the project folder. Any coding agent in a terminal works too.
 
 What a new project can start from: Bare, an empty project, or a DAW written in TypeScript as any tool of a project, with instrument and audio tracks, clips with notes or audio, a synth, a Wavetable, a Sampler, a Drum pad, CLAP and VST 3 plugins, twelve effects (Filter, Compressor, Gate with a transient shaper, Limiter, EQ, Delay, Reverb, Saturator, Utility, Modulation: a chorus, flanger and phaser, a Vocoder that another track's voice keys, and Pitch correction), an Analyzer that shows the spectrum, level and pitch of a track, a mixer with a limited master, and MIDI and audio recording. Change any of it, or ask the agent to.
 
@@ -17,7 +17,7 @@ What a new project can start from: Bare, an empty project, or a DAW written in T
 
 ### Linux
 
-Linux x86_64 and arm64 build from source, and CI runs the tests on Ubuntu. On Ubuntu or Debian, install:
+Linux x86_64 and arm64 build from source, and CI runs the tests on Ubuntu x86_64. On Ubuntu or Debian, install:
 
 ```sh
 sudo apt-get install build-essential pkg-config libasound2-dev libpipewire-0.3-dev \
@@ -26,9 +26,9 @@ sudo apt-get install build-essential pkg-config libasound2-dev libpipewire-0.3-d
 
 Then build and run as on macOS. The window needs Vulkan: a graphics driver, or `mesa-vulkan-drivers` for a software one.
 
-CI builds and tests on Ubuntu. Playback, MIDI, recording and plugins go through ALSA and should work, but nobody has tried them on a real Linux desktop yet. Plugins are looked for in `~/.clap` and `/usr/lib/clap`, and in `~/.vst3`, `/usr/lib/vst3` and `/usr/local/lib/vst3`. The plugin cache is in `~/.cache/sound-tools/`.
+Nobody has tried playback, MIDI, recording and plugins on a real Linux desktop yet. They go through ALSA and should work. Plugins are looked for in `~/.clap` and `/usr/lib/clap`, and in `~/.vst3`, `/usr/lib/vst3` and `/usr/local/lib/vst3`. The plugin cache is in `~/.cache/sound-tools/`.
 
-A release has a tarball for x86_64 and one for aarch64, see "Releases". `tooling/bundle-linux.sh` makes it: the program, Bun, a menu entry, the icon and `install.sh`, which puts them in `~/.local`. It needs glibc 2.39 or later (Ubuntu 24.04 or newer) and the runtime libraries the page of the release names, not the `-dev` packages above.
+`tooling/bundle-linux.sh` makes the tarball of a release: the program, Bun, a menu entry, the icon and `install.sh`, which puts them in `~/.local`. It needs glibc 2.39 or later (Ubuntu 24.04 or newer) and the runtime libraries the page of the release names, not the `-dev` packages above.
 
 With no folder, `sound-tools` opens the last project, which it keeps in `~/.config/sound-tools/`, or else the start screen. Its folder picker needs the XDG desktop portal, which GNOME and KDE have. **Install command line tool** links `sound-tools` into `~/.local/bin`.
 
@@ -78,7 +78,7 @@ Each [release](https://github.com/casperleerink/sound-tools/releases) has the ap
 
 After that the app updates itself: at every launch, and every day while it stays open, it looks for a new release, downloads it in the background and shows **Restart** in the corner. Restart installs it and opens the same project again; a quit installs it at the next launch. On macOS the app must be in a folder it can write, such as Applications, or the notice offers **Download** instead. Every release has a `SHA256SUMS` file the app checks the download against. `cargo run`, the command line forms and a Linux program run outside `~/.local` never update.
 
-To make a release, run `/release` in Claude Code. With no argument it decides from what changed since the last release whether it is a patch, minor or major release; `patch`, `minor`, `major` or a version decides for it. It tags main with `v<version>` and watches `.github/workflows/release.yml` build the files and make the release. The tag is the only place the version is written; a build of no release is `0.0.0` and never updates. `gh workflow run release.yml --ref <branch>` is a dry run: it builds the files and makes no release. The steps are in `.agents/skills/release/SKILL.md`.
+To make a release, run `/release` in Claude Code ([the steps](.agents/skills/release/SKILL.md)). The tag is the only place the version is written; a build of no release is `0.0.0` and never updates.
 
 ## Two-minute tour
 
@@ -87,7 +87,7 @@ To make a release, run `/release` in Claude Code. With no argument it decides fr
 3. Double-click in the note editor to add a note. Drag to move it, drag its end to change its length.
 4. Press space to play. Click the ruler to play from there.
 5. Click a track name for its devices: the synth and the effects of its chain. **Add effect** adds one.
-6. Drag a WAV or AIFF file from the Finder onto the timeline for an audio region.
+6. Drag a WAV, AIFF or FLAC file from the Finder onto the timeline for an audio region.
 7. Plug in a MIDI keyboard and play. R or the record button records the chosen track and every armed one.
 8. cmd-z undoes, shift-cmd-z redoes, alt-cmd-z undoes and keeps what it took back as a version. cmd-q quits. There is no save; every edit is written to the folder, and the History tab goes back to any state of it.
 
@@ -113,31 +113,18 @@ The terminal works too, with any coding agent that can edit files. Click the pro
 
 What the agent uses:
 
-- `AGENTS.md`, which the app writes into the project with a `CLAUDE.md` that imports it: a short map of the folder, the bar math, how to check the work, and the docs in `agent-docs/`, one line each saying when to open it. Agents open only the doc their task needs.
-- `problems.txt`. The app keeps it current while it runs. It lists every file that did not load, and why. `No problems. Every file is live.` means all of it plays. The agent reads it to check its work.
-- `sound-tools . --inspect`, which prints the tempo, every instance with its record, the connections and the problems, next to the running app. **Install command line tool** in the project menu puts `sound-tools` on the `PATH`.
+- `AGENTS.md`, which the app writes into the project with a `CLAUDE.md` that imports it: a short map of the folder, and of the docs in `agent-docs/`.
+- `problems.txt`, which the app keeps current while it runs: every file that did not load, and why.
+- `sound-tools . --inspect`, `--analyze` and `--render`, next to the running app. **Install command line tool** in the project menu puts `sound-tools` on the `PATH`.
 
 ## Without the window
 
-`sound-tools --help`; from a checkout, `cargo run -p sound-window --` takes the place of `sound-tools`:
-
-```text
-usage: sound-tools [<project-folder>]                  the window; no folder: the last project, else the start
-       sound-tools <project-folder> --snap <png> | --tree <json> | --script <file> [--act <steps.json>] [--play <seconds>] [--main <instance>] [--size <w>x<h>] [--scene <name>]
-       sound-tools --snap <png> | --tree <json> | --script <file> [--act <steps.json>]      the start
-         without a window, on the offline engine: no sound on the output device
-       sound-tools <project-folder> --headless          plays on the output device, without a window; commands on stdin
-       sound-tools <project-folder> --inspect | --render <file> [<span>] [--rate <hz>] [--depth <bits>] [--loudness streaming|broadcast] [--progress] | --analyze [<span>] | --save-template <name> [--with-content] [--replace]
-       sound-tools <audio-file> --analyze [--seconds <n> | --from <time> --to <time>]
-       sound-tools --plugins | --plugin-params <format> <plugin_id> | --version | --help
-<span>: [--seconds <n> | --from <at> --to <at> [--no-tail]] [--only <path>]
-<at>: ticks (3840), a time (1:23.5) or seconds (83.5s)
-```
+`sound-tools --help` lists every form; from a checkout, `cargo run -p sound-window --` takes the place of `sound-tools`.
 
 - `--snap`, `--tree`, `--script` and their options are the agent's checks of the window, see [ENGINEERING.md](ENGINEERING.md).
-- `--inspect` changes nothing and loads no plugin.
+- `--inspect` prints the tempo, every instance with its record, the connections and the problems. It changes nothing and loads no plugin.
 - `--render` writes a `.wav` (by default 48 kHz, 32-bit float) or an `.mp3`. Without a span it plays to the end of the last clip, then on until reverbs and releases are silent for half a second, at most 10 s more; `--no-tail` stops at `--to`. **Export audio…** and **Export selection…** in the project menu run the same render. In the DAW, **Render to audio track** in a clip's or a track's menu renders that track onto a new audio track under it, and mutes the track.
-- `--analyze` measures the same span, or an audio file, and prints what it hears; it writes no file.
+- `--analyze` measures the same span, or an audio file, and prints what it hears, with the detail in a report file it names.
 - `--headless` plays the project live and reads commands from stdin: `play`, `pause`, `stop`, `seek <ticks>`, `undo`, `redo`, `status`, `quit`. Only one app can have a project open live; `--inspect` and `--render` work next to it.
 - `--save-template` makes the project a template for new projects on this machine; `--with-content` keeps every record and asset.
 - `--plugins` scans every CLAP and VST 3 plugin again, also one that failed before, and prints their ids and kinds.
@@ -155,7 +142,7 @@ cargo shear
 cargo deny check
 ```
 
-Locally, `cargo verify` runs fmt, clippy and the tests for what a branch changed. CI runs them all on macOS with the realtime sanitizer on, and the tests on Linux and Windows, see [ENGINEERING.md](ENGINEERING.md). The tools come from `cargo install cargo-nextest cargo-shear cargo-deny typos-cli`.
+Locally, `cargo verify` runs fmt, clippy and the tests for what a branch changed, see [ENGINEERING.md](ENGINEERING.md). The tools come from `cargo install cargo-nextest cargo-shear cargo-deny typos-cli`.
 
 ## Docs
 

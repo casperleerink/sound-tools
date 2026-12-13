@@ -52,9 +52,8 @@ This is the main rule of the codebase.
 
 A project is a folder of JSON records and assets. Together with its extensions it is the whole piece. `crates/core/src/project/storage.rs`; the layout an agent reads is `agent_doc.md` beside it.
 
-- The folder tree is the ownership tree, so one parent per child and no cycles come for free. The id of an instance is its path; display names live in the record, so a rename never moves a file.
+- The folder tree is the ownership tree, so one parent per child and no cycles come for free. The id of an instance is its path; display names live in the record, so a rename never moves a file. Chosen for agents and git: a new part is one new file, with no index.
 - A tool decides its form (folder or file) for good: a path that changes under an agent leads to ignored writes and deleted records coming back.
-- The format is chosen for agents and git: adding a part is one new file, moving a clip to another track moves a file. There is no instance index.
 - No schema versions and no migration framework. Old records must load unchanged: a new field is optional with a default that sounds as before, and the runtime does not rewrite a file that did not change.
 - Only an invalid `project.json` stops a project from opening. A change of `extensions` applies on reopen.
 - What belongs to one machine stays out of the folder (plugin scan cache, window positions, audio devices, agent threads and settings), so a project in git does not change when opened on another laptop.
@@ -79,9 +78,9 @@ A project is a folder of JSON records and assets. Together with its extensions i
 - **A git repository of its own** in `.sound-tools/history`, written by hand (loose objects, refs, a detached `HEAD`), so plain `git --git-dir … log --all --graph` reads it. Rejected: the folder's own `.git`, which an agent's git commands rewrite; jj; a git library, heavier than the three object types we write.
 - **Kept:** `project.json`, `state/` and the project's code in `extensions/`, without what the runtime writes there. Assets are never written over, so need no history.
 - **Same state is the same bytes.** Undo writes a point's files back byte for byte, and the project follows them as it follows an agent's write: a file that does not load comes back, and the sound plays the last good version. Rejected: applying in-memory records, which rewrote an agent's file in our layout.
-- **A point** is a finished edit, a run of a tool once quiet, or outside changes. Outside changes close together or of one request replace the point before, and one that takes back what it wrote leaves none. A drag in memory never reached disk, so it is no point. Before any move, what the folder holds that history has not seen is saved first, so nothing is lost.
-- **Going somewhere is never a point.** The next change after it starts a version. After undo, it does only when the undone work was big; small undone work is marked undone, kept in git and findable. alt-cmd-Z undoes as going back does.
-- **Lines are explicit** in `lines.json` next to the repository: each version or undone run with its start and tip, number and name. Rejected: working out lines from "first child" order, which needs the whole history and moves lanes when undone work is kept.
+- **A point** is a finished edit, a run of a tool once quiet, or outside changes; those close together or of one request share a point. A drag in memory never reached disk, so it is no point. Before any move, what history has not seen is saved first, so nothing is lost.
+- **Going somewhere is never a point.** The next change after it starts a version; after undo, only when the undone work was big. Small undone work is kept in git and findable. alt-cmd-Z undoes as going back does.
+- **Lines are explicit** in `lines.json`. Rejected: working them out from "first child" order, which needs the whole history and moves lanes when undone work is kept.
 - **Merge is per file**, a point with two parents. Rejected: merging inside a JSON record, a sync problem (see above).
 
 ## Agent context
@@ -115,7 +114,7 @@ The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). 
 `templates/`, `crates/runtime/src/templates.rs`.
 
 - A project keeps its own copy of the template's code. Rejected: the template loaded from the app, which makes a project look different under two releases and needs an "eject" to change one file; hashes of the files, which leave a merge nothing to merge from.
-- A saved template is a folder in the support folder, laid out as one of `templates/`, so it can be shared as it is. "Tools only" keeps the records at the top and the children their tools require by name (a song's master, no track), and no later tempo: the core cannot tell a tool's setup from its music, but a tool says which children it must have and which fields are its content (a song's sections). A project made from one keeps no template code: nothing newer to update from.
+- A saved template is laid out as one of `templates/`, so it can be shared as it is. "Tools only" keeps what the tools require: the core cannot tell a tool's setup from its music, but a tool says which children it must have and which fields are its content. A project made from one keeps no template code: nothing newer to update from.
 
 ## Audio files and the Sampler
 
@@ -139,7 +138,7 @@ The threads and the audio thread rules are in [ENGINEERING.md](ENGINEERING.md). 
 - A recorded note is saved at the tick the engine sounded it, so playback matches what was heard. The raw performance is kept as an asset.
 - Live input and the sound of other apps are `project.json` connections. Input and output keep their own clocks: the engine drops old frames or plays silence instead of resampling. Rejected for app sound: a virtual device of our own, which needs a driver install.
 - A take goes to the `onTake` of its recorder's parent: what it becomes, and where, is structure, which the project owns. Rejected: the recorder writing children itself.
-- A hand writes automation only into a lane that exists, while Write automation is on and the piece plays (touch, `crates/typescript/src/touch.rs`): the lane lets go while the hand holds its number, and the drag is one undo step that leaves the device's record as it was. It writes few points on a 1/32 grid, so people and agents can read and edit the lane. Rejected: a trip through Bun; recording on the audio thread, which would give the core lanes; latch and write modes; fitting curves to the hand.
+- A hand writes automation only into a lane that exists, while Write automation is on and the piece plays (touch, `crates/typescript/src/touch.rs`). The drag is one undo step that changes only the lane, with few points, so people and agents can read and edit it. Rejected: a trip through Bun; recording on the audio thread, which would give the core lanes; latch and write modes; fitting curves to the hand.
 
 ## Built-in instruments and effects
 
@@ -149,7 +148,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - Every change glides (about 20 ms), including choices, so no edit clicks.
 - Each effect has an exact response function, and tests hold the measured sound to it.
 - A time that follows the tempo saves the note, not the seconds, and follows a tempo change while playing.
-- A latency is a choice, not a knob: one moving with a drag would make every track jump.
+- A latency is a choice, not a knob: a drag of one would make every track jump.
 - The Drum pad's default kit is not written into records, so changing the kit changes existing projects. Treat it like a change to a saved format.
 
 ## Plugin hosting
@@ -187,7 +186,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 
 - Logic is tested by plain `#[test]`s where it lives; the window by key and label, on the offline engine with Bun (`crates/window`); the template by `bun test`s beside it. Never by pixel: a label says what a control means, a pixel only where it is.
 - Looks are `--snap` pictures an agent judges against DESIGN.md, and rules `--tree` warns of to the view's writer, not the composer: a background flush with one edge of its frame and a few points in from the next, or lying over a border around it. Rejected: golden pictures, which fail on every change and get accepted unseen; switching a rule off.
-- Budgets, in `crates/window`: a frame that scrolls, plays, zooms or drags 500 clips or 2,000 notes, or plays the mixer of 64 tracks, costs under 4 ms of the window's work and runs no view. It is the thread's CPU against a fixed piece of work, so a busy machine does not fail it. A run without a window waits for Bun each frame, so it repeats.
+- Budgets, in `crates/window`: a frame that scrolls, plays, zooms or drags a large song runs no view and stays under a fixed cost. It is the thread's CPU against a fixed piece of work, so a busy machine does not fail it. A run without a window waits for Bun each frame, so it repeats.
 
 ## Shortcuts
 
@@ -198,7 +197,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - **Actions of one tool may share a key** and are tried in order until one has something to do, so delete takes out notes, else clips. Rejected: a condition per key, a second language beside the code.
 - **An action gets no key event**, so anything can run it later: a list, MIDI. `onKey` stays for keys that are held.
 - **A tool's preferences are the composer's, per machine**, as keys are: fields it declares, in the support folder. Settings shows them; a press in its view changes them; agents only read them (`--inspect`). Rejected: record fields, which travel with the piece.
-- The app's keys win over a tool's on the same key, and tab is no action: the focus can always move on.
+- Undo, redo and the agent's keys win over a tool's on the same key; the app's other keys come after. Tab is no action: the focus can always move on.
 - A key an action declares works on every system: `cmd` is ctrl on Windows and Linux, and there is no `ctrl`. The composer's own keys may be any they press.
 
 ## The agent sidebar
@@ -207,9 +206,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 
 - The sidebar runs a coding agent CLI: `claude`, or `pi --mode rpc` with an extension of ours for approvals and Pi's sign-in. Rejected: a sidecar with the TypeScript Agent SDK, which adds a runtime and our own protocol; ACP, which adds layers and removes none.
 - The composer's own program comes first. Only Claude Code downloads when there is none (215 MB); Pi links to its site. A thread keeps its provider.
-- Agents are set up on the Settings page, once for the app; the sidebar only links there while none is ready.
 - New problems after a turn show to the composer, not the agent, whose docs tell it to read `problems.txt`.
-- A picture goes as a picture, another file as its path.
 - Versions are named by the agent's own program with its small model, from a capped diff, once the history is still. Without a signed-in agent they stay "Version N"; a name given by hand is never replaced.
 - Going back in History tells the agent once, before its next message, in a block the thread does not show. The agent cannot move through history itself yet.
 
@@ -230,7 +227,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - **Children reach all code filled with their defaults**, as one shape. A slot names a tool, or `takes(port)`: any tool with that port, so a project's own instruments and plugins fit. Rejected: a list of tools, which grows with every block.
 - **A tool's code edits its record and its children's** by the fields it changed, on the records as they are: a late edit takes nothing back.
 - **A cable carries sound or events: notes, a number or a bang.** Each end names its kind, so a wrong pair is a type error. A parent's sound is the last stage of its audio output, so a chain is one connection. Rejected: `ownSound`, an end on both sides. A number drives a knob as a lane does, so built-in devices need nothing new.
-- **An LFO and an envelope are tools of the DAW template** (`templates/daw/extensions/lfo.ts`): a number cable already moves a knob as a lane does. The LFO follows `beat`, so a render repeats. Rejected: modulation inside the lane, a second road into a number; a block in Rust; moving around the knob's value.
+- **An LFO and an envelope are tools of the DAW template** (`templates/daw/extensions/lfo.ts`): a number cable already moves a knob as a lane does. Rejected: modulation inside the lane, a second road into a number; a block in Rust; moving around the knob's value.
 - **Notes in time are a `timeline` child**, launched on the audio thread; its record says where it plays, so a render sounds. Rejected: players a parent declares, a second road for notes; `tick` with `at`, a block late and window-only.
 - **A child's notes pass its own feed**, which ends what a removed or moved sender held; a new Bun ends only what the old one held. Rejected: a reset in the core, for every instrument to declare; releasing the whole child, which cuts its clips at every save.
 - **A dropped MIDI file becomes timelines, one per part** (a channel of a track), and is not kept: the records hold all it plays. Rejected: a copy in `assets/` that nothing reads; one merged timeline, which plays the drums of a song on its piano.

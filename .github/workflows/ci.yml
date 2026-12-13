@@ -15,28 +15,11 @@ env:
   CARGO_TERM_COLOR: always
 
 # The jobs run side by side. Each builds what it needs and keeps its own cache. Only main saves
-# the caches, so pull requests do not push main's out of the 10 GB limit. A change that only
-# touches `docs/` runs the lint job and skips the others.
+# the caches, so pull requests do not push main's out of the 10 GB limit.
 #
 # A pull request runs lint, the Linux tests and clippy on Windows: about 7 minutes. Main runs the
 # full set on every platform, and a release is tagged only on a commit that passed it.
 jobs:
-  changes:
-    runs-on: ubuntu-24.04
-    outputs:
-      code: ${{ steps.filter.outputs.code }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v4
-        id: filter
-        with:
-          # True when any changed file is outside docs/.
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-
   lint:
     runs-on: macos-15
     timeout-minutes: 30
@@ -61,8 +44,7 @@ jobs:
 
   # Main only: the slowest tests after Windows. Clippy in the lint job covers macOS on a pull request.
   test:
-    needs: changes
-    if: needs.changes.outputs.code == 'true' && github.event_name == 'push'
+    if: github.event_name == 'push'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -78,7 +60,7 @@ jobs:
         with:
           tool: cargo-nextest
       # The tests of project tools run their TypeScript in Bun: the version tooling/fetch-bun.sh
-      # pins for the app. Without it they pass without running.
+      # pins for the app.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -90,8 +72,6 @@ jobs:
 
   # Linux builds and runs the tests, on the oldest Ubuntu the Linux release supports (README).
   linux:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -115,7 +95,7 @@ jobs:
         with:
           tool: cargo-nextest
       # The tests of project tools run their TypeScript in Bun: the version tooling/fetch-bun.sh
-      # pins for the app. Without it they pass without running.
+      # pins for the app.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -126,8 +106,6 @@ jobs:
   # every pull request; clippy catches the compile errors. A pull request with the label
   # `full-ci` runs them too: a large one, before it reaches main.
   windows:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
