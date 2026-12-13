@@ -1,6 +1,5 @@
 //! Tools a project writes in TypeScript in its `extensions/` folder, run by Bun: a tremolo and a
-//! freeze play, and a bank of combs whose shape is a choice plays with every choice. Bun is not part of the build, so where it is not
-//! installed, these tests say so and pass.
+//! freeze play, and a bank of combs whose shape is a choice plays with every choice.
 
 use std::path::Path;
 

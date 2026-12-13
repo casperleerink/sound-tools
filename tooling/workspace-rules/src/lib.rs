@@ -98,10 +98,10 @@ mod tests {
 
     /// The top-level docs and their word limits.
     const DOCS: [(&str, usize); 4] = [
-        ("ARCHITECTURE", 5_000),
+        ("ARCHITECTURE", 4_850),
         ("DESIGN", 1_800),
-        ("ENGINEERING", 2_000),
-        ("CONCEPT", 500),
+        ("ENGINEERING", 1_700),
+        ("CONCEPT", 400),
     ];
 
     fn workspace_root() -> PathBuf {

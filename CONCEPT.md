@@ -12,7 +12,7 @@ Composers work in a familiar workspace: tracks, clips, a timeline, instruments, 
 
 For example: "Add a bass line in bars 5 to 8 that follows the chords on the piano track."
 
-Users need enough musical intent to guide the agent. Programming knowledge is not required. When a request needs a tool that does not exist, the agent can build it as an extension.
+Users need enough musical intent to guide the agent. Programming knowledge is not required. When a request needs a tool that does not exist, the agent writes it in TypeScript in the project folder, and it plays at once, with no build.
 
 ## Core and extensions
 
@@ -23,12 +23,6 @@ Extensions provide building blocks in Rust: instruments, effects, the plugin hos
 Musical conventions beyond tempo and time are extension choices. The bundled extensions use Western notes and bars; other extensions may use frequency ratios, additive rhythms or free timing, and they can coexist in one project.
 
 Extensions are trusted user code. The project provides clear contracts, documentation and examples; extension authors remain responsible for their extensions' behaviour.
-
-## Where it stands
-
-The DAW comes first: a composer can make a short piece with the bundled tools and reopen it later. The agent sidebar runs Claude Code in the project folder. The app downloads it and signs in through Claude Code's own browser flow, and each message is one point of history. A coding agent in a terminal still works the same way, since both only edit the project files.
-
-A composer can also ask for a tool that does not exist: the agent writes it in TypeScript in the project folder, and it plays at once, with no build.
 
 ## Inspirations
 
