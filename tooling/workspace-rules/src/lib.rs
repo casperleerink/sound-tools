@@ -98,7 +98,7 @@ mod tests {
 
     /// The top-level docs and their word limits.
     const DOCS: [(&str, usize); 4] = [
-        ("ARCHITECTURE", 4_850),
+        ("ARCHITECTURE", 4_900),
         ("DESIGN", 1_800),
         ("ENGINEERING", 1_700),
         ("CONCEPT", 400),

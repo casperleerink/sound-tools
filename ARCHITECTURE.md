@@ -52,7 +52,7 @@ This is the main rule of the codebase.
 
 A project is a folder of JSON records and assets. Together with its extensions it is the whole piece. `crates/core/src/project/storage.rs`; the layout an agent reads is `agent_doc.md` beside it.
 
-- The folder tree is the ownership tree, so one parent per child and no cycles come for free. The id of an instance is its path; display names live in the record, so a rename never moves a file. There is no instance index.
+- The folder tree is the ownership tree, so one parent per child and no cycles come for free. The id of an instance is its path; display names live in the record, so a rename never moves a file. Chosen for agents and git: a new part is one new file, with no index.
 - A tool decides its form (folder or file) for good: a path that changes under an agent leads to ignored writes and deleted records coming back.
 - No schema versions and no migration framework. Old records must load unchanged: a new field is optional with a default that sounds as before, and the runtime does not rewrite a file that did not change.
 - Only an invalid `project.json` stops a project from opening. A change of `extensions` applies on reopen.
@@ -148,7 +148,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - Every change glides (about 20 ms), including choices, so no edit clicks.
 - Each effect has an exact response function, and tests hold the measured sound to it.
 - A time that follows the tempo saves the note, not the seconds, and follows a tempo change while playing.
-- A latency is a choice, not a knob: one that moves with a drag would make every track jump.
+- A latency is a choice, not a knob: a drag of one would make every track jump.
 - The Drum pad's default kit is not written into records, so changing the kit changes existing projects. Treat it like a change to a saved format.
 
 ## Plugin hosting
@@ -197,7 +197,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 - **Actions of one tool may share a key** and are tried in order until one has something to do, so delete takes out notes, else clips. Rejected: a condition per key, a second language beside the code.
 - **An action gets no key event**, so anything can run it later: a list, MIDI. `onKey` stays for keys that are held.
 - **A tool's preferences are the composer's, per machine**, as keys are: fields it declares, in the support folder. Settings shows them; a press in its view changes them; agents only read them (`--inspect`). Rejected: record fields, which travel with the piece.
-- Undo, redo and the agent's keys win over a tool's on the same key; the app's other keys come after it. Tab is no action: the focus can always move on.
+- Undo, redo and the agent's keys win over a tool's on the same key; the app's other keys come after. Tab is no action: the focus can always move on.
 - A key an action declares works on every system: `cmd` is ctrl on Windows and Linux, and there is no `ctrl`. The composer's own keys may be any they press.
 
 ## The agent sidebar
