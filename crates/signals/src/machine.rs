@@ -1212,7 +1212,6 @@ impl Span<'_> {
         before.map_or(0.0, |value| finite(*value))
     }
 
-    /// Whether `frame` is the first of a note.
     fn onset(&self, frame: usize) -> bool {
         self.note.onset && frame == self.first
     }
@@ -1221,7 +1220,6 @@ impl Span<'_> {
 /// Room for a row that is not there: 0 in every frame.
 static ZEROS: [f32; MAX_BLOCK] = [0.0; MAX_BLOCK];
 
-/// The `frames` of `samples`.
 fn part<'a>(samples: &'a [f32; MAX_BLOCK], frames: &Range<usize>) -> &'a [f32] {
     samples
         .get(frames.clone())
@@ -1544,7 +1542,6 @@ fn truth(condition: bool) -> f32 {
     if condition { 1.0 } else { 0.0 }
 }
 
-/// The formula of `op`.
 #[inline(always)]
 fn unary(op: Unary, x: f32) -> f32 {
     match op {
@@ -1564,7 +1561,6 @@ fn unary(op: Unary, x: f32) -> f32 {
     }
 }
 
-/// The formula of `op`.
 #[inline(always)]
 fn binary(op: Binary, a: f32, b: f32) -> f32 {
     match op {
