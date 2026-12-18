@@ -242,9 +242,8 @@ pub enum ControlSpec {
 }
 
 impl Declarations {
-    /// Whether a sound can take these: how many there are, and each range and length. A sound
-    /// checks them as it compiles; a tool checks them before it is defined.
-    pub fn check(&self) -> Result<(), GraphError> {
+    /// Whether a sound can take these: how many there are, and each range and length.
+    fn check(&self) -> Result<(), GraphError> {
         if self.parameters.len() > MAX_PARAMETERS {
             return error(format!(
                 "a tool has at most {MAX_PARAMETERS} knobs and toggles"
@@ -303,7 +302,7 @@ fn error<T>(message: impl Into<String>) -> Result<T, GraphError> {
 }
 
 impl Graph {
-    /// The names of the fields and inputs it reads.
+    /// The names of the fields and controls it reads.
     pub fn params(&self) -> std::collections::BTreeSet<&str> {
         (self.nodes.iter())
             .filter_map(|node| match node {

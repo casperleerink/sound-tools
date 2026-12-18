@@ -163,7 +163,6 @@ enum Players {
 }
 
 impl Players {
-    /// The code the voices play.
     fn code(&self) -> Option<&Code> {
         match self {
             Self::One(single) => Some(single.voice.machine.code()),
@@ -516,12 +515,10 @@ impl Keys {
     }
 }
 
-/// How many params and live controls `code` has, so a frame moves only those.
 fn counts_of(code: &Code) -> (usize, usize) {
     (code.parameters.len(), code.lives.len())
 }
 
-/// The live controls of `code` at their defaults.
 fn lives_of(code: &Code) -> [Smoothed; MAX_LIVES] {
     std::array::from_fn(|index| {
         Smoothed::new(code.lives.get(index).map_or(0.0, |live| live.default))
@@ -986,7 +983,6 @@ impl Processor for Signals {
 }
 
 impl Signals {
-    /// Glides the `live` control `index` to `value`.
     fn move_live(&mut self, index: usize, value: f32) {
         let ramp = RAMP_SECONDS * self.sample_rate;
         if let Some(live) = self.lives.get_mut(index) {

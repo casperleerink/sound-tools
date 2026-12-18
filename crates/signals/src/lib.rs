@@ -1,11 +1,6 @@
-//! Signals: what plays the sound of a tool of the project, sample by sample, on the audio thread.
-//!
-//! The SDK of the tools a project writes in TypeScript sends a sound as a [`Graph`] of typed
-//! JSON nodes, which [`Graph::compile`] checks and lowers to [`Code`], a flat list of
-//! operations. A [`Machine`] runs it over a span of frames, an operation at a time, with all
-//! the memory of one voice, made on the control thread; only operations around a feedback or a
-//! buffer run frame by frame. A [`Signals`] processor plays one machine per voice as an effect,
-//! an instrument or a source, and fades to new ones when the code changes.
+//! Signals: what plays the sound of a tool of the project on the audio thread. The SDK sends a
+//! [`Graph`], which compiles to [`Code`]; a [`Machine`] runs it for one voice, and a [`Signals`]
+//! processor plays a machine per voice.
 
 mod cable;
 mod code;
