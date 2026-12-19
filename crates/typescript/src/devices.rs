@@ -47,13 +47,13 @@ pub enum Group {
     Plugins,
 }
 
-/// What the device of an offer takes in: notes, which it plays into sound, or sound, which it
-/// changes.
+/// Where a device can be picked: as an instrument, an effect, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Takes {
     Notes,
     Audio,
+    Both,
 }
 
 impl Offer {

@@ -389,6 +389,7 @@ pub struct Controller(u8);
 impl Controller {
     pub const MOD_WHEEL: u8 = 1;
     pub const SUSTAIN_PEDAL: u8 = 64;
+    pub const SOSTENUTO: Self = Self(66);
 
     pub fn new(number: u8) -> Result<Self, NoteError> {
         match number {
@@ -668,12 +669,12 @@ pub enum NoteEvent {
     /// instrument, like the wheels.
     Pressure(Amount),
     /// Moves any other MIDI controller, such as a knob of a plugin that a MIDI learn mapped. A
-    /// plugin gets it; the bundled instruments use none, and `AllOff` leaves it where it is.
+    /// plugin gets it. `AllOff` releases sostenuto and leaves the other controllers in place.
     Control {
         controller: Controller,
         value: Amount,
     },
-    /// Releases every held note, puts the pedal up and the wheels and the pressure at rest
+    /// Releases every held note, puts the pedals up and the wheels and the pressure at rest
     /// ([`Expression::REST`]), so a sender does not have to track what it started. Send it when
     /// the transport says `stopped_playing` or `jumped`. Release tails still sound.
     AllOff,

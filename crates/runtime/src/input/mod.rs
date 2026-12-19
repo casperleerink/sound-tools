@@ -35,6 +35,7 @@ pub type Waker = sound_typescript::window::Waker;
 pub enum Happened {
     /// What the composer is to read, in their words.
     Notice(String),
+    MonitoringChanged,
     /// A take ended: for the `onTake` of the parent of its recorder, see
     /// `sound_typescript::window::Tools::take`.
     Take(Take),
@@ -144,7 +145,7 @@ impl Input {
         self.recorders.is_recording()
     }
 
-    /// The recorders whose audio input is open for them: they show its level.
+    /// The recorders armed for audio recording.
     pub fn armed(&self) -> &BTreeSet<InstanceId> {
         &self.armed
     }

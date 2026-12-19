@@ -121,8 +121,9 @@ export function pageOf(self: Drawn<ValuesOf<typeof fields>, typeof parts>, song:
 /** What every block of the song's page gets. */
 export type Page = ReturnType<typeof pageOf>;
 
-/** What a device is called, as the window offers it: a plugin by the name it was offered under (`format:id`), else its tool in words. */
-export function deviceName(catalog: readonly Offer[], { tool, state }: { tool: unknown; state: unknown }): string {
+/** The plugin's own name, even when the picker offers its other format. */
+export function deviceName(catalog: readonly Offer[], { tool, state, facts }: { tool: unknown; state: unknown; facts?: object }): string {
+  if (tool === "plugin" && facts && "name" in facts && typeof facts.name === "string") return facts.name;
   const [key, plugin] = [String(tool), (state as { plugin_id?: unknown } | undefined)?.plugin_id];
   return catalog.find((offer) => offer.key === key || (typeof plugin === "string" && offer.key.endsWith(`:${plugin}`)))?.name ?? words(key.slice(key.lastIndexOf(".") + 1));
 }

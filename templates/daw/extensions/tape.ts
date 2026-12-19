@@ -9,15 +9,21 @@ export const tape = tool({
   name: "tape",
   title: "Tape",
   when: "You change what an audio track of the song is made of or how it is wired",
-  doc: "An audio track of a `song`: its `region` children play through the effects of its `chain` into its fader `mix`, whose `gain_db`, `pan` and `mute` are the track's, and whose level its meter shows. Each of `automation` moves a number of a child over the song, as a track's does, by a lane or an LFO. Each fader `send-<return>` is how loud it sends into that return of the song, which wires it. Its recorder `rec` records the audio input into new regions next to it while the song records. `colour` is how the song draws its regions, `title` what it calls the track.",
+  doc: "An audio track's regions and monitored input play through the effects of its `chain` into its fader `mix`, which sets `gain_db`, `pan` and `mute` and shows the level. Each of `automation` moves a number of a child over the song, as a track's does, by a lane or an LFO. Each fader `send-<return>` is how loud it sends into that return of the song, which wires it. Its recorder `rec` records the audio input into new regions next to it while the song records. `colour` is how the song draws its regions, `title` what it calls the track.",
   state: { colour: text({ default: "teal" }), title: text(), automation },
   children: parts,
   behaviour: ({ state, children }): Declaration<typeof parts> => {
-    const regions: Connection<typeof parts>[] = children
-      .filter((child) => child.tool === "region")
-      .map((region) => ({ from: { child: region.name }, to: { child: "chain" } }));
+    const sources: Connection<typeof parts>[] = children
+      .filter((child) => child.tool === "region" || child.tool === "recorder")
+      .map((source) => ({ from: { child: source.name }, to: { child: "chain" } }));
     return {
-      connections: [...regions, ...laneConnections<typeof parts>(state.automation, children), { from: { child: "chain" }, to: { child: "mix" } }, { from: { child: "mix" }, to: { port: "audio" } }],
+      connections: [
+        ...sources,
+        ...laneConnections<typeof parts>(state.automation, children),
+        { from: { notes: "notes" }, to: { child: "chain", notes: "notes" } },
+        { from: { child: "chain" }, to: { child: "mix" } },
+        { from: { child: "mix" }, to: { port: "audio" } },
+      ],
     };
   },
   onTake: ({ update }, take) => {

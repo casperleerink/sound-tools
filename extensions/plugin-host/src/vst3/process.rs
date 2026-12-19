@@ -20,6 +20,7 @@ use vst3::Steinberg::{int32, kInvalidArgument, kNotImplemented, kResultFalse, kR
 use vst3::{Class, ComPtr, ComWrapper};
 
 use super::context::Handler;
+use super::plugin::BusLayout;
 use crate::backend::ParameterChange;
 use crate::processor::{
     Control, EVENT_CAPACITY, PluginEvent, Started, copy_in, copy_out, not_ours,
@@ -134,6 +135,7 @@ pub(super) struct Vst3Processor {
     processor: ComPtr<IAudioProcessor>,
     /// Keeps the control side from terminating the plugin while this side is alive.
     _live: Arc<()>,
+    takes_notes: bool,
     events: ComWrapper<HostEventList>,
     events_pointer: *mut IEventList,
     input_changes: ComWrapper<HostParameterChanges>,
@@ -167,8 +169,7 @@ impl Vst3Processor {
     pub(super) fn new(
         processor: ComPtr<IAudioProcessor>,
         live: Arc<()>,
-        input_channels: &[usize],
-        output_channels: &[usize],
+        buses: &BusLayout,
         targets: Arc<ControlTargets>,
         handler: ComWrapper<Handler>,
         mode: int32,
@@ -192,14 +193,15 @@ impl Vst3Processor {
         let audio = Self {
             processor,
             _live: live,
+            takes_notes: buses.takes_notes,
             events_pointer: pointer(&events),
             events,
             input_changes_pointer: changes(&input_changes),
             input_changes,
             output_changes_pointer: changes(&output_changes),
             output_changes,
-            input_buses: Buses::new(input_channels),
-            output_buses: Buses::new(output_channels),
+            input_buses: Buses::new(&buses.inputs),
+            output_buses: Buses::new(&buses.outputs),
             targets,
             reports,
             edits,
@@ -266,6 +268,7 @@ impl Started for Vst3Processor {
 
     fn push(&mut self, offset: u32, event: PluginEvent) -> bool {
         match event {
+            PluginEvent::On { .. } | PluginEvent::Off { .. } if !self.takes_notes => true,
             PluginEvent::On { key, velocity } => self.events.push(note_on(offset, key, velocity)),
             PluginEvent::Off { key } => self.events.push(note_off(offset, key)),
             PluginEvent::Control(control) => {

@@ -208,8 +208,7 @@ pub(crate) fn load(
         let (started, ends) = Vst3Processor::new(
             processor.clone(),
             live.clone(),
-            &buses.inputs,
-            &buses.outputs,
+            &buses,
             targets.clone(),
             initialized.joined.handler.clone(),
             mode,
@@ -579,8 +578,7 @@ impl LoadedPlugin for Vst3Plugin {
         let (started, ends) = Vst3Processor::new(
             self.processor.clone(),
             self.live.clone(),
-            &buses.inputs,
-            &buses.outputs,
+            &buses,
             self.targets.clone(),
             self.joined.handler.clone(),
             self.mode,
@@ -627,10 +625,10 @@ unsafe fn create<I: vst3::Interface>(
 }
 
 /// The channels of every audio bus each way, and whether there is an event input.
-struct Buses {
-    inputs: Vec<usize>,
-    outputs: Vec<usize>,
-    takes_notes: bool,
+pub(super) struct BusLayout {
+    pub(super) inputs: Vec<usize>,
+    pub(super) outputs: Vec<usize>,
+    pub(super) takes_notes: bool,
 }
 
 /// Asks for stereo on the first audio input and output, reads what the plugin has afterwards,
@@ -643,7 +641,7 @@ struct Buses {
 unsafe fn prepare_buses(
     component: &ComPtr<IComponent>,
     processor: &ComPtr<IAudioProcessor>,
-) -> Buses {
+) -> BusLayout {
     // SAFETY: the caller keeps the contract.
     unsafe {
         let inputs = bus_channels(component, BusDirections_::kInput as int32);
@@ -655,12 +653,18 @@ unsafe fn prepare_buses(
         let outputs = bus_channels(component, BusDirections_::kOutput as int32);
 
         // Notes go to the first event input only.
-        component.activateBus(
+        let takes_notes = component.getBusCount(
             MediaTypes_::kEvent as int32,
             BusDirections_::kInput as int32,
-            0,
-            1,
-        );
+        ) > 0;
+        if takes_notes {
+            component.activateBus(
+                MediaTypes_::kEvent as int32,
+                BusDirections_::kInput as int32,
+                0,
+                1,
+            );
+        }
         // A plugin may ignore an inactive bus, so an effect would be silent without this.
         if !inputs.is_empty() {
             component.activateBus(
@@ -676,11 +680,7 @@ unsafe fn prepare_buses(
             0,
             1,
         );
-        let takes_notes = component.getBusCount(
-            MediaTypes_::kEvent as int32,
-            BusDirections_::kInput as int32,
-        ) > 0;
-        Buses {
+        BusLayout {
             inputs,
             outputs,
             takes_notes,

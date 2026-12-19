@@ -71,12 +71,16 @@ impl Now {
     fn keep(&mut self, event: NoteEvent) {
         self.waits = true;
         match event {
-            // It puts the pedal, the wheels and the pressure at rest, and leaves the other
+            // It puts the pedals, the wheels and the pressure at rest, and leaves the other
             // controllers where they are.
             NoteEvent::AllOff => {
                 self.all_off = true;
                 (self.bend, self.pressure, self.offs) = (None, None, 0);
-                for number in [Controller::SUSTAIN_PEDAL, Controller::MOD_WHEEL] {
+                for number in [
+                    Controller::SUSTAIN_PEDAL,
+                    Controller::SOSTENUTO.number(),
+                    Controller::MOD_WHEEL,
+                ] {
                     self.controls[usize::from(number)] = None;
                 }
             }

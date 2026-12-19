@@ -359,7 +359,7 @@ pub(crate) fn load(
     // Only a plugin with a note port can miss the pedal; an ordinary effect has none. Audio
     // inputs say nothing either way: Six Sines is an instrument with a stereo input for
     // audio-rate modulation.
-    let notes = match ports.takes_notes && !ports.takes_midi {
+    let notes = match ports.dialect.is_some() && !ports.takes_midi {
         false => Vec::new(),
         true => vec![PluginProblem::NoPedal {
             plugin_id: plugin_id.clone(),
@@ -428,16 +428,7 @@ fn activate(
     };
     let (ring, values) = rtrb::RingBuffer::new(VALUE_CAPACITY);
     let played = Arc::new(AtomicU64::new(0));
-    let started = ClapStarted::new(
-        audio.into(),
-        ports.dialect,
-        ports.takes_midi,
-        &ports.input_channels,
-        &ports.output_channels,
-        latency,
-        values,
-        played.clone(),
-    );
+    let started = ClapStarted::new(audio.into(), &ports, latency, values, played.clone());
     let values = ValuesIn {
         ring,
         pushed: 0,
@@ -756,7 +747,7 @@ impl PluginGui for ClapPlugin {
 /// A CLAP plugin that is started, with every buffer its process call needs.
 struct ClapStarted {
     audio: PluginAudioProcessor<SoundToolsHost>,
-    dialect: Dialect,
+    dialect: Option<Dialect>,
     /// The only way to send the pedal, the wheels and the key pressure, see [`midi`].
     takes_midi: bool,
     input_ports: AudioPorts,
@@ -788,10 +779,7 @@ enum Dialect {
 impl ClapStarted {
     fn new(
         audio: PluginAudioProcessor<SoundToolsHost>,
-        dialect: Dialect,
-        takes_midi: bool,
-        input_channels: &[usize],
-        output_channels: &[usize],
+        layout: &PortLayout,
         latency: u32,
         values: rtrb::Consumer<ParameterChange>,
         played: Arc<AtomicU64>,
@@ -807,12 +795,12 @@ impl ClapStarted {
         };
         Self {
             audio,
-            dialect,
-            takes_midi,
-            input_ports: ports(input_channels),
-            output_ports: ports(output_channels),
-            input_channels: buffers(input_channels),
-            output_channels: buffers(output_channels),
+            dialect: layout.dialect,
+            takes_midi: layout.takes_midi,
+            input_ports: ports(&layout.input_channels),
+            output_ports: ports(&layout.output_channels),
+            input_channels: buffers(&layout.input_channels),
+            output_channels: buffers(&layout.output_channels),
             input_events: EventBuffer::with_capacity(EVENT_CAPACITY + 2 * VALUE_CAPACITY),
             room: EVENT_CAPACITY,
             lane_room: VALUE_CAPACITY,
@@ -872,11 +860,14 @@ impl Started for ClapStarted {
     }
 
     fn push(&mut self, offset: u32, event: PluginEvent) -> bool {
+        let Some(dialect) = self.dialect else {
+            return true;
+        };
         if self.room == 0 {
             return false;
         }
         self.room -= 1;
-        match (event, self.dialect) {
+        match (event, dialect) {
             (PluginEvent::On { key, velocity }, Dialect::Clap) => {
                 let pckn = Pckn::new(0_u16, 0_u16, u16::from(key), Match::All);
                 let event = NoteOnEvent::new(offset, pckn, f64::from(velocity) / 127.0);
@@ -998,9 +989,7 @@ fn midi(control: Control) -> [u8; 3] {
 /// What the plugin's ports say: whether and how to send it notes, and how many channels each of
 /// its audio ports has.
 struct PortLayout {
-    dialect: Dialect,
-    /// An ordinary effect has no note input port.
-    takes_notes: bool,
+    dialect: Option<Dialect>,
     takes_midi: bool,
     input_channels: Vec<usize>,
     output_channels: Vec<usize>,
@@ -1014,19 +1003,23 @@ fn read_ports(instance: &mut PluginInstance<SoundToolsHost>) -> PortLayout {
     // A plugin that says nothing about its ports gets what an instrument usually has: notes
     // in as CLAP events, and one stereo port out.
     let mut layout = PortLayout {
-        dialect: Dialect::Clap,
-        takes_notes: true,
+        dialect: (notes.is_none() && audio.is_none()).then_some(Dialect::Clap),
         takes_midi: false,
         input_channels: Vec::new(),
         output_channels: vec![2],
     };
     if let Some(notes) = notes {
         let mut buffer = NotePortInfoBuffer::new();
-        layout.takes_notes = notes.count(&plugin, true) > 0;
-        if let Some(port) = notes.get(&plugin, 0, true, &mut buffer) {
+        if notes.count(&plugin, true) > 0
+            && let Some(port) = notes.get(&plugin, 0, true, &mut buffer)
+        {
             layout.takes_midi = port.supported_dialects.supports(NoteDialect::Midi);
             let clap = port.supported_dialects.supports(NoteDialect::Clap);
-            layout.dialect = if clap { Dialect::Clap } else { Dialect::Midi };
+            layout.dialect = match (clap, layout.takes_midi) {
+                (true, _) => Some(Dialect::Clap),
+                (false, true) => Some(Dialect::Midi),
+                (false, false) => None,
+            };
         }
     }
     if let Some(audio) = audio {

@@ -12,11 +12,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use sound_core::{Assets, Clock, EngineStatus, EventTap, Frames, InstanceId, Project, Ticks};
+use sound_core::{
+    Assets, Clock, EngineStatus, EventTap, Frames, InstanceId, Project, Ticks, Watch,
+};
 use sound_media::{AudioAsset, TakeOverview};
 use sound_notes::{NoteEvent, Pedal, RawEvent, RawTake};
 use sound_typescript::window::Take;
-use sound_typescript::{ARMED, HEARD, Heard, RECORDER, RecorderState};
+use sound_typescript::{ARMED, HEARD, Heard, MONITOR, RECORDER, RecorderState};
 
 use super::recorder::{
     Placement, RecorderCommand, RecorderReport, StartedTake, TakeRequest, take_place,
@@ -71,8 +73,8 @@ struct Followed {
     heard: EventTap<Heard>,
     /// How far its tap was read.
     next: u64,
-    /// Whether the audio input is open for it.
     armed: bool,
+    monitor: Option<Watch>,
     take: Option<NotesTake>,
 }
 
@@ -125,6 +127,12 @@ enum Finished {
 }
 
 impl Recorders {
+    pub(super) fn monitors(&self) -> impl Iterator<Item = (&InstanceId, &Watch)> {
+        self.followed
+            .iter()
+            .filter_map(|(id, each)| Some((id, each.monitor.as_ref()?)))
+    }
+
     pub(super) fn is_recording(&self) -> bool {
         !self.audio.is_empty() || self.followed.values().any(|each| each.take.is_some())
     }
@@ -157,6 +165,7 @@ impl Followed {
             heard,
             next: 0,
             armed: false,
+            monitor: None,
             take: None,
         }
     }
@@ -220,6 +229,7 @@ struct Present {
     id: InstanceId,
     heard: EventTap<Heard>,
     armed: bool,
+    monitor: Option<Watch>,
     channels: Vec<usize>,
 }
 
@@ -227,8 +237,11 @@ fn recorders_of(project: &Project) -> Vec<Present> {
     let ids = project.instances().filter(|(_, tool)| *tool == RECORDER);
     ids.filter_map(|(id, _)| {
         let heard = project.tap::<Heard>(id, HEARD)?;
-        let armed = (project.watches(id).into_iter())
-            .any(|(name, watch)| name == ARMED && watch.get() > 0.0);
+        let armed = project.watched(id, ARMED).is_some_and(|on| on > 0.0);
+        let monitor = project
+            .watches(id)
+            .into_iter()
+            .find_map(|(name, watch)| (name == MONITOR && watch.get() > 0.0).then_some(watch));
         let state = project.state_json(id)?;
         let channels = serde_json::from_str::<RecorderState>(&state)
             .map(|state| state.channels)
@@ -237,6 +250,7 @@ fn recorders_of(project: &Project) -> Vec<Present> {
             id: id.clone(),
             heard,
             armed,
+            monitor,
             channels,
         })
     })
@@ -281,12 +295,24 @@ impl Input {
             id,
             heard,
             armed,
+            mut monitor,
             channels,
         } in present
         {
             let each = followed
                 .entry(id.clone())
                 .or_insert_with(|| Followed::new(heard));
+            if let Some(watch) = &monitor
+                && let Some(why) = self.audio.cannot_monitor(&channels, project.sample_rate())
+            {
+                watch.set(0.0);
+                monitor = None;
+                self.happened.push(Happened::Notice(why));
+            }
+            if each.monitor.is_some() != monitor.is_some() {
+                self.happened.push(Happened::MonitoringChanged);
+            }
+            each.monitor = monitor;
             let arms = armed && !channels.is_empty();
             if each.armed != arms {
                 each.armed = arms;

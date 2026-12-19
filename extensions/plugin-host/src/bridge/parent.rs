@@ -24,7 +24,7 @@ use super::{Channel, Hello, Identity, Isolation, PLAY_ARGUMENT};
 use crate::backend::{Hand, LoadedPlugin, ParameterChange, PluginGui, Requests};
 use crate::parameters::Parameter;
 use crate::processor::{
-    AutomatedPins, Block, Control, Laned, Played, PluginAudio, not_ours, pass_through,
+    AutomatedPins, Block, Controls, Laned, Played, PluginAudio, not_ours, pass_through,
 };
 use crate::scan::{ScanCommand, ScannedPlugin};
 use crate::{Pin, PluginProblem};
@@ -117,7 +117,7 @@ impl PluginAudio for BridgeAudio {
         self.link.mapping.shared().write_pins(pins, false);
     }
 
-    fn play(&mut self, block: Block<'_>, controls: &mut [Control; 4]) -> Played {
+    fn play(&mut self, block: Block<'_>, controls: &mut Controls) -> Played {
         let Block {
             events,
             lanes,

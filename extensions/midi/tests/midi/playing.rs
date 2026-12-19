@@ -43,7 +43,7 @@ fn a_key_sounds_while_the_project_is_stopped() {
             }
         )
     );
-    assert_eq!(heard[1], (0, NoteEvent::Off { pitch: pitch(60) }));
+    assert_eq!(heard[1], (1, NoteEvent::Off { pitch: pitch(60) }));
 }
 
 /// The engine splits a device buffer into sub-blocks of 64 frames and takes what arrived at
@@ -96,7 +96,12 @@ fn a_burst_larger_than_one_event_buffer_sounds_over_several_blocks() {
     let capacity = harness.control.config().event_capacity;
     let count = capacity + 40;
     for index in 0..count {
-        harness.input.send(on(36 + (index % 60) as u8, 100));
+        let key = 36 + (index % 60) as u8;
+        harness.input.send(if index % 120 < 60 {
+            on(key, 100)
+        } else {
+            off(key)
+        });
     }
     harness.run(64, 64);
     assert_eq!(harness.heard().len(), capacity);
@@ -235,9 +240,10 @@ fn a_message_that_is_lost_releases_what_is_held() {
     assert_eq!(harness.heard().len(), 1);
 
     // Fill the ring, then one more, which is the one that is lost.
-    for _ in 0..INPUT_CAPACITY {
-        assert!(harness.input.send(on(72, 100)));
+    for _ in 1..INPUT_CAPACITY {
+        assert!(harness.input.send(bend(0)));
     }
+    assert!(harness.input.send(on(72, 100)));
     assert!(!harness.input.send(off(72)));
     assert_eq!(harness.keyboard.lost().input, 1);
 
@@ -284,8 +290,20 @@ fn a_release_goes_out_while_the_ring_keeps_filling() {
     assert!(heard.contains(&(64 * 4, NoteEvent::Off { pitch: pitch(60) })));
 }
 
-/// A wheel left away from rest is held like a key: switching the track puts it back at rest in
-/// the instrument it bent, and that instrument is not left out of tune.
+#[test]
+fn switching_tracks_releases_sostenuto_even_when_no_keys_are_held() {
+    let mut harness = Harness::new();
+    assert!(harness.input.read(&[0xb2, 66, 127]));
+    harness.run(64, 64);
+    let sostenuto = |value| NoteEvent::controller(66, Amount::new(value).unwrap()).unwrap();
+    assert_eq!(harness.heard(), [(0, sostenuto(127))]);
+
+    let other = harness.add_ears();
+    harness.wire(Some(other));
+    assert_eq!(harness.heard(), [(64, sostenuto(0))]);
+    assert_eq!(harness.heard_by(other), []);
+}
+
 #[test]
 fn switching_the_port_puts_a_moved_wheel_back_at_rest() {
     let mut harness = Harness::new();

@@ -1,8 +1,7 @@
 //! The `recorder`: a child of a parent of the project that records what it hears while its
 //! input `record` is on and the song plays: the notes that reach its input `notes`, and the
 //! channels of the audio input its record names. The runtime writes the takes and gives them to
-//! the parent's `onTake`; the processor here only says, to the frame, when a take starts and
-//! ends and what notes it heard.
+//! the parent's `onTake`. Monitoring passes the chosen input channels on without starting a take.
 
 use std::sync::Arc;
 
@@ -10,10 +9,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sound_core::{
-    BehaviourContext, BehaviourError, EventInput, EventTap, InputEndpoint, JsonTool, JsonToolDoc,
-    Ports, PrepareConfig, ProcessContext, Processor, Registry, State, Tappable, ToolSchema, Watch,
+    AudioInput, AudioOutput, BehaviourContext, BehaviourError, Connection, EventInput, EventTap,
+    InputEndpoint, JsonTool, JsonToolDoc, OutputEndpoint, Ports, PrepareConfig, ProcessContext,
+    Processor, Registry, State, Tappable, ToolSchema, Watch,
 };
-use sound_notes::{NOTES_INPUT, NoteEvent, Schedule};
+use sound_notes::{AUDIO_OUTPUT, NOTES_INPUT, NoteEvent, Schedule};
 use sound_signals::Number;
 
 /// The tool of a recorder.
@@ -22,6 +22,7 @@ pub const RECORDER: &str = "recorder";
 pub(crate) const RECORD: &str = "record";
 /// Its number input that keeps the audio input open while it is above 0, recording or not.
 pub(crate) const ARM: &str = "arm";
+pub const MONITOR: &str = "monitor";
 /// The tap of when its takes start and end and what notes they hear, see [`Heard`].
 pub const HEARD: &str = "heard";
 /// The watch that is 1 while its input `arm` or `record` is on, played or not: the window opens
@@ -133,6 +134,7 @@ pub(crate) fn register_feeds(registry: &mut Registry) {
             },
         )
         .facts(|_, context| Facts {
+            monitoring: context.watched(MONITOR).is_some_and(|on| on > 0.0),
             taking: (context.sources().taking(context.instance()))
                 .map(|from| Taking { from: from.0 }),
         });
@@ -141,6 +143,7 @@ pub(crate) fn register_feeds(registry: &mut Registry) {
 /// What a view of a recorder knows that is no record.
 #[derive(Serialize, JsonSchema)]
 struct Facts {
+    monitoring: bool,
     /// The take that runs; null while none does.
     taking: Option<Taking>,
 }
@@ -154,7 +157,7 @@ struct Taking {
 /// The record of the recorder, for the SDK.
 pub(crate) fn schema() -> ToolSchema {
     ToolSchema {
-        live: &[RECORD, ARM],
+        live: &[RECORD, ARM, MONITOR],
         ..ToolSchema::of::<RecorderState>(&[])
     }
 }
@@ -163,8 +166,9 @@ pub(crate) fn schema() -> ToolSchema {
 fn record(state: &Value) -> Result<RecorderState, String> {
     let record: RecorderState = sound_core::parse_state(state)?;
     match record.channels.as_slice() {
-        [] | [_] => Ok(record),
-        [left, right] if *right == left + 1 => Ok(record),
+        [] => Ok(record),
+        [channel] if *channel < usize::MAX => Ok(record),
+        [left, right] if *right < usize::MAX && left.checked_add(1) == Some(*right) => Ok(record),
         channels => Err(format!(
             "state.channels must be none, one channel, or two side by side such as [0, 1], not {channels:?}"
         )),
@@ -172,19 +176,67 @@ fn record(state: &Value) -> Result<RecorderState, String> {
 }
 
 fn apply(state: &Value, context: &mut BehaviourContext<'_>) -> Result<(), BehaviourError> {
-    record(state).map_err(BehaviourError::Other)?;
+    let record = record(state).map_err(BehaviourError::Other)?;
     let (tap, armed) = (context.tap::<Heard>(HEARD), context.watch(ARMED));
+    let monitor = context.watch(MONITOR);
     let sounding = context.tap::<NoteEvent>(crate::tools::SOUNDING_TAP);
-    let node = context.processor(PROCESSOR, || Recorder::new(tap, armed, sounding))?;
+    let node = context.processor(PROCESSOR, || {
+        Recorder::new(tap, armed, monitor.clone(), sounding)
+    })?;
+    if let Some(&first) = record.channels.first() {
+        let audio = context.processor(MONITOR, || Monitor {
+            on: monitor,
+            stereo: false,
+        })?;
+        context.connect(Connection::from_device(first, audio.id(), Monitor::INPUT))?;
+        context.update(audio, record.channels.len() == 2)?;
+        context.output(AUDIO_OUTPUT, OutputEndpoint::new(audio, Monitor::OUTPUT));
+    }
     context.input(NOTES_INPUT, InputEndpoint::new(node, Recorder::NOTES));
     context.input(RECORD, InputEndpoint::new(node, Recorder::RECORD));
     context.input(ARM, InputEndpoint::new(node, Recorder::ARM));
     Ok(())
 }
 
+struct Monitor {
+    on: Watch,
+    stereo: bool,
+}
+
+impl Monitor {
+    const INPUT: AudioInput = AudioInput::new(0);
+    const OUTPUT: AudioOutput = AudioOutput::new(0);
+}
+
+impl Processor for Monitor {
+    type Update = bool;
+
+    fn ports(&self) -> Ports {
+        Ports::new()
+            .audio_input(Self::INPUT)
+            .audio_output(Self::OUTPUT)
+    }
+
+    fn prepare(&mut self, _: &PrepareConfig) {}
+
+    fn update(&mut self, stereo: &mut bool) {
+        self.stereo = *stereo;
+    }
+
+    fn process(&mut self, context: &mut ProcessContext<'_>) {
+        if self.on.get() > 0.0 {
+            let [first, second] = context.audio_inputs.get(Self::INPUT);
+            let [left, right] = context.audio_outputs.get(Self::OUTPUT);
+            left.copy_from_slice(first);
+            right.copy_from_slice(if self.stereo { second } else { first });
+        }
+    }
+}
+
 pub(crate) struct Recorder {
     heard: EventTap<Heard>,
     armed: Watch,
+    monitor: Watch,
     /// Where it says which keys what reaches it holds down.
     sounding: EventTap<NoteEvent>,
     /// Its input `record`, from a cable or a performer.
@@ -209,6 +261,7 @@ pub(crate) enum RecorderUpdate {
     Record(bool, Option<u64>),
     /// A performer turned `arm` on or off, now.
     Arm(bool),
+    Monitor(bool),
 }
 
 impl Recorder {
@@ -216,11 +269,17 @@ impl Recorder {
     pub(crate) const RECORD: EventInput<Number> = EventInput::new(1);
     pub(crate) const ARM: EventInput<Number> = EventInput::new(2);
 
-    fn new(heard: EventTap<Heard>, armed: Watch, sounding: EventTap<NoteEvent>) -> Self {
+    fn new(
+        heard: EventTap<Heard>,
+        armed: Watch,
+        monitor: Watch,
+        sounding: EventTap<NoteEvent>,
+    ) -> Self {
         Self {
             heard,
             sounding,
             armed,
+            monitor,
             record: false,
             cabled: None,
             arm: false,
@@ -255,6 +314,7 @@ impl Processor for Recorder {
                 }
             }
             RecorderUpdate::Arm(on) => self.arm = *on,
+            RecorderUpdate::Monitor(on) => self.monitor.set(f32::from(u8::from(*on))),
         }
     }
 
@@ -360,7 +420,7 @@ mod tests {
         let (mut control, engine) = Engine::new(EngineConfig::new(48_000, 2));
         let heard = EventTap::new();
         let mut edit = control.edit();
-        let recorder = Recorder::new(heard.clone(), Watch::new(), EventTap::new());
+        let recorder = Recorder::new(heard.clone(), Watch::new(), Watch::new(), EventTap::new());
         let recorder = edit.add_processor("recorder", recorder).unwrap();
         let timeline = edit
             .add_processor("timeline", Timeline::new(EventTap::new()))

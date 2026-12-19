@@ -5,9 +5,8 @@
 //! - A device thread reads a message and puts it in the input ring ([`Input`]). It is the only
 //!   place with a lock, and it is never the audio thread: several ports share one ring, and the
 //!   lock is only ever taken by other device threads.
-//! - The audio thread takes what is in the ring at the start of a block and sends it to the
-//!   instrument at offset 0 of that block. So a message sounds at the start of the next block
-//!   and never goes through the interface or its poll.
+//! - The audio thread plays the ring at the start of each block, without waiting for the
+//!   interface. A key must sound for at least one frame: feeds apply offs before ons.
 //! - It puts what it sent in the report ring, with where the project was. The control side
 //!   reads that for the take and for the latency, and nothing it does can delay sound.
 
@@ -241,18 +240,41 @@ pub(crate) struct Keys {
     release: Arc<Release>,
     /// The release this processor took. It tells the control side it is out.
     taken: u64,
-    /// The pitches the live input holds, whether it holds the pedal, and where it left the
-    /// wheels. This is the only place that knows, so this is the only place that can release
-    /// it.
-    held: [bool; 128],
-    pedal_is_down: bool,
-    expression: Expression,
+    held: Held,
     /// A release that is not out yet: messages that were in the ring when it was asked for
     /// go first, and the event buffer of a block may fill up.
     releasing: bool,
     /// Messages still to play before the release. Those that arrive later wait for it, so a
     /// source that never stops cannot hold it back.
     before_release: usize,
+}
+
+#[derive(Default, PartialEq, Eq)]
+pub(crate) struct Held {
+    notes: u128,
+    sustain: bool,
+    sostenuto: bool,
+    expression: Expression,
+}
+
+impl Held {
+    pub(crate) fn follow(&mut self, played: Played) {
+        match played {
+            Played::On { pitch, .. } => self.notes |= 1 << pitch.number(),
+            Played::Off { pitch, .. } => self.notes &= !(1 << pitch.number()),
+            Played::Pedal(value) => self.sustain = value.is_down(),
+            Played::Control {
+                controller: Controller::SOSTENUTO,
+                value,
+            } => {
+                self.sostenuto = value.value() >= 64;
+            }
+            Played::Bend(_) | Played::ModWheel(_) | Played::Pressure(_) => {
+                self.expression.follow(played.event());
+            }
+            Played::Control { .. } => {}
+        }
+    }
 }
 
 impl Keys {
@@ -271,9 +293,7 @@ impl Keys {
             lost_reports: lost_reports.clone(),
             release: release.clone(),
             taken: 0,
-            held: [false; 128],
-            pedal_is_down: false,
-            expression: Expression::REST,
+            held: Held::default(),
             releasing: false,
             before_release: 0,
         };
@@ -291,13 +311,23 @@ impl Keys {
     /// What does not fit in this block is sent in the next one: the state of a pitch is
     /// cleared only when its off is out.
     fn release(&mut self, event_outputs: &mut EventOutputs<'_>) {
-        if self.pedal_is_down {
+        if self.held.sustain {
             if !event_outputs.push(Self::NOTES, 0, NoteEvent::Pedal(Pedal::UP)) {
                 return;
             }
-            self.pedal_is_down = false;
+            self.held.sustain = false;
         }
-        if !self.expression.is_at_rest() {
+        if self.held.sostenuto {
+            let up = NoteEvent::Control {
+                controller: Controller::SOSTENUTO,
+                value: Amount::NONE,
+            };
+            if !event_outputs.push(Self::NOTES, 0, up) {
+                return;
+            }
+            self.held.sostenuto = false;
+        }
+        if !self.held.expression.is_at_rest() {
             let rest = Expression::REST;
             for event in [
                 NoteEvent::Bend(rest.bend),
@@ -309,50 +339,56 @@ impl Keys {
                     return;
                 }
             }
-            self.expression = rest;
+            self.held.expression = rest;
         }
-        for pitch in 0..self.held.len() {
-            if !self.held[pitch] {
-                continue;
-            }
-            let Ok(number) = u8::try_from(pitch) else {
-                continue;
-            };
-            let Ok(pitch_of) = Pitch::new(number) else {
-                continue;
-            };
-            if !event_outputs.push(Self::NOTES, 0, NoteEvent::Off { pitch: pitch_of }) {
+        while self.held.notes != 0 {
+            let pitch = Pitch::nearest(i64::from(self.held.notes.trailing_zeros()));
+            if !self.end_note(event_outputs, 0, pitch) {
                 return;
             }
-            self.held[pitch] = false;
         }
         self.releasing = false;
     }
 
-    /// Notes what a message does to the state the release works from.
-    fn note(&mut self, played: Played) {
-        match played {
-            Played::On { pitch, .. } => self.held[usize::from(pitch.number())] = true,
-            Played::Off { pitch, .. } => self.held[usize::from(pitch.number())] = false,
-            Played::Pedal(value) => self.pedal_is_down = value.is_down(),
-            Played::Bend(_)
-            | Played::ModWheel(_)
-            | Played::Pressure(_)
-            | Played::Control { .. } => self.expression.follow(played.event()),
+    fn end_note(&mut self, outputs: &mut EventOutputs<'_>, offset: usize, pitch: Pitch) -> bool {
+        if !outputs.push(Self::NOTES, offset, NoteEvent::Off { pitch }) {
+            return false;
         }
+        self.held.notes &= !(1 << pitch.number());
+        true
     }
 
     /// Sends up to `most` messages from the ring to the instrument. Returns how many it sent.
     fn play(&mut self, context: &mut ProcessContext<'_>, most: usize) -> usize {
         let mut sent = 0;
+        let mut offset = 0;
+        let mut started = 0_u128;
         while sent < most
             && let Ok(arrived) = self.input.peek().copied()
         {
+            if let Played::On { pitch, .. } | Played::Off { pitch, .. } = arrived.played
+                && started & (1 << pitch.number()) != 0
+            {
+                offset += 1;
+                if offset == context.frames {
+                    break;
+                }
+                started = 0;
+            }
+            if let Played::On { pitch, .. } = arrived.played {
+                let key = 1_u128 << pitch.number();
+                if self.held.notes & key != 0
+                    && !self.end_note(&mut context.event_outputs, offset, pitch)
+                {
+                    break;
+                }
+                started |= key;
+            }
             // The event buffer is full: the message waits in the ring for the next block, so
             // nothing a keyboard sent is ever lost on the way to the instrument.
             if !context
                 .event_outputs
-                .push(Self::NOTES, 0, arrived.played.event())
+                .push(Self::NOTES, offset, arrived.played.event())
             {
                 break;
             }
@@ -360,10 +396,10 @@ impl Keys {
                 break;
             }
             sent += 1;
-            self.note(arrived.played);
+            self.held.follow(arrived.played);
             self.report(Report::Sounded(Sounded {
                 arrived,
-                frame: context.start_frame,
+                frame: context.start_frame + offset as u64,
             }));
         }
         sent
@@ -404,11 +440,11 @@ impl Processor for Keys {
             self.before_release = self.input.slots();
         }
         if self.releasing {
-            self.before_release -= self.play(context, self.before_release);
-            // When the event buffer filled up, the release goes first in the next block.
-            if self.before_release == 0 {
-                self.release(&mut context.event_outputs);
+            if self.before_release != 0 {
+                self.before_release -= self.play(context, self.before_release);
+                return;
             }
+            self.release(&mut context.event_outputs);
             if !self.releasing {
                 // Out. The control side lets go of its copy of what is held, and whoever waits
                 // for it may now take the connection away.

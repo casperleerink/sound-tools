@@ -1,5 +1,5 @@
-//! The audio input: open while a recorder is armed, a take records or `project.json` connects
-//! the device input, its level for the meters, and the recorder that writes the takes. The
+//! The audio input, open for monitoring, arming, recording or a `project.json` connection.
+//! Its level goes to the meters and its sound to the recorder that writes the takes. The
 //! input opens, the recorder runs and the device closes on threads of their own, never on the
 //! thread that draws: opening a device can take a while, and the first time macOS asks the
 //! composer whether the app may use the microphone.
@@ -99,7 +99,7 @@ pub(super) struct AudioInput {
     /// nothing. It is not opened again until something new wants it, see [`Self::wants`].
     failed: bool,
     /// What wanted it at the last [`Self::wants`].
-    armed: Vec<InstanceId>,
+    recorders: Vec<InstanceId>,
     heard: bool,
     opened: (Sender<Opening>, Receiver<Opening>),
     reports: (Sender<Vec<RecorderReport>>, Receiver<Vec<RecorderReport>>),
@@ -115,7 +115,7 @@ impl AudioInput {
             openings: 0,
             commands: Vec::new(),
             failed: false,
-            armed: Vec::new(),
+            recorders: Vec::new(),
             heard: false,
             opened: mpsc::channel(),
             reports: mpsc::channel(),
@@ -123,16 +123,14 @@ impl AudioInput {
         }
     }
 
-    /// Whether the input is to be open for the armed recorders and whether a `project.json`
-    /// connection hears it. After a failure it stays closed until something new wants it: a
-    /// recorder armed that was not, or a connection that was not there. Else a failure that
-    /// disarms every recorder would open it again, and fail again, at once.
-    fn wants(&mut self, armed: Vec<InstanceId>, heard: bool) -> bool {
-        let new = (heard && !self.heard) || armed.iter().any(|each| !self.armed.contains(each));
+    /// A failure keeps the input closed until a new recorder or connection asks for it.
+    fn wants(&mut self, recorders: Vec<InstanceId>, heard: bool) -> bool {
+        let new =
+            (heard && !self.heard) || recorders.iter().any(|each| !self.recorders.contains(each));
         self.failed &= !new;
         self.heard = heard;
-        self.armed = armed;
-        (heard || !self.armed.is_empty()) && !self.failed
+        self.recorders = recorders;
+        (heard || !self.recorders.is_empty()) && !self.failed
     }
 
     /// Whether there is an input to open at all.
@@ -287,6 +285,24 @@ impl AudioInput {
         self.open.as_ref().map(|open| open.sample_rate)
     }
 
+    pub(super) fn cannot_monitor(&self, channels: &[usize], output_rate: u32) -> Option<String> {
+        let Some(&last) = channels.last() else {
+            return Some("Choose an audio input to monitor.".into());
+        };
+        if !self.can_open() {
+            return Some("There is no audio input to monitor.".into());
+        }
+        let open = self.open.as_ref()?;
+        if open.sample_rate != output_rate {
+            return Some(format!(
+                "To monitor, set the input and output to the same sample rate. The input is at {} Hz and the output at {output_rate} Hz.",
+                open.sample_rate
+            ));
+        }
+        (last >= open.status.channels())
+            .then(|| format!("The audio input has no channel {}.", last + 1))
+    }
+
     /// The loudest sample of each channel at the last poll; none while it is closed.
     pub(super) fn levels(&self) -> &[f32] {
         self.open.as_ref().map_or(&[], |open| &open.levels)
@@ -366,16 +382,9 @@ impl Input {
         match opened {
             Ok((live, notice)) => {
                 self.happened.extend(notice.map(Happened::Notice));
-                let plays = live.sample_rate() == project.sample_rate();
                 // The engine reads it while the input is open, whether a connection hears it
                 // or not, so it never falls behind.
                 project.set_live_input(Some(live));
-                // Opened for a connection alone, an input at another rate plays nothing. The
-                // problem of the connection says why, and the device closes. A take records at
-                // any rate.
-                if !plays && self.armed.is_empty() && !self.hold.audio {
-                    self.audio.give_up();
-                }
             }
             Err(error) => {
                 self.happened.push(Happened::Notice(error.to_string()));
@@ -384,21 +393,25 @@ impl Input {
                     self.on_reports(project, vec![RecorderReport::NoInput]);
                 }
                 // Armed with no input would show a level that never moves.
-                self.armed.clear();
+                self.release_input();
             }
         }
     }
 
-    /// The input is open while something is armed, a take records sound or a `project.json`
-    /// connection in the graph hears the device input, and closed otherwise, so the device is
-    /// not held and macOS shows no microphone in use. One that failed or went away is closed
-    /// and not opened again here until something new wants it: the next arming, or a
-    /// connection that comes, opens the input there is then.
+    /// Close the device when the last recorder, take or direct connection lets go of it.
     pub(super) fn follow_input(&mut self, project: &mut Project) {
-        let armed: Vec<InstanceId> = self.armed.iter().cloned().collect();
-        let heard = project.hears_device_input();
-        if self.audio.wants(armed, heard) && !self.audio.is_gone() {
-            self.audio.open();
+        let monitored = self.recorders.monitors().map(|(id, _)| id);
+        let recorders = self.armed.iter().chain(monitored).cloned().collect();
+        if self.audio.wants(recorders, project.hears_device_input()) && !self.audio.is_gone() {
+            let wrong_rate = self
+                .audio
+                .sample_rate()
+                .is_some_and(|rate| rate != project.sample_rate());
+            if wrong_rate && self.armed.is_empty() && !self.hold.audio {
+                self.audio.give_up();
+            } else {
+                self.audio.open();
+            }
         } else if !self.hold.audio && self.audio.is_open_or_opening() {
             self.audio.close();
             project.set_live_input(None);
@@ -410,6 +423,13 @@ impl Input {
     /// keeps what came until then; the recorder writes the last of it before the input closes.
     fn input_gone(&mut self) {
         (self.happened).push(Happened::Notice("The audio input went away.".to_string()));
+        self.release_input();
+    }
+
+    fn release_input(&mut self) {
+        for (_, monitor) in self.recorders.monitors() {
+            monitor.set(0.0);
+        }
         self.armed.clear();
     }
 }

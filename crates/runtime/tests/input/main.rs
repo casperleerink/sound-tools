@@ -11,6 +11,7 @@ mod edits;
 mod import;
 mod keys;
 mod launch;
+mod monitoring;
 mod other_apps;
 mod recorder;
 mod support;

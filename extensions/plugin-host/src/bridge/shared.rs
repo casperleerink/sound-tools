@@ -17,15 +17,15 @@ use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use sound_core::{Automation, CHANNELS, MAX_BLOCK, Timed};
 use sound_notes::{Amount, Bend, NoteEvent, Pedal};
 
-use crate::processor::{AutomatedPins, Control, LanedPins, LanedTable};
+use crate::processor::{AutomatedPins, Control, Controls, LanedPins, LanedTable};
 
 /// How many events of each port one sub-block carries across. More than the engine's ports
 /// hold as the runtime sets them up (256); an engine set up for more drops the rest, counted.
 pub(crate) const ROOM: usize = 4096;
 
 /// The most a sub-block can drop: every note event and every expansion of an `AllOff`, 128 note
-/// offs and the four controls.
-pub(crate) const MAX_DROPPED: u64 = ROOM as u64 * 132;
+/// offs and every control that moved.
+pub(crate) const MAX_DROPPED: u64 = ROOM as u64 * (128 + Control::REST.len() as u64);
 
 /// What the parent asks of the child's audio thread, one byte on the audio socket. The child
 /// answers with the same byte once it is done.
@@ -53,7 +53,7 @@ pub(crate) struct Shared {
     pub input: UnsafeCell<[[f32; MAX_BLOCK]; CHANNELS]>,
     pub output: UnsafeCell<[[f32; MAX_BLOCK]; CHANNELS]>,
     /// Where each control stands, by `Control::index`, as plain numbers both ways.
-    pub controls: [AtomicI32; 4],
+    pub controls: [AtomicI32; Control::REST.len()],
     /// The answer: whether the plugin played, and how many events did not fit.
     pub played: AtomicU32,
     pub dropped: AtomicU64,
@@ -128,7 +128,7 @@ impl Shared {
         (begin, pins)
     }
 
-    pub(crate) fn write_controls(&self, controls: &[Control; 4]) {
+    pub(crate) fn write_controls(&self, controls: &Controls) {
         for (place, control) in self.controls.iter().zip(controls) {
             place.store(i32::from(control_number(*control)), Ordering::Relaxed);
         }
@@ -136,7 +136,7 @@ impl Shared {
 
     /// The controls as the child left them. A number that is no control is the one the parent
     /// had.
-    pub(crate) fn read_controls(&self, controls: &mut [Control; 4]) {
+    pub(crate) fn read_controls(&self, controls: &mut Controls) {
         for (index, (place, control)) in self.controls.iter().zip(controls).enumerate() {
             if let Some(read) = control_of(index, place.load(Ordering::Relaxed)) {
                 *control = read;
@@ -157,15 +157,16 @@ fn control_number(control: Control) -> i16 {
 
 fn control_of(index: usize, number: i32) -> Option<Control> {
     let small = u8::try_from(number).ok();
-    match index {
-        0 => Pedal::new(small?).ok().map(Control::Pedal),
-        1 => Bend::new(i16::try_from(number).ok()?)
-            .ok()
-            .map(Control::Bend),
-        2 => Amount::new(small?).ok().map(Control::ModWheel),
-        3 => Amount::new(small?).ok().map(Control::Pressure),
-        _ => None,
-    }
+    Some(match *Control::REST.get(index)? {
+        Control::Pedal(_) => Control::Pedal(Pedal::new(small?).ok()?),
+        Control::Bend(_) => Control::Bend(Bend::new(i16::try_from(number).ok()?).ok()?),
+        Control::ModWheel(_) => Control::ModWheel(Amount::new(small?).ok()?),
+        Control::Pressure(_) => Control::Pressure(Amount::new(small?).ok()?),
+        Control::Other { controller, .. } => Control::Other {
+            controller,
+            value: Amount::new(small?).ok()?,
+        },
+    })
 }
 
 /// The mapping, open in this process. The memory goes with the last handle.

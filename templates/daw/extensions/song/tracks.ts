@@ -71,8 +71,7 @@ const faderIn = (draft: Draft, name: string, fader: string) => {
 };
 
 /**
- * The track the keyboard plays and records on: the chosen one, or the first in `order` while
- * none is; none while an audio track is chosen.
+ * The instrument track that records the keys. An audio track plays them through its effects only.
  */
 export function notesTrackOf(children: readonly { name: string; tool: unknown }[], order: readonly string[], chosen: string | null): string | null {
   const tracks = rowsOf(children, order).filter((each) => each.tool === "track");
@@ -105,11 +104,12 @@ export const trackEdits = (song: Song) => {
     add(kind: TrackKind) {
       const names = song.children.map((child) => child.name);
       const returns = song.children.filter((child) => child.tool === "bus").length;
+      let audio: string | undefined;
       update(kind === "instrument" ? "Add a track" : kind === "audio" ? "Add an audio track" : "Add a return", (draft) => {
         if (kind === "instrument") {
           addInstrumentTrack(draft, `Track ${rows().filter((each) => each.tool === "track").length + 1}`);
         } else if (kind === "audio") {
-          addAudioTrack(draft, `Audio ${rows().filter((each) => each.tool === "tape").length + 1}`);
+          audio = addAudioTrack(draft, `Audio ${rows().filter((each) => each.tool === "tape").length + 1}`);
         } else {
           const name = [..."abcdefghijklmnopqrstuvwxyz"].map((letter) => `ret-${letter}` as const).find((each) => !names.includes(each)) ?? (freeName(names, "ret-z") as `ret-${string}`);
           draft.children.push({ name, tool: bus, state: { title: `Return ${returns + 1}`, colour: PALETTE[(returns + 3) % PALETTE.length]!.colour }, children: [{ name: "chain", tool: chain, state: {} }, { name: "mix", tool: "fader", state: {} }] });
@@ -120,6 +120,7 @@ export const trackEdits = (song: Song) => {
           }
         }
       });
+      if (audio) edits.openPanel(audio);
       if (kind === "return") memory.returnsOpen = true;
     },
     rename(name: string, title: string | null) {
@@ -251,7 +252,10 @@ export const trackEdits = (song: Song) => {
     limiter() {
       update(song.state.limit_off ? "Turn the limiter on" : "Turn the limiter off", (draft) => (draft.state.limit_off = !draft.state.limit_off));
     },
-    /** The channels of the audio input an audio track records. */
+    monitor(name: string, on: boolean) {
+      song.send({ child: `${name}/rec` as const, number: "monitor" }, on ? 1 : 0);
+    },
+    /** The channels an audio track monitors and records. */
     input(name: string, channels: readonly number[]) {
       update("Change input", (draft) => {
         const owner = draft.children.find((child) => child.name === name);
@@ -259,7 +263,6 @@ export const trackEdits = (song: Song) => {
         if (rec?.tool === "recorder") rec.state.channels = [...channels];
       });
     },
-    /** Opens or closes the input of the recorder of `name`: while armed its level shows, and a recording takes it, also one that runs. */
     arm(name: string) {
       const on = !memory.armed.includes(name);
       memory.armed = on ? [...memory.armed, name] : memory.armed.filter((each) => each !== name);

@@ -16,7 +16,7 @@ use sound_core::{
 };
 use sound_notes::{Amount, Bend, Controller, NoteEvent, Pedal};
 
-/// How many events one block can carry into the plugin. An `AllOff` alone can be 132 of them.
+/// How many events one block can carry into the plugin.
 /// Anything above this is counted and dropped, never allocated.
 pub(crate) const EVENT_CAPACITY: usize = 512;
 
@@ -37,21 +37,26 @@ pub(crate) enum Control {
     Bend(Bend),
     ModWheel(Amount),
     Pressure(Amount),
-    /// Has no rest: `AllOff` leaves it where it is.
     Other {
         controller: Controller,
         value: Amount,
     },
 }
 
+pub(crate) type Controls = [Control; 5];
+
 impl Control {
     /// Every control at rest, in the order of [`Self::index`]: where a plugin stands before it
     /// hears any, and where `AllOff` puts it back.
-    pub(crate) const REST: [Self; 4] = [
+    pub(crate) const REST: Controls = [
         Self::Pedal(Pedal::UP),
         Self::Bend(Bend::MIDDLE),
         Self::ModWheel(Amount::NONE),
         Self::Pressure(Amount::NONE),
+        Self::Other {
+            controller: Controller::SOSTENUTO,
+            value: Amount::NONE,
+        },
     ];
 
     /// Its place in [`Self::REST`].
@@ -61,6 +66,10 @@ impl Control {
             Self::Bend(_) => Some(1),
             Self::ModWheel(_) => Some(2),
             Self::Pressure(_) => Some(3),
+            Self::Other {
+                controller: Controller::SOSTENUTO,
+                ..
+            } => Some(4),
             Self::Other { .. } => None,
         }
     }
@@ -392,7 +401,7 @@ pub(crate) trait PluginAudio: Send {
     /// Plays one sub-block. `controls` is where each control stands as the plugin last heard
     /// it, which the processor keeps across plugins. A plugin that fails passes the rest of
     /// the block through and says so.
-    fn play(&mut self, block: Block<'_>, controls: &mut [Control; 4]) -> Played;
+    fn play(&mut self, block: Block<'_>, controls: &mut Controls) -> Played;
 
     /// Stops the plugin's processing, on the audio thread. Calling it again does nothing.
     fn stop(&mut self);
@@ -430,7 +439,7 @@ impl Player {
         lanes: &[Timed<Automation>],
         input: [&[f32]; CHANNELS],
         [left, right]: [&mut [f32]; CHANNELS],
-        controls: &mut [Control; 4],
+        controls: &mut Controls,
     ) -> Played {
         let frames = left.len();
         let keys_down = &mut self.keys_down;
@@ -471,7 +480,7 @@ impl PluginAudio for Player {
     /// The sub-block in the pieces the engine would cut where a lane bends, each one call of
     /// the plugin, as the engine calls a processor with an automation input. The cutting is
     /// here so that a plugin in a process of its own plays a whole sub-block in one round trip.
-    fn play(&mut self, block: Block<'_>, controls: &mut [Control; 4]) -> Played {
+    fn play(&mut self, block: Block<'_>, controls: &mut Controls) -> Played {
         let Block {
             events,
             lanes,
@@ -538,7 +547,7 @@ pub(crate) struct HostedPlugin {
     /// Where each control stands as the plugin last heard it, by [`Control::index`], so an
     /// `AllOff` puts back only what moved. Kept when the plugin changes: one started again keeps
     /// what it heard, and telling a new one "at rest" once more costs nothing.
-    controls: [Control; 4],
+    controls: Controls,
 }
 
 /// What the control side sends.
@@ -712,7 +721,7 @@ fn translate(
     events: &[Timed<NoteEvent>],
     start: usize,
     keys_down: &mut [bool; 128],
-    controls: &mut [Control; 4],
+    controls: &mut Controls,
 ) -> u64 {
     let mut dropped = 0;
     for timed in events {
@@ -783,7 +792,7 @@ fn send_control(
     plugin: &mut dyn Started,
     time: u32,
     control: Control,
-    controls: &mut [Control; 4],
+    controls: &mut Controls,
 ) -> bool {
     if !plugin.takes(control) {
         return true;
@@ -858,7 +867,7 @@ mod tests {
     struct Wrapper {
         plugin: Full,
         keys_down: [bool; 128],
-        controls: [Control; 4],
+        controls: Controls,
     }
 
     impl Wrapper {
@@ -1110,6 +1119,10 @@ mod tests {
             on(60),
             NoteEvent::Pedal(Pedal::new(127).expect("a pedal")),
             NoteEvent::Bend(bend(-4000)),
+            NoteEvent::Control {
+                controller: Controller::SOSTENUTO,
+                value: Amount::new(127).expect("down"),
+            },
             NoteEvent::ModWheel(Amount::new(90).expect("an amount")),
             NoteEvent::ModWheel(Amount::NONE),
         ];
@@ -1121,6 +1134,10 @@ mod tests {
                 PluginEvent::Off { key: 60 },
                 PluginEvent::Control(Control::Pedal(Pedal::UP)),
                 PluginEvent::Control(Control::Bend(Bend::MIDDLE)),
+                PluginEvent::Control(Control::Other {
+                    controller: Controller::SOSTENUTO,
+                    value: Amount::NONE
+                }),
             ]
         );
         // Everything is at rest now, so a second one sends nothing.

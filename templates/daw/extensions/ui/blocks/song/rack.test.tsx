@@ -11,6 +11,7 @@ const CATALOG = [
   offer("instrument.synth", "Synth", "Built-in", "notes"), offer("wavetable", "Wavetable", "Built-in", "notes"),
   offer("eq", "EQ", "Tone", "audio"), offer("compressor", "Compressor", "Dynamics", "audio"), offer("delay", "Delay", "Space", "audio"),
   offer("vst3:far", "Far", "Plugins", "audio", "This plugin did not load."),
+  offer("clap:voices", "Voices", "Plugins", "both"),
 ];
 const device = (name: string, tool: string) => ({ name, tool, state: {}, children: [] });
 const chainOf = (order: string[], off: string[] = [], tools: Record<string, string> = {}) =>
@@ -65,6 +66,8 @@ test("Add effect lists what takes sound, grouped, with what cannot be added grey
   const shown = rack(rich());
   const { memory, offers } = shown;
   expect(find("add-effect-wavetable")).toBeUndefined();
+  expect(find("add-effect-clap:voices")).toMatchObject({ label: "Voices" });
+  expect(find("slot-instrument-title-clap:voices")).toMatchObject({ label: "Voices" });
   expect(find("add-effect-vst3:far")).toMatchObject({ label: "Far" });
   expect(() => press("add-effect-vst3:far")).toThrow();
   press("add-effect-compressor");
@@ -172,7 +175,16 @@ test("the panel's strip names its pan and says the volume and pan at rest, with 
   expect(strip).toContain('"text":"Pan"');
   expect(strip).not.toContain('"reveal":true');
   rack(song([tapeOf("audio-1", [chainOf([])])]), "audio-1");
+  expect(find("clip-empty")).toBeUndefined();
   expect(find("input-audio-1", find("strip-audio-1"))).toMatchObject({ label: "Input of Audio 1", w: 64 });
+});
+
+test("the input stays visible and fixed while the track records", () => {
+  const rec = { ...device("rec", "recorder"), state: { channels: [1] }, facts: { taking: { from: 0 }, monitoring: true } };
+  rack(song([tapeOf("audio-1", [chainOf([]), rec])]), "audio-1");
+  expect(find("input-audio-1-0")).toBeUndefined();
+  expect(JSON.stringify(find("strip-audio-1"))).toContain('"text":"In 2"');
+  expect(find("monitor-audio-1")).toMatchObject({ value: true });
 });
 
 test("an audio clip's card draws its wave from the clip's own sound", () => {

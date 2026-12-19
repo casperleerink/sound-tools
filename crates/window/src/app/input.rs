@@ -70,6 +70,7 @@ impl State {
         let mut changed = !happened.is_empty();
         for happened in happened {
             let notice = match happened {
+                Happened::MonitoringChanged => None,
                 Happened::Notice(notice) => Some(notice),
                 Happened::Take(take) => (self.tools.as_mut()).and_then(|tools| {
                     (self.session).background(|project| tools.take(project, take))

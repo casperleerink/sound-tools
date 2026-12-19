@@ -133,12 +133,13 @@ const Head = ({ page, row }: { page: Page; row: Row }) => {
   const title = titleOf(each);
   const kind = kindOf(each, song.catalog);
   const chosen = chosenTrack(memory) === each.name;
+  const monitoring = each.tool === "tape" && each.children.some((child) => child.tool === "recorder" && child.facts.monitoring);
   const [isMuted, soloed, armed, colour] = [muted(each), song.state.solo.includes(each.name), memory.armed.includes(each.name), colourOf(each)];
   const [lanes, shown, renaming] = [lanesOf(each).length, memory.lanes.includes(each.name), memory.renaming === each.name];
   const keys = [song.shortcut("rename_track"), song.shortcut("delete_track")];
   const order = tracks.map((track) => track.name).join(" ");
   const key = `track-${each.name}`;
-  return memo(`head-${each.name}`, [title, kind, chosen, isMuted, soloed, armed, colour, row.top, lanes, shown, renaming, order, ...keys, each.children], () => (
+  return memo(`head-${each.name}`, [title, kind, chosen, isMuted, soloed, armed, monitoring, colour, row.top, lanes, shown, renaming, order, ...keys, each.children], () => (
     <row key={key} label={`Choose ${title}`} role="tab" value={chosen} hoverGroup place={[0, live.drag(key).dy.plus(row.top), HEAD - 1, 1]} opacity={live.drag(key).active.times(-0.4).plus(1)}
       pad={[2, 0]} gap={2} align="center" fill={chosen ? "selected" : undefined} hover="fill" border="border" borderSides={[0, 0, 1, 0]}
       drag={{ y: true }} onDragEnd={(p) => { const before = trackUnder(page, p.over); if (before) page.edits.tracks.moveBefore(each.name, before); }}
@@ -149,11 +150,14 @@ const Head = ({ page, row }: { page: Page; row: Row }) => {
       </row>
       <col grow={1} gap={1}>
         <row h={24} gap={2} align="center">
-          <row grow={1} gap={2} align="center"><Name page={page} each={each} title={title} />{armed && <InputLevel path={`${each.name}/rec`} title={title} />}</row>
+          <row grow={1} gap={2} align="center"><Name page={page} each={each} title={title} />{(armed || monitoring) && <InputLevel path={`${each.name}/rec`} title={title} />}</row>
           {each.tool === "tape" && <Quiet shown={armed || chosen}><Toggle id={`arm-${each.name}`} label={`Arm ${title}`} on={armed} color="danger" dot tip="Arm for recording" onToggle={() => page.edits.tracks.arm(each.name)} /></Quiet>}
         </row>
         <row h={24} gap={1} align="center">
-          <row grow={1}><text style="label" color="text-muted" opacity={isMuted ? DIM : 1} truncate>{kind}</text></row>
+          <row grow={1} gap={1} align="center">
+            {monitoring && <icon name="mic" size={14} color="sound" />}
+            <text style="label" color="text-muted" opacity={isMuted ? DIM : 1} truncate>{kind}</text>
+          </row>
           <Quiet shown={shown || chosen}><Toggle id={`lanes-${each.name}`} label={`Automation of ${title}`} icon="automation" on={shown} tip={lanes > 0 ? `Automation: ${lanes}` : "Automation"} onToggle={() => page.edits.lanes.show(each.name, !shown)} /></Quiet>
           <Quiet shown={isMuted || chosen}><Toggle id={`mute-${each.name}`} label={`Mute ${title}`} text="M" on={isMuted} color="warning" tip="Mute" onToggle={() => page.edits.tracks.mute(each.name)} /></Quiet>
           <Quiet shown={soloed || chosen}><Toggle id={`solo-${each.name}`} label={`Solo ${title}`} text="S" on={soloed} color="hot" tip="Solo" onToggle={() => page.edits.tracks.solo(each.name)} /></Quiet>

@@ -88,7 +88,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Sound Tools hears other apps when a project connects their sound.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Sound Tools records audio from the input you choose onto the tracks you arm.</string>
+	<string>Sound Tools uses your chosen input so you can hear live audio through effects and record on armed tracks.</string>
 </dict>
 </plist>
 PLIST

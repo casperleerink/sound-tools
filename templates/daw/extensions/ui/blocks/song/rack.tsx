@@ -23,7 +23,7 @@ const [FADER, CELL] = [SHORTEST_FADER, theme.size.cell];
 const [SEND, SEND_NAME, SEND_AMOUNT, SENDS] = [32, 64, 52, 5];
 /** The tools that take a sidechain: the rack offers what keys them. */
 const KEYED = new Set(["compressor", "gate", "vocoder"]);
-/** The channels of the input an audio track records, each alone and then the pair. */
+/** The audio track's input, each channel alone and then the pair. */
 const INPUTS = [{ text: "In 1", channels: [0] }, { text: "In 2", channels: [1] }, { text: "Both", channels: [0, 1] }];
 
 /**
@@ -55,9 +55,9 @@ export const Rack = ({ page, name }: RackProps) => {
 };
 
 /** The devices the window offers that take `takes`, group by group, a pick each. */
-const offered = (catalog: readonly Offer[], takes: Offer["takes"], here: string | null, pick: (key: string) => void): Group[] => {
+const offered = (catalog: readonly Offer[], takes: "notes" | "audio", here: string | null, pick: (key: string) => void): Group[] => {
   const groups = new Map<string, Offer[]>();
-  for (const offer of catalog.filter((each) => each.takes === takes)) groups.set(offer.group, [...(groups.get(offer.group) ?? []), offer]);
+  for (const offer of catalog.filter((each) => each.takes === takes || each.takes === "both")) groups.set(offer.group, [...(groups.get(offer.group) ?? []), offer]);
   return [...groups].map(([heading, offers]) => ({
     heading,
     items: offers.map((offer) => ({ key: offer.key, text: offer.name, detail: offer.detail, icon: offer.icon, ...(here === null ? {} : { checked: offer.key === here }), disabled: offer.unavailable, onPress: () => pick(offer.key) })),
@@ -88,7 +88,10 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
   const empty = !synth && order.length === 0 && each.tool !== "tape";
   return (
     <row gap={2} align="start">
-      {each.tool === "tape" && [clip !== null ? <RegionCard page={page} region={clip} /> : <NoClip />, <box w={1} h={CARD_HEIGHT} fill="border" />]}
+      {each.tool === "tape" && each.children.some((child) => child.tool === "region") && [
+        clip !== null ? <RegionCard page={page} region={clip} /> : <NoClip />,
+        <box w={1} h={CARD_HEIGHT} fill="border" />,
+      ]}
       {synth && (
         <Frame id="slot-instrument" title={deviceName(song.catalog, synth)}
           menu={{ label: `Instrument of ${titleOf(each)}`, items: offered(song.catalog, "notes", String(synth.tool), (key) => effects.replace(key)) }}>
@@ -98,7 +101,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
       {order.map((effect, at) => {
         const device = chain?.children.find((child) => child.name === effect);
         const tool = String(device?.tool ?? "");
-        const title = deviceName(song.catalog, { tool, state: device?.state });
+        const title = device ? deviceName(song.catalog, device) : "Effect";
         const moves: Item[] = order.length < 2 ? [] : [
           { key: "earlier", text: "Move earlier", icon: "arrow-left", keys: song.shortcut("effect_earlier"), disabled: at === 0 ? "" : null, onPress: () => (effects.choose(effect), effects.step(effect, -1)) },
           { key: "later", text: "Move later", icon: "arrow-right", keys: song.shortcut("effect_later"), disabled: at === order.length - 1 ? "" : null, onPress: () => (effects.choose(effect), effects.step(effect, 1)) },
@@ -128,7 +131,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
   );
 };
 
-/** The first card of an audio track while none of its regions is chosen alone. */
+/** A track with clips, none chosen alone. */
 const NoClip = () => (
   <Frame id="clip-empty" title="Clip">
     <col w={2 * CELL} h={CARD_HEIGHT - HEADER} pad={[4, 0]}>
@@ -174,17 +177,26 @@ const Side = ({ page, name, each }: { page: Page; name: string; each: Channel | 
   const title = each ? titleOf(each) : "Master";
   const rec = each?.tool === "tape" ? each.children.find((child) => child.name === "rec") : undefined;
   const channels = rec?.tool === "recorder" ? rec.state.channels.join() : "";
+  const input = Math.max(INPUTS.findIndex((choice) => choice.channels.join() === channels), 0);
   return (
     <col key={`side-${name}`} w={HEAD} h="full" pad={[3, 2]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
       <row w="full" h={HEADER} gap={2} align="center">
-        <Dot color={each && colourOf(each)} />
-        <text style="heading" color="text" truncate>{title}</text>
+        <row grow={1} gap={2} align="center">
+          <Dot color={each && colourOf(each)} />
+          <text style="heading" color="text" truncate>{title}</text>
+        </row>
+        {rec?.tool === "recorder" && (
+          <Toggle id={`monitor-${name}`} label={`Monitor ${title}`} text="Monitor" color="sound" on={rec.facts.monitoring}
+            tip="Hear the input through the effects. Use headphones to avoid feedback." onToggle={() => edits.tracks.monitor(name, !rec.facts.monitoring)} />
+        )}
       </row>
       <Strip page={page} name={name} height={FADER} full>
-        {each?.tool === "tape" && (
+        {each?.tool === "tape" && (rec?.tool === "recorder" && rec.facts.taking ? (
+          <text style="label" color="text-secondary">{INPUTS[input]!.text}</text>
+        ) : (
           <Select id={`input-${name}`} label={`Input of ${title}`} options={INPUTS.map(({ text }, at) => ({ value: at, text }))} w={CELL}
-            value={Math.max(INPUTS.findIndex((input) => input.channels.join() === channels), 0)} onChange={(at) => edits.tracks.input(name, INPUTS[at]!.channels)} />
-        )}
+            value={input} onChange={(at) => edits.tracks.input(name, INPUTS[at]!.channels)} />
+        ))}
         {each?.tool === "bus" && (
           <Toggle id={`pre-fader-${name}`} label={`Pre fader ${title}`} text="Pre" on={"pre_fader" in each.state && each.state.pre_fader} tip="The sends into this return take the sound before the tracks' faders" onToggle={() => edits.tracks.preFader(name)} />
         )}

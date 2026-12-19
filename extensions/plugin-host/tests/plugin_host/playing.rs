@@ -214,7 +214,6 @@ fn all_off_puts_the_wheel_back(format: PluginFormat, wheel: Wheel) {
     assert_eq!(right[511], rest, "{format:?} {wheel:?}");
 }
 
-/// A controller other than the wheels has no rest.
 #[test]
 fn another_controller_reaches_the_plugin_on_its_frame_and_all_off_leaves_it() {
     let wheel = Wheel::Controller;

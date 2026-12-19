@@ -65,7 +65,11 @@ fn opened(folder: tempfile::TempDir, devices: Devices, watched: bool) -> Opened 
         env!("CARGO_BIN_EXE_test-runtime"),
         [std::ffi::OsString::from(plugin_host::SCAN_ARGUMENT)],
     );
-    let plugins = Plugins::new(Vec::new(), scanner, ScanCache::none());
+    let plugins = Plugins::new(
+        vec![folder.path().join("plugins")],
+        scanner,
+        ScanCache::none(),
+    );
     let (mut project, extensions) =
         runtime::open_with_extensions(folder.path(), control, plugins.clone()).unwrap();
     let wakes = Arc::new(AtomicU64::new(0));
@@ -106,6 +110,7 @@ impl Opened {
         let happened = (self.input).poll(&mut self.project, &events, self.selected.as_ref());
         for happened in happened {
             match happened {
+                Happened::MonitoringChanged => {}
                 Happened::Notice(notice) => self.notices.push(notice),
                 Happened::Take(take) => {
                     let notice = self.tools.take(&mut self.project, take);
@@ -189,8 +194,18 @@ impl Opened {
     pub(crate) fn press(&mut self, instance: &str, key: &str) {
         let instance = id(instance);
         let shown = BTreeSet::from([instance.clone()]);
+        let facts = self
+            .project
+            .instances()
+            .filter_map(|(id, _)| {
+                let facts =
+                    sound_core::facts::of(&self.project, &sound_core::feeds::NoSources, id, None)?;
+                Some((id.clone(), facts.to_value()))
+            })
+            .collect();
         self.tools.show(Shown {
             instances: shown,
+            facts,
             ..Shown::default()
         });
         self.until("the view", |opened| {
