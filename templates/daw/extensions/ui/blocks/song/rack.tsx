@@ -73,12 +73,12 @@ const NotesFrom = ({ page, each, effect, title }: { page: Page; each: Channel; e
   const from = song.state.note_sources.find((source) => source.effect === `${name}/chain/${effect}`)?.from ?? name;
   const sources = [
     { value: name, text: "Keyboard", detail: "Live and recorded notes on this track" },
-    ...page.tracks.filter((track) => track.name !== name).map((track) => ({ value: track.name, text: titleOf(track) })),
+    ...page.tracks.filter((track) => track.name !== name).map((track) => ({ value: track.name, text: titleOf(track), detail: "Notes from clips only" })),
     { value: "", text: "Off" },
   ];
   const locked = song.memory.keyboard === name;
   return (
-    <col pad={[4, 2]} gap={2} border="border" borderSides={[0, 1, 0, 0]}>
+    <col pad={[4, 1]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
       <text style="label" color="text-secondary">Notes from</text>
       <Select id={`notes-from-${effect}`} label={`Notes from (${title})`} options={sources} w={2 * CELL} menuW={248}
         value={sources.some((source) => source.value === from) ? from : ""} onChange={(value) => edits.effects(name).notesFrom(effect, value === name ? null : value)} />

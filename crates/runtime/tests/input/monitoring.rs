@@ -100,6 +100,13 @@ fn a_live_mic_and_keyboard_play_through_the_effect_until_bypassed_or_rerouted() 
         assert!(song.loudest(128) > 0.5);
         song.press("song", "notes-from-fx-t00");
         assert_eq!(song.loudest(128), 0.0);
+        song.play_midi(62);
+        assert_eq!(song.loudest(128), 0.0);
+        let vocal = song.selected.replace(id("song/t00"));
+        song.settle();
+        song.play_midi(63);
+        assert_eq!(song.loudest(128), 0.0);
+        song.selected = vocal;
         song.start_playing();
         assert!(song.loudest(256) > 0.5);
         song.press("song", "notes-from-fx-");

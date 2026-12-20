@@ -62,7 +62,7 @@ export const song = tool({
         const from = source ? tracks.find((track) => track.name === source.from) : row;
         if (!from) continue;
         const to = { child: effect, notes: "notes" } as const;
-        connections.push({ from: { child: from.name, notes: "keyboard" }, to });
+        if (!source) connections.push({ from: { child: from.name, notes: "keyboard" }, to });
         for (const clip of from.children) {
           if (clip.tool === "timeline") connections.push({ from: { child: `${from.name}/${clip.name}` as const, notes: "notes" }, to });
         }
