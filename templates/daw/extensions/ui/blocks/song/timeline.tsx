@@ -3,7 +3,7 @@ import { lengthAt, lengthOf } from "../../../song/clips";
 import { colourOf, itemAt, muted, rowOfKey, titleOf, words } from "../../../song/model";
 import { cannotRender } from "../../../song/tracks";
 import { BAR, barStarts, BEAT, dragGrid, linesIn, placeOf, stepAt, type Runs } from "../../../song/time";
-import { clipsOf, GUTTER, holdsClips, laneGroups, PLANE, ROW, TIME, trackAt, trackY, type Page, type Row, type Track } from "../../../song/view";
+import { GUTTER, holdsClips, laneGroups, PLANE, ROW, rowAt, TIME, trackY, type Page, type Row, type Track } from "../../../song/view";
 import { Button } from "../../button";
 import { MenuList, type Item } from "../../menu";
 import { TextField } from "../../text-field";
@@ -44,9 +44,9 @@ export const Timeline = ({ page }: TimelineProps) => {
         <box w={GUTTER} h="full" />
         <box key={PLANE} label="Timeline" grow={1} h="full" plane={{ ...TIME, follow: live.playhead }} drag={{ x: true, y: true }}
           onPress={(p) => {
-            const row = rows.find((each) => p.y >= each.top && p.y < each.top + each.height);
+            const row = rowAt(rows, p.y);
             if (p.right) return;
-            if (p.clicks === 2 && row && holdsClips(row)) page.edits.clips.add({ x: p.x, y: trackAt(rows, p.y) });
+            if (p.clicks === 2 && row && holdsClips(row)) page.edits.clips.add({ x: p.x, y: row.index });
             else page.edits.clips.clear();
           }}
           onDragEnd={(p) => {
@@ -54,7 +54,7 @@ export const Timeline = ({ page }: TimelineProps) => {
             page.edits.clips.marquee({ ...p, y: from, dy: to - from });
           }}
           onDrop={(d) => {
-            const at = { x: d.x, y: trackAt(rows, d.y) };
+            const at = { x: d.x, y: rowAt(rows, d.y)?.index ?? -1 };
             if (d.parts.length > 0) page.edits.clips.dropNotes(d.parts, at);
             if (d.audio.length > 0) page.edits.clips.dropAudio(d.audio, at);
           }}>
@@ -78,7 +78,7 @@ export const Timeline = ({ page }: TimelineProps) => {
 
 /** How far the chosen may move as one: the earliest to tick 0, the top one to the first row and the bottom one to the last. */
 function boundsOf({ rows, song }: Page, chosen: ReadonlySet<string>) {
-  const tops = rows.flatMap((row) => (holdsClips(row) && [...chosen].some((key) => rowOfKey(key) === row.track.name && itemAt(song.children, key)?.tool === clipsOf(row)) ? [row.top] : []));
+  const tops = rows.flatMap((row) => (holdsClips(row) && [...chosen].some((key) => rowOfKey(key) === row.track.name && itemAt(song.children, key)?.tool === row.tool) ? [row.top] : []));
   const starts = [...chosen].flatMap((key) => itemAt(song.children, key)?.state.start ?? []);
   const last = rows.findLast(holdsClips)?.top ?? 0;
   return { start: starts.length === 0 ? 0 : Math.min(...starts), up: -Math.min(...tops, last), down: last - Math.max(...tops, 0) };
@@ -129,13 +129,13 @@ const SongGrid = ({ runs, end, height }: { runs: Runs; end: number; height: numb
  * The clips or the regions of one track on its row: one memo, so an edit of a clip draws its row
  * again and no other. The chosen move, copy and resize as one.
  */
-const TrackTime = ({ page, row, chosen, bounds, hint }: { page: Page; row: Row; chosen: ReadonlySet<string>; bounds: Bounds; hint: string }) => {
+const TrackTime = ({ page, row, chosen, bounds, hint }: { page: Page; row: Extract<Row, { kind: "track" | "notes" }>; chosen: ReadonlySet<string>; bounds: Bounds; hint: string }) => {
   const { song } = page;
   const { memory } = song;
   const track = row.track;
   const colour = colourOf(track);
   const tempo = song.clock.tempo_map;
-  const tool = clipsOf(row);
+  const tool = row.tool;
   const here = [...chosen].filter((key) => rowOfKey(key) === track.name && itemAt(song.children, key)?.tool === tool);
   const dim = muted(track) || !plays(track) ? DIM : 1;
   // How tall its lanes are under it, while they show: the chosen shade them too.
@@ -143,7 +143,7 @@ const TrackTime = ({ page, row, chosen, bounds, hint }: { page: Page; row: Row; 
   const keys = ["cut_clips", "copy_clips", "duplicate_clips", "delete_clips"].map((action) => song.shortcut(action)).join(" ");
   const quiet = memory.recording !== null || track.children.some((child) => child.tool === tool);
   const naming = memory.renamingClip !== null && rowOfKey(memory.renamingClip) === track.name ? memory.renamingClip : null;
-  return memo(row.kind === "notes" ? `note-time-${track.name}` : `time-${track.name}`, [track.children, colour, tempo, row.top, here, here.length > 0 ? bounds : null, here.length > 0 ? chosen.size : 0, memory.snap, dim, under, keys, quiet ? "" : hint, naming], () => (
+  return memo(row.kind === "notes" ? `note-time-${track.name}` : `time-${track.name}`, [track.children, colour, tempo, row.top, row.index, here, here.length > 0 ? bounds : null, here.length > 0 ? chosen.size : 0, memory.snap, dim, under, keys, quiet ? "" : hint, naming], () => (
     <box>
       <box place={[0, row.top, page.end, 1]} border="border" borderSides={[0, 0, 1, 0]} />
       {!quiet && hint !== "" && (
@@ -156,8 +156,8 @@ const TrackTime = ({ page, row, chosen, bounds, hint }: { page: Page; row: Row; 
         const key = `${track.name}/${item.name}`;
         // An audio clip whose file is not there is two bars long, to say why it is silent.
         const length = item.tool === "timeline" ? lengthOf(item.state) : Math.max(lengthAt({ children: [track], clock: { tempo_map: tempo } }, key), lostOf(item) === null ? 1 : 2 * BAR);
-        return [<Item page={page} track={track} itemKey={key} name={item.tool === "timeline" ? item.state.title || "" : item.state.asset.replace(/\.[^.]+$/, "")} region={item.tool === "region" ? item : undefined} start={item.state.start} length={length}
-          notes={item.tool === "timeline" ? item.state.notes : []} top={row.top} under={under} chosen={chosen.has(key)} bounds={bounds} colour={colour} dim={dim} />];
+        return [<Item page={page} row={row} itemKey={key} name={item.tool === "timeline" ? item.state.title || "" : item.state.asset.replace(/\.[^.]+$/, "")} region={item.tool === "region" ? item : undefined} start={item.state.start} length={length}
+          notes={item.tool === "timeline" ? item.state.notes : []} under={under} chosen={chosen.has(key)} bounds={bounds} colour={colour} dim={dim} />];
       })}
       <Take page={page} track={track} top={row.top} notes={row.kind === "notes"} />
     </box>
@@ -172,14 +172,13 @@ const plays = (track: Track) => {
 
 type ItemProps = {
   page: Page;
-  track: Track;
+  row: Row;
   itemKey: string;
   name: string;
   region?: Region;
   start: number;
   length: number;
   notes: readonly { start: number; length: number; pitch: number }[];
-  top: number;
   under: number;
   chosen: boolean;
   bounds: Bounds;
@@ -192,7 +191,8 @@ type ItemProps = {
  * opens a clip's notes, a drag moves the chosen on the snap (Cmd: free, Alt: a copy, the original
  * staying), its edges resize the chosen clips, a right press opens its menu.
  */
-const Item = ({ page, track, itemKey: key, name, region, start, length, notes, top, under, chosen, bounds, colour, dim }: ItemProps) => {
+const Item = ({ page, row, itemKey: key, name, region, start, length, notes, under, chosen, bounds, colour, dim }: ItemProps) => {
+  const { track, top } = row;
   const { memory } = page.song;
   const moved = live.drag(chosen ? MOVE : `clip-${key}`);
   const [end, begin] = [live.drag(RESIZE), live.drag(RESIZE_START)];
@@ -220,7 +220,8 @@ const Item = ({ page, track, itemKey: key, name, region, start, length, notes, t
         onMove={(p) => {
           const { rows, edits } = page;
           if (!memory.selected.includes(key)) edits.clips.choose([key]);
-          edits.clips.move({ dx: p.dx, dy: trackAt(rows, top + p.dy + 0.5) - trackAt(rows, top), alt: p.alt });
+          const destination = rowAt(rows, top + p.dy + 0.5) ?? row;
+          edits.clips.move({ dx: p.dx, dy: destination.index - row.index, alt: p.alt });
         }}>
         {notes.length > 0 && <Miniature itemKey={key} chosen={chosen} notes={notes} start={start} top={top} length={length} titled={name !== ""} colour={colour} />}
         {memory.renamingClip === key ? (

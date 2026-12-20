@@ -5,7 +5,7 @@ import type { Dropped, FilledStateOfTool, Frozen, Pointer, StateOfTool } from ".
 import { noteName, type tape } from "../tape";
 import { freeName, splitTarget, type track } from "../track";
 import { emptied, laid, laneAt, lift, type AutomationPoint } from "./lanes";
-import { isRow, isTape, itemAt, nameFrom, ordered, rowOfKey, showsNotes, type Child, type Draft, type Song } from "./model";
+import { clipRows, isRow, isTape, itemAt, nameFrom, ordered, rowOfKey, type Child, type ClipRow, type Draft, type Song } from "./model";
 import { BAR, barAt, BEAT, cellOf, nearestOf, stepAt, stepped, ticksAcross } from "./time";
 import { addAudioTrack, addInstrumentTrack } from "./tracks";
 
@@ -64,12 +64,12 @@ export function spanOf(song: Song, keys: readonly string[]) {
   return spans.length === 0 ? undefined : { from: Math.min(...spans.map((each) => each.from)), to: Math.max(...spans.map((each) => each.to)) };
 }
 
-/** Every clip and region, `row/name`, by its row's order. */
-export const itemsIn = (song: Song, visibleOnly = false) =>
-  ordered(song.children.filter(isRow), song.state.order).flatMap((track) => {
-    const notes = !visibleOnly || track.tool === "track" || showsNotes(track, song.memory);
-    return track.children.flatMap((child) => child.tool === "region" || (notes && child.tool === "timeline") ? [`${track.name}/${child.name}`] : []);
-  });
+const tracksOf = (song: Song) => ordered(song.children.filter(isRow), song.state.order);
+const rowsOf = (song: Song) => clipRows(tracksOf(song), song.memory);
+const itemsOf = ({ track, tool }: ClipRow) => track.children.flatMap((item) => item.tool === tool ? [{ key: `${track.name}/${item.name}`, start: item.state.start }] : []);
+
+export const itemsIn = (song: Song) =>
+  tracksOf(song).flatMap((track) => track.children.flatMap((item) => item.tool === "timeline" || item.tool === "region" ? [`${track.name}/${item.name}`] : []));
 
 /**
  * Tells the window what the composer works on: the first chosen clip or region, else the track,
@@ -141,15 +141,6 @@ function shiftLanes(clip: Clip, by: number) {
 /** A copy of a record to change. */
 export const copyOf = <T>(state: Frozen<T>) => structuredClone(state) as T;
 
-type ClipRow = { name: string; tool: "timeline" | "region" };
-const clipRows = ({ children, state, memory }: Song): ClipRow[] =>
-  ordered(children.filter(isRow), state.order).flatMap<ClipRow>((track) => {
-    const name = track.name;
-    if (track.tool === "track") return [{ name, tool: "timeline" }];
-    const audio = { name, tool: "region" } as const;
-    return showsNotes(track, memory) ? [audio, { name, tool: "timeline" }] : [audio];
-  });
-
 type Taken = {
   row: number;
   track: string;
@@ -175,7 +166,7 @@ export function take(song: Pick<Song, "children" | "clock">, rows: readonly Clip
       const line = points?.tool === "lane" ? lift(points.state.points, points.state.scale, start, end) : null;
       return line && points?.tool === "lane" ? [{ target, scale: points.state.scale, points: line }] : [];
     });
-    const row = rows.findIndex((row) => row.name === track && row.tool === child.tool);
+    const row = rows.findIndex((row) => row.track.name === track && row.tool === child.tool);
     return row < 0 ? [] : [{ row, track, name: child.name, item, length: end - start, lines }];
   });
 }
@@ -227,7 +218,7 @@ type Placed = NonNullable<ReturnType<typeof placing>>;
 export function putTaken({ children }: Draft, placed: Placed): string[] {
   const keys: string[] = [];
   for (const { each, row, start } of placed) {
-    const owner = children.find((child) => child.name === row.name);
+    const owner = children.find((child) => child.name === row.track.name);
     if (owner?.tool !== "track" && owner?.tool !== "tape") continue;
     let name: string;
     if (each.item.tool === "timeline") name = putNotes(owner, each.name, { ...each.item.state, start });
@@ -261,13 +252,13 @@ export function putTaken({ children }: Draft, placed: Placed): string[] {
  * the automation under them, as one undo step. The keys of where they are after.
  */
 export function moveItems(song: Song, keys: readonly string[], ticks: number, dy: number, copy: boolean): string[] {
-  const rows = clipRows(song);
+  const rows = rowsOf(song);
   const taken = take(song, rows, keys);
   const dx = Math.max(ticks, -Math.min(...taken.map((each) => each.item.state.start)));
   if (dx === 0 && dy === 0 && !copy) return [...keys];
   const rowOf = new Map(taken.map((each) => [each, rows[each.row + dy]?.tool === each.item.tool ? each.row + dy : each.row]));
   // A volume and a pan go along to any track, a lane of a device only on its own.
-  const goes = (each: Taken, target: string) => target.startsWith("mix.") || rows[rowOf.get(each) ?? -1]?.name === each.track;
+  const goes = (each: Taken, target: string) => target.startsWith("mix.") || rows[rowOf.get(each) ?? -1]?.track.name === each.track;
   const placed = placing(rows, taken, (each) => ({ row: rowOf.get(each) ?? each.row, start: each.item.state.start + dx }));
   if (!placed) return [...keys];
   let after = [...keys];
@@ -321,7 +312,7 @@ type Parts = Dropped["parts"];
 /** What a view and the keys do to the clips and regions of the song: each change one undo step. */
 export const clipEdits = (song: Song) => {
   const { memory } = song;
-  const rows = () => clipRows(song);
+  const rows = () => rowsOf(song);
   const tick = () => Math.round(song.clock.tick);
   const runs = () => song.clock.tempo_map.time_signatures;
   return {
@@ -359,13 +350,13 @@ export const clipEdits = (song: Song) => {
       if (row?.tool !== "timeline") return choose(song, []);
       const start = cellOf(runs(), p.x, memory.snap);
       const { start: from, end } = barAt(runs(), start);
-      const added = addClip(song, row.name, start, end - from || BAR);
+      const added = addClip(song, row.track.name, start, end - from || BAR);
       if (added) choose(song, [added]);
     },
     /** Adds a clip at the playhead, on the track of the first chosen clip, else on the chosen track: as long as the bar it is in. */
     addAtPlayhead(): boolean {
       const name = memory.selected[0] === undefined ? memory.track : rowOfKey(memory.selected[0]);
-      if (name === null || !rows().some((row) => row.name === name && row.tool === "timeline")) return false;
+      if (name === null || !rows().some((row) => row.track.name === name && row.tool === "timeline")) return false;
       const start = cellOf(runs(), tick(), memory.snap);
       const { start: from, end } = barAt(runs(), start);
       const added = addClip(song, name, start, end - from || BAR);
@@ -391,12 +382,7 @@ export const clipEdits = (song: Song) => {
       const [top, bottom] = [Math.min(p.y, p.y + p.dy), Math.max(p.y, p.y + p.dy)];
       const inside = rows().flatMap((row, index) => {
         if (index + 1 <= top || index >= bottom) return [];
-        const owner = song.children.find((child) => child.name === row.name);
-        const items = owner && isRow(owner) ? owner.children.filter((child) => child.tool === row.tool) : [];
-        return items.map((item) => `${row.name}/${item.name}`).filter((key) => {
-          const start = itemAt(song.children, key)?.state.start ?? 0;
-          return start < right && start + lengthAt(song, key) > left;
-        });
+        return itemsOf(row).flatMap(({ key, start }) => start < right && start + lengthAt(song, key) > left ? [key] : []);
       });
       choose(song, [...(p.shift || p.cmd ? memory.selected : []), ...inside]);
     },
@@ -426,7 +412,7 @@ export const clipEdits = (song: Song) => {
       const all = rows();
       const first = memory.selected[0] === undefined ? memory.track : rowOfKey(memory.selected[0]);
       const tool = clipboard.find((item) => item.row === 0)?.item.tool;
-      const top = first === null ? 0 : all.findIndex((row) => row.name === first && row.tool === tool);
+      const top = first === null ? 0 : all.findIndex((row) => row.track.name === first && row.tool === tool);
       const placed = top < 0 ? null : placing(all, clipboard, (each) => ({ row: top + each.row, start: tick() + each.item.state.start }));
       if (!placed) return true;
       let pasted: string[] = [];
@@ -454,24 +440,19 @@ export const clipEdits = (song: Song) => {
     /** Chooses the clip or region after or before the chosen one on its track; with none chosen, the first or the last of the chosen track, or of the first. */
     step(by: -1 | 1): boolean {
       const chosen = memory.selected[0];
-      const row = chosen === undefined ? (memory.track ?? rows()[0]?.name) : rowOfKey(chosen);
-      const owner = song.children.find((child) => child.name === row);
-      if (!owner || !isRow(owner)) return false;
-      const lane = chosen === undefined ? undefined : itemAt(song.children, chosen)?.tool;
-      const notes = owner.tool === "track" || showsNotes(owner, memory);
-      const items = owner.children.flatMap((child) => {
-        if (lane && child.tool !== lane) return [];
-        return child.tool === "region" || (notes && child.tool === "timeline") ? [child] : [];
-      }).sort((a, b) => a.state.start - b.state.start);
-      const at = items.findIndex((item) => `${row}/${item.name}` === chosen);
+      const all = rows();
+      const name = chosen === undefined ? (memory.track ?? all[0]?.track.name) : rowOfKey(chosen);
+      const tool = chosen === undefined ? undefined : itemAt(song.children, chosen)?.tool;
+      const items = all.filter((row) => row.track.name === name && (!tool || row.tool === tool)).flatMap(itemsOf).sort((a, b) => a.start - b.start);
+      const at = items.findIndex((item) => item.key === chosen);
       const next = items[at < 0 ? (by > 0 ? 0 : items.length - 1) : Math.min(Math.max(at + by, 0), items.length - 1)];
-      if (!next || row === undefined) return false;
-      choose(song, [`${row}/${next.name}`]);
+      if (!next) return false;
+      choose(song, [next.key]);
       return true;
     },
     /** Chooses every clip and region. */
     all() {
-      choose(song, itemsIn(song, true));
+      choose(song, rows().flatMap(itemsOf).map((item) => item.key));
     },
     /** Gives the clip `key` the title `title`. */
     rename(key: string, title: string) {
@@ -482,8 +463,8 @@ export const clipEdits = (song: Song) => {
     dropAudio(audio: readonly string[], p: Pick<Pointer, "x" | "y">) {
       if (audio.length === 0) return;
       const all = rows();
-      const target = all[Math.floor(p.y)]?.name;
-      const owner = all.find((row) => row.name === target && row.tool === "region") ?? all.find((row) => row.tool === "region");
+      const target = all[Math.floor(p.y)]?.track;
+      const owner = target?.tool === "tape" ? target : all.find((row) => row.tool === "region")?.track;
       const start = nearestOf(runs(), p.x, BEAT);
       const added: string[] = [];
       song.update("Add audio", (draft) => {
@@ -507,7 +488,7 @@ export const clipEdits = (song: Song) => {
       const start = cellOf(runs(), p.x, memory.snap);
       let added: string[] = [];
       song.update("Import notes", (draft) => {
-        const owner = draft.children.find((child) => child.name === row?.name);
+        const owner = draft.children.find((child) => child.name === row?.track.name);
         const [only] = parts;
         const placed = ({ name: _, ...timeline }: Parts[number]) => ({ ...timeline, start });
         if (owner && isRow(owner) && only && parts.length === 1) {

@@ -112,8 +112,16 @@ export type RowKind = { name: string; tool: "track" | "tape" };
 /** The rows of the timeline, tracks and audio tracks, in `order`. */
 export const rowsOf = (children: readonly { name: string; tool: unknown }[], order: readonly string[]): RowKind[] =>
   ordered(children.flatMap(({ name, tool }) => (tool === "track" || tool === "tape" ? [{ name, tool }] : [])), order);
-export const showsNotes = (track: Extract<Child, Rows>, memory: Pick<Memory, "noteLanes">) =>
-  track.tool === "tape" && (memory.noteLanes[track.name] ?? track.children.some((child) => child.tool === "timeline"));
+type Track = Extract<Child, Rows>;
+export type ClipRow<T = Track> = { track: T; kind: "track" | "notes"; tool: "region" | "timeline" };
+
+export function clipRows<T extends Track>(tracks: readonly T[], memory: Pick<Memory, "noteLanes">): ClipRow<T>[] {
+  return tracks.flatMap<ClipRow<T>>((track) => {
+    const main: ClipRow<T> = { track, kind: "track", tool: track.tool === "tape" ? "region" : "timeline" };
+    const notes = track.tool === "tape" && (memory.noteLanes[track.name] ?? track.children.some((child) => child.tool === "timeline"));
+    return notes ? [main, { track, kind: "notes", tool: "timeline" }] : [main];
+  });
+}
 
 /** The colours a track can have, in the order new tracks take them; the theme names each. */
 export const PALETTE = [
