@@ -149,11 +149,11 @@ type Taken = {
   length: number;
   lines: { target: string; scale: Scale; points: AutomationPoint[] }[];
 };
-/** What cut and copy keep: the clips and the regions, their starts from the earliest and their rows from the top. */
-export type Clipboard = Taken[];
+export type Clipboard = { each: Taken; offset: number; start: number }[];
+type Placed = { each: Taken; track: string; start: number };
 
 /** The clips and the regions `keys` names, `row/name`, with the automation under each. */
-export function take(song: Pick<Song, "children" | "clock">, rows: readonly ClipRow[], keys: Iterable<string>): Taken[] {
+function take(song: Pick<Song, "children" | "clock">, rows: readonly ClipRow[], keys: Iterable<string>): Taken[] {
   return [...keys].flatMap((key) => {
     const track = rowOfKey(key);
     const owner = song.children.find((child) => child.name === track);
@@ -169,13 +169,6 @@ export function take(song: Pick<Song, "children" | "clock">, rows: readonly Clip
     const row = rows.findIndex((row) => row.track.name === track && row.tool === child.tool);
     return row < 0 ? [] : [{ row, track, name: child.name, item, length: end - start, lines }];
   });
-}
-
-/** `taken` as the clipboard keeps it: from the earliest start and the top row. */
-function clipboardOf(taken: readonly Taken[]): Clipboard | null {
-  if (taken.length === 0) return null;
-  const [from, top] = [Math.min(...taken.map((each) => each.item.state.start)), Math.min(...taken.map((each) => each.row))];
-  return taken.map((each) => ({ ...each, row: each.row - top, item: { ...each.item, state: { ...each.item.state, start: each.item.state.start - from } } }) as Taken);
 }
 
 /** Takes `taken` out of the song, and the lines each took that `goes` says go along: each lane straight between the edges of where it was. */
@@ -196,29 +189,15 @@ function removeTaken({ children }: Draft, taken: readonly Taken[], goes: (each: 
 }
 
 /**
- * Where each of `taken` lands: on the row and at the start `where` gives, a row past the last on
- * the last. `null` when one would land on a row that holds the other kind: a clip goes on a
- * track, a region on an audio track.
- */
-export function placing(rows: readonly ClipRow[], taken: readonly Taken[], where: (each: Taken) => { row: number; start: number }) {
-  const placed = taken.map((each) => {
-    const { row, start } = where(each);
-    return { each, row: rows[Math.min(Math.max(row, 0), rows.length - 1)], start: Math.max(Math.round(start), 0) };
-  });
-  return placed.every(({ each, row }) => row?.tool === each.item.tool) ? (placed as { each: Taken; row: ClipRow; start: number }[]) : null;
-}
-type Placed = NonNullable<ReturnType<typeof placing>>;
-
-/**
  * Puts copies of what `placed` places in the song, with the lines they took over what each lane
  * had there: a volume or a pan on any row, a lane of a device on its own track only, as the
  * device is the track's. A row with no lane for a volume or a pan gets one, at its fader around
  * what lands. The keys of the copies.
  */
-export function putTaken({ children }: Draft, placed: Placed): string[] {
+function putTaken({ children }: Draft, placed: readonly Placed[]): string[] {
   const keys: string[] = [];
-  for (const { each, row, start } of placed) {
-    const owner = children.find((child) => child.name === row.track.name);
+  for (const { each, track, start } of placed) {
+    const owner = children.find((child) => child.name === track);
     if (owner?.tool !== "track" && owner?.tool !== "tape") continue;
     let name: string;
     if (each.item.tool === "timeline") name = putNotes(owner, each.name, { ...each.item.state, start });
@@ -246,21 +225,27 @@ export function putTaken({ children }: Draft, placed: Placed): string[] {
   return keys;
 }
 
-/**
- * Moves the clips and regions `keys` names by `ticks` and `dy` rows, the earliest stopping at
- * tick 0, each onto its own row where that row holds the other kind, or copies them there, with
- * the automation under them, as one undo step. The keys of where they are after.
- */
+function destinations(rows: readonly ClipRow[], taken: readonly Taken[], dy: number) {
+  const tracks = new Map<string, string>();
+  for (const each of taken) {
+    const row = rows[each.row + dy];
+    if (row?.tool !== each.item.tool) return null;
+    const previous = tracks.get(each.track);
+    if (previous !== undefined && previous !== row.track.name) return null;
+    tracks.set(each.track, row.track.name);
+  }
+  return tracks;
+}
+
 export function moveItems(song: Song, keys: readonly string[], ticks: number, dy: number, copy: boolean): string[] {
   const rows = rowsOf(song);
   const taken = take(song, rows, keys);
   const dx = Math.max(ticks, -Math.min(...taken.map((each) => each.item.state.start)));
-  if (dx === 0 && dy === 0 && !copy) return [...keys];
-  const rowOf = new Map(taken.map((each) => [each, rows[each.row + dy]?.tool === each.item.tool ? each.row + dy : each.row]));
-  // A volume and a pan go along to any track, a lane of a device only on its own.
-  const goes = (each: Taken, target: string) => target.startsWith("mix.") || rows[rowOf.get(each) ?? -1]?.track.name === each.track;
-  const placed = placing(rows, taken, (each) => ({ row: rowOf.get(each) ?? each.row, start: each.item.state.start + dx }));
-  if (!placed) return [...keys];
+  const moved = dy === 0 ? null : destinations(rows, taken, dy);
+  if (dx === 0 && !moved && !copy) return [...keys];
+  const destination = (each: Taken) => moved?.get(each.track) ?? each.track;
+  const goes = (each: Taken, target: string) => target.startsWith("mix.") || destination(each) === each.track;
+  const placed = taken.map((each) => ({ each, track: destination(each), start: each.item.state.start + dx }));
   let after = [...keys];
   song.update(copy ? "Copy clips" : "Move clips", (draft) => {
     if (!copy) removeTaken(draft, taken, goes);
@@ -388,13 +373,22 @@ export const clipEdits = (song: Song) => {
     },
     /** Cut, copy, duplicate or delete the chosen: a duplicate goes right after them and is chosen; a cut takes the automation under them, a delete leaves it. */
     command(command: ClipCommand): boolean {
-      const taken = take(song, rows(), memory.selected);
+      const tracks = tracksOf(song);
+      const all = clipRows(tracks, memory);
+      const taken = take(song, all, memory.selected);
       if (taken.length === 0) return false;
-      if (command === "cut" || command === "copy") memory.clipboard = clipboardOf(taken);
+      const from = Math.min(...taken.map((each) => each.item.state.start));
+      if (command === "cut" || command === "copy") {
+        const names = tracks.map((track) => track.name);
+        const top = Math.min(...taken.map((each) => names.indexOf(each.track)));
+        memory.clipboard = taken.map((each) => ({ each, offset: names.indexOf(each.track) - top, start: each.item.state.start - from }));
+        if (command === "cut") {
+          for (const each of taken) if (all[each.row]?.kind === "notes") memory.noteLanes[each.track] = true;
+        }
+      }
       if (command === "duplicate") {
-        const span = Math.max(...taken.map((each) => each.item.state.start + each.length)) - Math.min(...taken.map((each) => each.item.state.start));
-        const placed = placing(rows(), taken, (each) => ({ row: each.row, start: each.item.state.start + span }));
-        if (!placed) return true;
+        const span = Math.max(...taken.map((each) => each.item.state.start + each.length)) - from;
+        const placed = taken.map((each) => ({ each, track: each.track, start: each.item.state.start + span }));
         let copies: string[] = [];
         song.update("Duplicate clips", (draft) => (copies = putTaken(draft, placed)));
         choose(song, copies);
@@ -405,16 +399,20 @@ export const clipEdits = (song: Song) => {
       }
       return true;
     },
-    /** Pastes at the playhead: the top one on the track of the first chosen, else the chosen track, else the first; the rest keep their rows under it. */
     paste(): boolean {
       const clipboard = memory.clipboard;
       if (!clipboard) return false;
-      const all = rows();
+      const tracks = tracksOf(song);
+      const all = clipRows(tracks, memory);
       const first = memory.selected[0] === undefined ? memory.track : rowOfKey(memory.selected[0]);
-      const tool = clipboard.find((item) => item.row === 0)?.item.tool;
-      const top = first === null ? 0 : all.findIndex((row) => row.track.name === first && row.tool === tool);
-      const placed = top < 0 ? null : placing(all, clipboard, (each) => ({ row: top + each.row, start: tick() + each.item.state.start }));
-      if (!placed) return true;
+      const top = first === null ? 0 : tracks.findIndex((track) => track.name === first);
+      if (top < 0) return true;
+      const placed: Placed[] = [];
+      for (const { each, offset, start } of clipboard) {
+        const track = tracks[Math.min(top + offset, tracks.length - 1)];
+        if (!track || !all.some((row) => row.track === track && row.tool === each.item.tool)) return true;
+        placed.push({ each, track: track.name, start: tick() + start });
+      }
       let pasted: string[] = [];
       song.update("Paste clips", (draft) => (pasted = putTaken(draft, placed)));
       choose(song, pasted);
@@ -432,8 +430,7 @@ export const clipEdits = (song: Song) => {
       if (memory.selected.length === 0) return false;
       const all = rows();
       const taken = take(song, all, memory.selected);
-      const fits = (by: number) => taken.every((each) => all[each.row + by]?.tool === each.item.tool);
-      const by = all.map((_, times) => step * (times + 1)).find(fits);
+      const by = all.map((_, times) => step * (times + 1)).find((dy) => destinations(all, taken, dy));
       if (by !== undefined) choose(song, moveItems(song, memory.selected, 0, by, false));
       return true;
     },

@@ -72,6 +72,23 @@ test("pasting notes needs the notes lane, and closing it keeps those notes out o
   expect(f.memory.selected).toEqual(["audio-1/r", "t00/c00"]);
 });
 
+test("cut, paste and drag keep a vocal and its last notes clip on one track", () => {
+  const f = fakeSong({ children: [tapeOf("audio-1", [regionOf("voice", 0, 2), clipOf("notes-keys", 0, BAR)]), trackOf("t00")] });
+  const { clips } = editsOf(f.song);
+  clips.all();
+  clips.command("cut");
+  f.clock.tick = BAR;
+  clips.paste();
+  expect(starts(f.self, "audio-1")).toEqual([BAR, BAR]);
+  clips.move({ dx: 0, dy: 1, alt: false });
+  expect(starts(f.self, "audio-1")).toEqual([BAR, BAR]);
+  clips.choose(["audio-1/notes-keys"]);
+  clips.command("cut");
+  f.clock.tick = 2 * BAR;
+  clips.paste();
+  expect(starts(f.self, "audio-1")).toEqual([BAR, 2 * BAR]);
+});
+
 test("a region dragged with alt is copied and the original stays; up a row it stays on its own kind", () => {
   const f = fakeSong({ children: [trackOf("t00"), tapeOf("audio-1", [regionOf("r", 0, 2)])] });
   const { clips } = editsOf(f.song);
