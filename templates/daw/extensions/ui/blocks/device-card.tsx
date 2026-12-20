@@ -140,8 +140,7 @@ export const Frame = ({ id, title, menu, on = true, onPower, onRemove, end, chos
       {menu && <MenuList id={`${id}-menu`} label={menu.label} items={menu.items} notes={menu.notes} w={280} open="menu" />}
     </row>
     {/* A card taller than the rest, such as a project's own view, scrolls inside its frame. */}
-    <box h={BODY - PAD} scroll="y" opacity={on ? 1 : 0.4}>{children}</box>
-    <box h={PAD} />
+    <box h={BODY} scroll="y" opacity={on ? 1 : 0.4}>{children}</box>
   </col>
 );
 
