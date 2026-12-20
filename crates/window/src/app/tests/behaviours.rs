@@ -7,7 +7,7 @@ const ICONS: &str = r#"import { h, input, tool } from "./sdk";
 export const icons = tool({
   name: "icons", title: "Icons", when: "Never", doc: "Icons.", state: {}, sound: () => input,
   view: () => (
-    <row gap={2}>
+    <row gap={8}>
       <icon name="plus" />
       {/* @ts-expect-error: not yet a file */}
       <icon name="sparkle" size={24} color="sound" />
@@ -76,7 +76,7 @@ export const rename = tool({
   name: "rename", title: "Rename", when: "Never", doc: "Rename.", state: { name: text({ default: "Bass" }), left: number({ min: 0, max: 99, default: 0 }) }, sound: () => input,
   memory: () => ({ renaming: false }),
   view: (self, { memory, update }) => (
-    <row gap={2}>
+    <row gap={8}>
       <row key="track" label="Track" w={120} h={24} onPress={() => (memory.renaming = true)}>
         {memory.renaming
           ? <field key="rename" label="Name" value={self.state.name} focus w={120} onCommit={(name) => {
@@ -293,10 +293,10 @@ const PADS: &str = r#"import { h, input, tool } from "./sdk";
 export const pads = tool({
   name: "pads", title: "Pads", when: "Never", doc: "Pads.", state: {}, sound: () => input,
   view: () => (
-    <row gap={4}>
-      <col key="grid" label="Pads" role="grid" group gap={1}>
+    <row gap={16}>
+      <col key="grid" label="Pads" role="grid" group gap={4}>
         {[0, 1].map((r) => (
-          <row gap={1}>
+          <row gap={4}>
             {[0, 1, 2].map((c) => <box key={`p${r}${c}`} label={`Pad ${r}${c}`} role="gridcell" w={24} h={24} fill="fill" onPress={() => {}} />)}
           </row>
         ))}

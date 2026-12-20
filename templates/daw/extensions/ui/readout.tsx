@@ -7,7 +7,7 @@ export type ReadoutProps = { id: string; label: string; text: string; span?: num
 export const Readout = ({ id, label, text, span, value, unit, digits }: ReadoutProps) => (
   <Cell text={text} span={span}>
     <row key={id} label={label} value={value} h={24} align="center">
-      {typeof value === "string" ? <text style="number" color="text">{value}</text> : unit ? <text style="number" color="text" live={value} unit={unit} /> : <text style="number" color="text" live={value} digits={digits ?? 1} />}
+      {typeof value === "string" ? <text style="value">{value}</text> : unit ? <text style="value" live={value} unit={unit} /> : <text style="value" live={value} digits={digits ?? 1} />}
     </row>
   </Cell>
 );

@@ -37,7 +37,7 @@ export const Heads = ({ page }: HeadsProps) => {
         ))}
         {laneGroups(rows).map((lanes) => <LaneHeads page={page} rows={lanes} />)}
         {tracks.length > 0 && (
-          <row place={[0, height, HEAD - 1, 1]} pad={[1, 0]} align="center">
+          <row place={[0, height, HEAD - 1, 1]} pad={[4, 0]} align="center">
             <Button id="add-track" label="Add track" text="Add track" icon="plus" variant="ghost" size="sm" onPress={() => page.edits.tracks.add("instrument")} />
             <Button id="add-track-kind" label="Add a track of a kind" icon="chevron-down" variant="ghost" size="sm" tip="Add an instrument, audio or return track">
               <MenuList id="add-track-kind" label="Add a track of a kind" items={kinds(page)} w={240} />
@@ -47,8 +47,8 @@ export const Heads = ({ page }: HeadsProps) => {
       </box>
       {returns.length > 0 && (
         <col w="full" border="border" borderSides={[1, 0, 0, 0]}>
-          <row w="full" h={LOW_ROW} pad={2} gap={1} align="center">
-            <row key="returns-header" label={memory.returnsOpen ? "Fold the returns" : "Show the returns"} role="button" grow={1} h={LOW_ROW - 8} pad={[1, 0]} gap={1} align="center" radius="md" hover="fill" onPress={() => (memory.returnsOpen = !memory.returnsOpen)}>
+          <row w="full" h={LOW_ROW} pad={8} gap={4} align="center">
+            <row key="returns-header" label={memory.returnsOpen ? "Fold the returns" : "Show the returns"} role="button" grow={1} h={LOW_ROW - 8} pad={[4, 0]} gap={4} align="center" radius="md" hover="fill" onPress={() => (memory.returnsOpen = !memory.returnsOpen)}>
               <icon name={memory.returnsOpen ? "chevron-down" : "chevron-right"} size={12} color="text-muted" />
               <text style="label" color="text">Returns</text>
               <text style="label" color="text-muted">{returns.length}</text>
@@ -152,7 +152,7 @@ const Head = ({ page, row }: { page: Page; row: Row }) => {
   const key = `track-${each.name}`;
   return memo(`head-${each.name}`, [title, kind, chosen, isMuted, soloed, armed, monitoring, locked, notes, colour, row.top, lanes, shown, renaming, order, ...keys, each.children], () => (
     <row key={key} label={`Choose ${title}`} role="tab" value={chosen} hoverGroup place={[0, live.drag(key).dy.plus(row.top), HEAD - 1, 1]} opacity={live.drag(key).active.times(-0.4).plus(1)}
-      pad={[2, 0]} gap={2} align="center" fill={chosen ? "selected" : undefined} hover="fill" border="border" borderSides={[0, 0, 1, 0]}
+      pad={[8, 0]} gap={8} align="center" fill={chosen ? "selected" : undefined} hover="fill" border="border" borderSides={[0, 0, 1, 0]}
       drag={{ y: true }} onDragEnd={(p) => { const before = trackUnder(page, p.over); if (before) page.edits.tracks.moveBefore(each.name, before); }}
       onPress={pressHead(page, each.name)}>
       <row key={`colour-${each.name}`} label={`Colour of ${title}`} role="button" w={12} h={ROW - 16} align="center" justify="center" radius="sm" hover="fill">
@@ -162,14 +162,14 @@ const Head = ({ page, row }: { page: Page; row: Row }) => {
         </col>
         <MenuList id={`colour-${each.name}`} label={`Colour of ${title}`} items={colours(page, each)} w={180} />
       </row>
-      <col grow={1} gap={1}>
-        <row h={24} gap={1} align="center">
-          <row grow={1} gap={1} align="center"><Name page={page} each={each} title={title} />{(armed || monitoring) && mic && <InputLevel path={`${each.name}/rec`} title={title} />}</row>
+      <col grow={1} gap={4}>
+        <row h={24} gap={4} align="center">
+          <row grow={1} gap={4} align="center"><Name page={page} each={each} title={title} />{(armed || monitoring) && mic && <InputLevel path={`${each.name}/rec`} title={title} />}</row>
           <Quiet shown={locked || chosen}><Toggle id={`keyboard-${each.name}`} label={`Lock keyboard to ${title}`} icon="keyboard-music" on={locked} color="sound"
             tip={locked ? "Unlock keyboard" : "Lock keyboard to this track"} onToggle={() => page.edits.tracks.lockKeyboard(each.name)} /></Quiet>
           {each.tool === "tape" && <Quiet shown={armed || chosen}><Toggle id={`arm-${each.name}`} label={`Arm ${title}`} on={armed} color="danger" dot tip="Arm for recording" onToggle={() => page.edits.tracks.arm(each.name)} /></Quiet>}
         </row>
-        <row h={24} gap={1} align="center">
+        <row h={24} gap={4} align="center">
           {each.tool === "tape" ? (
             <row key={`notes-${each.name}`} label={`Notes lane of ${title}`} role="switch" value={notes} grow={1} h={24} align="center" radius="md" hover="fill"
               onPress={() => page.edits.tracks.showNotes(each.name, !notes)} actions={{ toggle: () => page.edits.tracks.showNotes(each.name, !notes) }}>
@@ -196,7 +196,7 @@ const Low = ({ page, each }: { page: Page; each: Strip }) => {
   const isMuted = muted(each);
   const chosen = chosenTrack(page.song.memory) === each.name;
   return (
-    <row key={`track-${each.name}`} label={`Choose ${title}`} role="tab" value={chosen} w={HEAD - 1} h={LOW_ROW} pad={[3, 0]} gap={2} align="center" fill={chosen ? "selected" : undefined} hover="fill"
+    <row key={`track-${each.name}`} label={`Choose ${title}`} role="tab" value={chosen} w={HEAD - 1} h={LOW_ROW} pad={[12, 0]} gap={8} align="center" fill={chosen ? "selected" : undefined} hover="fill"
       onPress={pressHead(page, each.name)}>
       <box opacity={isMuted ? DIM : 1}><Dot color={colourOf(each)} /></box>
       <row grow={1}><Name page={page} each={each} title={title} /></row>
@@ -211,7 +211,7 @@ const MasterRow = ({ page }: { page: Page }) => {
   const { memory } = page.song;
   const [chosen, mixer] = [memory.below?.kind === "master", memory.below?.kind === "mixer"];
   return (
-    <row key="master" label="Master" role="tab" value={chosen} w={HEAD - 1} h={LOW_ROW} pad={[3, 0]} gap={2} align="center" fill={chosen ? "selected" : undefined} hover="fill" border="border" borderSides={[1, 0, 0, 0]}
+    <row key="master" label="Master" role="tab" value={chosen} w={HEAD - 1} h={LOW_ROW} pad={[12, 0]} gap={8} align="center" fill={chosen ? "selected" : undefined} hover="fill" border="border" borderSides={[1, 0, 0, 0]}
       onPress={() => page.edits.tracks.openMaster()}>
       <Dot />
       <row grow={1}><text style="heading" color="text">Master</text></row>

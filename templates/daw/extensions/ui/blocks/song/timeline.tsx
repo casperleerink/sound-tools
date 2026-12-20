@@ -269,7 +269,7 @@ const Miniature = ({ itemKey, chosen, notes, start, top, length, titled, colour 
 const EmptySong = ({ page }: { page: Page }) => (
   <box inset={[0, 0, 0, 0]}>
     <EmptyState title="An empty song" text="Add a track to play or record, or ask the agent for one.">
-      <row gap={2}>
+      <row gap={8}>
         <Button id="empty-instrument" label="Add an instrument track" text="Instrument track" icon="plus" onPress={() => page.edits.tracks.add("instrument")} />
         <Button id="empty-audio" label="Add an audio track" text="Audio track" icon="plus" onPress={() => page.edits.tracks.add("audio")} />
       </row>

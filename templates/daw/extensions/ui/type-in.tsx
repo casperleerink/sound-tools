@@ -1,4 +1,5 @@
 import { h, type Child, type Drag, type Pointer, type Unit } from "../sdk";
+import { EDGE, lit } from "./control";
 import { shown, typedOver, type Range } from "./value";
 
 /**
@@ -12,10 +13,10 @@ export const TypeIn = ({ id, label, value, unit, range, w, h: tall, drag, onDrag
   drag?: Drag; onDragEnd?: (p: Pointer) => void;
   onChange: (value: number) => void; children?: Child;
 }) => (
-  <row key={`${id}-value`} label={`Type ${label}`} role="button" w={w} justify="center" drag={drag} onDragEnd={onDragEnd}>
+  <row key={`${id}-value`} label={`Type ${label}`} role="button" w={w} justify="center" radius="sm" hover={lit("text")} drag={drag} onDragEnd={onDragEnd}>
     {children}
-    <row overlay={{ open: "press", side: "bottom", align: "center", gap: -tall }} w={w} h={tall} pad={[1, 0]} align="center" radius="md" fill="raised" border="focus" shadow="md">
-      <field key={`${id}-typed`} label={`${label} value`} value={shown(value, unit)} style="number" align="center" w={w - 8} focus onCommit={(text) => {
+    <row overlay={{ open: "press", side: "bottom", align: "center", gap: -tall }} w={w} h={tall} pad={[4, 0]} align="center" radius="sm" fill="well" border={EDGE}>
+      <field key={`${id}-typed`} label={`${label} value`} value={shown(value, unit)} style="value" align="center" w={w - 8} focus onCommit={(text) => {
         if (text === null) return;
         const typed = typedOver(text, value, range, unit);
         if (typed !== undefined && typed !== value) onChange(typed);

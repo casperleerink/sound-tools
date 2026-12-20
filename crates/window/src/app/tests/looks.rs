@@ -16,20 +16,20 @@ export const columns = tool({
   name: "columns", title: "Columns", when: "Never", doc: "Four columns.", sound: () => input,
   state: { on: boolean({ default: false }) },
   view: () => (
-    <row gap={2}>
-      <col w={100} pad={[1, 0]} gap={1} fill="background" border="border-strong">
+    <row gap={8}>
+      <col w={100} pad={[4, 0]} gap={4} fill="background" border="border-strong">
         <row key="chosen" h={28} fill="selected" />
         <box h={80} />
       </col>
-      <col w={100} pad={[1, 0]} gap={1} fill="background" border="border-strong">
+      <col w={100} pad={[4, 0]} gap={4} fill="background" border="border-strong">
         <row key="hovered" h={28} hover="fill" />
         <box h={80} />
       </col>
-      <col w={100} gap={1} fill="background" border="border-strong">
+      <col w={100} gap={4} fill="background" border="border-strong">
         <row key="edge" h={28} fill="selected" />
         <box h={80} />
       </col>
-      <col w={100} pad={1} gap={1} fill="background" border="border-strong">
+      <col w={100} pad={4} gap={4} fill="background" border="border-strong">
         <row key="room" h={28} fill="selected" hover="fill" />
         <box h={80} />
       </col>
@@ -47,14 +47,14 @@ export const lines = tool({
   name: "lines", title: "Lines", when: "Never", doc: "Lines.", sound: () => input,
   state: { on: boolean({ default: false }) },
   view: () => (
-    <col pad={2} gap={2}>
+    <col pad={8} gap={8}>
       <box w={300} h={60} border="border-strong" borderSides={[1, 0, 0, 0]}>
         <col key="mixer" w="full" h="full" fill="background" />
       </box>
       <col w={300} h={60} radius="lg" fill="surface" border="border-strong">
         <row key="header" h={32} radius="md" hover="fill" />
       </col>
-      <row key="button" h={28} pad={[2, 0]} align="center" radius="md" border="border" hover="fill">
+      <row key="button" h={28} pad={[8, 0]} align="center" radius="md" border="border" hover="fill">
         <text>Play</text>
       </row>
       <box w={60} h={60} radius="md" fill="fill" border="text-secondary" clip>

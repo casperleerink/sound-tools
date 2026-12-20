@@ -1,10 +1,11 @@
 //! What an element is for an agent and a screen reader, and what a press, a key or a step does.
 
-use rune::{El, Key, KeyEvent};
+use rune::{El, Key, KeyEvent, el};
 use serde_json::json;
 use sound_core::InstanceId;
 
 use crate::app::State;
+use crate::theme::Theme;
 
 use super::build::is_overlay;
 use super::gesture::pointer;
@@ -31,8 +32,7 @@ pub(super) fn semantics(scope: &Scope, mut e: El, b: &BoxNode, key: Option<&str>
         return e;
     };
     e = tracked(scope, e, key);
-    // Rune leaves the ring off the controls of a list, a grid or a menu; ours keep it.
-    e = e.focus_ring(2.0, 2.0, scope.state.theme.color("focus"));
+    e = focused(&scope.state.theme, e, b);
     let (instance, element, key) = (scope.instance.clone(), element.clone(), key.to_string());
     // What a tip says is for the keys too.
     if b.overlay_of(Opens::Hover).is_some() {
@@ -173,4 +173,24 @@ fn role(name: &str) -> Option<&'static str> {
     ]
     .into_iter()
     .find(|known| *known == name)
+}
+
+/// Keyboard focus: a line on the control's edge and a soft ring around it. The line stands off
+/// a bright fill. Rune leaves the ring off the controls of a list, a grid or a menu; ours keep it.
+fn focused(theme: &Theme, e: El, b: &BoxNode) -> El {
+    const LINE: f32 = 1.0;
+    const RING: f32 = 3.0;
+    const GAP: f32 = 2.0;
+    let off = match b.fill.as_deref() {
+        Some("ink") => GAP,
+        _ => 0.0,
+    };
+    let corner = (b.radius.as_deref()).and_then(|name| theme.radius(name)).unwrap_or(0.0);
+    let halo = el()
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .radius(corner)
+        .inert()
+        .a11y_hidden()
+        .focus_ring(off + LINE + RING, 0.0, theme.focus_halo());
+    e.focus_ring(LINE, off, theme.focus_line()).child(halo)
 }

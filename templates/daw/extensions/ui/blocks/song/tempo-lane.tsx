@@ -25,9 +25,9 @@ export const TempoLane = ({ page }: { page: Page }) => {
   const view = live.plane(PLANE);
   return (
     <row w="full" h={TEMPO} border="border" borderSides={[0, 0, 1, 0]}>
-      <row w={HEAD} h="full" pad={[3, 0]} gap={1} align="center" border="border" borderSides={[0, 1, 0, 0]}>
+      <row w={HEAD} h="full" pad={[12, 0]} gap={4} align="center" border="border" borderSides={[0, 1, 0, 0]}>
         <text style="label" color="text">Tempo</text>
-        <row grow={1} gap={1} justify="end" align="center">
+        <row grow={1} gap={4} justify="end" align="center">
           <text live={live.bpm} digits={0} style="number" color="text-secondary" />
           <text style="label" color="text-muted">bpm</text>
         </row>
@@ -64,7 +64,7 @@ export const TempoLane = ({ page }: { page: Page }) => {
           const first = change.tick === 0;
           const ink: Color = chosen ? "text" : "text-secondary";
           const pill = (
-            <row at={[12, -1]} h={18} pad={[1, 0]} align="center" radius="sm" fill="background" border="border-strong">
+            <row at={[12, -1]} h={18} pad={[4, 0]} align="center" radius="sm" fill="background" border="border-strong">
               <text style="label" color="text">{`${bpmText(change.bpm)} bpm`}</text>
             </row>
           );

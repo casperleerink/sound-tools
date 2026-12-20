@@ -13,7 +13,7 @@ export const STEP = 28;
 export const StepRow = ({ id, label, steps, ticks = 240, onToggle, onVelocity }: { id: string; label: string; steps: readonly Step[]; ticks?: number; onToggle: (step: number) => void; onVelocity: (step: number, velocity: number) => void }) => {
   const now = live.playhead.over(ticks).floor().mod(steps.length);
   return (
-    <row gap={1}>
+    <row gap={4}>
       {steps.map((step, i) => {
         const key = `${id}-${i}`;
         const velocity = live.drag(key).dy.over(-TRAVEL).plus(step.velocity).clamp(0, 1);
@@ -32,9 +32,9 @@ export const StepRow = ({ id, label, steps, ticks = 240, onToggle, onVelocity }:
 
 /** Rows of steps, such as the drums of a kit: one stop of Tab, the arrow keys move between the steps. */
 export const StepGrid = ({ id, label, rows, ticks, onToggle, onVelocity }: { id: string; label: string; rows: readonly { name: string; steps: readonly Step[] }[]; ticks?: number; onToggle: (row: number, step: number) => void; onVelocity: (row: number, step: number, velocity: number) => void }) => (
-  <col key={id} label={label} role="grid" group gap={1}>
+  <col key={id} label={label} role="grid" group gap={4}>
     {rows.map((row, r) => (
-      <row gap={2} align="center">
+      <row gap={8} align="center">
         <text style="label" color="text-secondary" w={64} truncate>{row.name}</text>
         <StepRow id={`${id}-${r}`} label={row.name} steps={row.steps} ticks={ticks} onToggle={(step) => onToggle(r, step)} onVelocity={(step, velocity) => onVelocity(r, step, velocity)} />
       </row>

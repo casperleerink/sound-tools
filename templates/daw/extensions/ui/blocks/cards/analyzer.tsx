@@ -16,7 +16,7 @@ const height = (db: number) => (db - LEVELS[1]) / (LEVELS[0] - LEVELS[1]);
 /** A number the analyzer hears, in a cell, empty while it hears nothing: a note, or with `digits` and the words of its unit. */
 const Heard = ({ id, label, text, span, value, shows, unit }: { id: string; label: string; text: string; span?: number; value: Live; shows: Live; unit?: string }) => (
   <Cell text={text} span={span}>
-    <row key={id} label={label} value={value} h={24} gap={1} align="center" opacity={shows}>
+    <row key={id} label={label} value={value} h={24} gap={4} align="center" opacity={shows}>
       {unit === undefined ? <text style="number" color="text" live={value} unit="pitch" /> : [<text style="number" color="text" live={value} digits={1} />, <text style="number" color="text-secondary">{unit}</text>]}
     </row>
   </Cell>
@@ -50,7 +50,7 @@ export const card: Card<"analyzer"> = (self) => {
   );
   const [note, loudness] = [live.feed("note"), live.feed("loudness")];
   const readings = (
-    <col w={2 * theme.size.cell} gap={1}>
+    <col w={2 * theme.size.cell} gap={4}>
       <row>
         <Heard id="note" label={`${title} note`} text="Note" value={note} shows={note.gt(0)} />
         <Cell text="Peak"><Peak id="level" label={`${title} peak`} path="" w={theme.size.cell - 8} /></Cell>

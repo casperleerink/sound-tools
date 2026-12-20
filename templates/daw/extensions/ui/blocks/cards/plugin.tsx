@@ -48,7 +48,7 @@ export const card: Card<"plugin"> = (self, ctx) => {
   const pins = (state.parameters ?? {}) as Record<string, Pin>;
   const says = (text: string) => <col>{lines(text, OWN * LETTERS_A_CELL).map((line) => <text style="label" color="text-secondary">{line}</text>)}</col>;
   // Its first button sits where a list or a switch does in the top row of cells: centred on a knob.
-  const own = (...children: Child[]) => <col w={WIDE}><box h={(theme.size.knob - theme.size.sm) / 2} /><col gap={1}>{children}</col></col>;
+  const own = (...children: Child[]) => <col w={WIDE}><box h={(theme.size.knob - theme.size.sm) / 2} /><col gap={4}>{children}</col></col>;
   const name = facts.name ?? state.plugin_id;
   if (facts.status === "missing") return <DeviceCard id="card" title={title} display={own(says("This plugin is not on this computer. Install it, or pick another."))} />;
   if (facts.status === "stopped") {
@@ -82,7 +82,7 @@ export const card: Card<"plugin"> = (self, ctx) => {
     ...pinned.filter((id) => !parameters.has(id)).map((id) => ({ text: pins[id]!.name, key: String(id), checked: true, detail: "Not in this plugin", onPress: () => pinOrUnpin(id) })),
   ];
   const list = facts.parameters.length > 0 && (
-    <row key="plugin-parameters" label={`${title} parameters`} role="button" w={WIDE} h={theme.size.sm} pad={[2, 0]} gap={1} align="center" justify="between" radius="md" fill="fill" hover="fill">
+    <row key="plugin-parameters" label={`${title} parameters`} role="button" w={WIDE} h={theme.size.sm} pad={[8, 0]} gap={4} align="center" justify="between" radius="md" fill="fill" hover="fill">
       <text style="label" color="text">Parameters</text>
       <icon name="chevron-down" size={14} color="text-muted" />
       <MenuList id="plugin-parameters" label={`${title} parameters`} items={listed} w={260} search notes={full ? [`The card holds ${MOST} parameters at most. Take one off to add another.`] : []} />
@@ -134,7 +134,7 @@ export const card: Card<"plugin"> = (self, ctx) => {
     used[row] = used[row]! + span;
   }
   const controls = pinned.length > 0 && (
-    <col w={Math.max(used[0]!, used[1]!) * CELL} gap={1}>
+    <col w={Math.max(used[0]!, used[1]!) * CELL} gap={4}>
       <row h={theme.size.row}>{rows[0]}</row>
       <row h={theme.size.row}>{rows[1]}</row>
     </col>

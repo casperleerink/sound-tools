@@ -168,7 +168,7 @@ const STEPS: &str = r#"import { boolean, h, input, list, tool } from "./sdk";
 export const steps = tool({
   name: "steps", title: "Steps", when: "Never", doc: "Sixteen steps.", state: { on: list(boolean({ default: false }), { max: 16 }) }, sound: () => input,
   view: (self, { update }) => (
-    <row gap={1}>
+    <row gap={4}>
       {Array.from({ length: 16 }, (_, i) => {
         const on = self.state.on[i] ?? false;
         const flip = () => update("Change", (draft) => void (draft.state.on = Array.from({ length: 16 }, (_, j) => (j === i ? !on : (self.state.on[j] ?? false)))));
@@ -219,7 +219,7 @@ export const sequence = tool({
     if (at !== state.at) update("Step", (part) => void (part.state.at = at));
   },
   view: (self) => (
-    <row gap={1}>
+    <row gap={4}>
       {Array.from({ length: 16 }, (_, i) => <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={i === self.state.at} w={16} h={24} fill={i === self.state.at ? "text" : "fill"} onPress={() => {}} />)}
     </row>
   ),
@@ -1067,7 +1067,7 @@ fn a_press_plays_an_input_and_the_piece_as_a_control_loop_does() {
 
 /// The window of `state` as Rune lays it out and draws it, with the window's fonts.
 fn laid_out(state: State) -> rune::Runtime<State> {
-    let fonts = rune::text::TextSystem::new(&crate::FONTS, ("Inter Display", "ui-monospace"));
+    let fonts = rune::text::TextSystem::new(&crate::FONTS, crate::FAMILIES);
     let env = rune::Env::new(true, 1.0);
     let mut window = rune::Runtime::with_text(state, view, (1470.0, 920.0), env, fonts);
     // As on a Mac with keyboard navigation off, and the app's Tab that reaches every control.
@@ -1110,7 +1110,7 @@ fn a_live_text_with_no_width_is_as_wide_as_the_widest_it_showed() {
     }
     let shown = shown_texts(&window.state).concat();
     assert!(shown.ends_with("dB"), "{shown}");
-    let measured = rune::text::TextSystem::new(&crate::FONTS, ("Inter Display", "ui-monospace"))
+    let measured = rune::text::TextSystem::new(&crate::FONTS, crate::FAMILIES)
         .measure(&shown, window.state.theme.text("body"), 1.0)
         .0;
     assert!(
@@ -1193,7 +1193,7 @@ const CELLS: &str = r#"import { boolean, h, input, list, tool } from "./sdk";
 export const cells = tool({
   name: "cells", title: "Cells", when: "Never", doc: "Cells.", state: { alive: list(boolean({ default: false }), { max: 8 }) }, sound: () => input,
   view: (self, { update }) => (
-    <row gap={2}>
+    <row gap={8}>
       {Array.from({ length: 8 }, (_, i) => (
         <box key={`cell-${i}`} label={`Cell ${i + 1}`} w={20} h={20} fill={self.state.alive[i] ? "text" : "fill"}
           onEnter={() => update("Paint", (draft) => void (draft.state.alive = Array.from({ length: 8 }, (_, j) => j === i || (draft.state.alive[j] ?? false))))}>
@@ -1373,7 +1373,7 @@ export const kit = tool({
   state: { on: boolean({ default: false }), velocity: number({ min: 0, max: 1, default: 0.5 }), picked: number({ min: 0, max: 2, default: 0 }), name: text({ default: "" }), level: number({ min: 0, max: 10, default: 5 }) },
   sound: () => input,
   view: (self, { update }) => (
-    <row gap={2}>
+    <row gap={8}>
       <box key="step" label="Step" w={24} h={48} fill="fill" onPress={() => update("Step", (draft) => void (draft.state.on = !draft.state.on))}
         drag={{ y: [-40, 40] }} onDragEnd={({ dy }) => update("Velocity", (draft) => void (draft.state.velocity = 0.5 - dy / 80))} />
       <box key="open" label="Open" w={24} h={24} fill="fill">

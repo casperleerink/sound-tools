@@ -69,7 +69,7 @@ export const card: Card<"eq", { expanded: boolean; band: Band }> = (self, ctx) =
         </Cell>,
       ]}
       more={[
-        <Cell text="Bands" span={2}><row gap={1}>{bands.map((band) => <Toggle {...field.toggle(`bands[${band}].on`, `Band ${band + 1}`)} text={String(band + 1)} />)}</row></Cell>,
+        <Cell text="Bands" span={2}><row gap={4}>{bands.map((band) => <Toggle {...field.toggle(`bands[${band}].on`, `Band ${band + 1}`)} text={String(band + 1)} />)}</row></Cell>,
         <Knob {...field.number("output_gain_db", "Output")} bipolar />,
       ]}
       expanded={(memory.expanded ?? false)} onExpand={() => (memory.expanded = !memory.expanded)} />

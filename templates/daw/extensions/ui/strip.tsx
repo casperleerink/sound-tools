@@ -39,16 +39,16 @@ export const Strip = ({ page, name, height, full = false, children }: StripProps
   const volume = { ...volumeOf(page, name), id: `fader-${name}`, label: `Volume ${title}`, height };
   const pan = { ...panOf(page, name), id: `pan-${name}`, label: `Pan ${title}`, bipolar: true };
   const toggles = [
-    <Toggle id={`strip-mute-${name}`} label={`Mute ${title}`} text="M" on={isMuted} color="warning" tip="Mute" onToggle={() => edits.tracks.mute(name)} />,
+    <Toggle id={`strip-mute-${name}`} label={`Mute ${title}`} text="M" on={isMuted} variant="ghost" tip="Mute" onToggle={() => edits.tracks.mute(name)} />,
     each && each.tool !== "bus" && (
-      <Toggle id={`strip-solo-${name}`} label={`Solo ${title}`} text="S" on={song.state.solo.includes(name)} color="hot" tip="Solo" onToggle={() => edits.tracks.solo(name)} />
+      <Toggle id={`strip-solo-${name}`} label={`Solo ${title}`} text="S" on={song.state.solo.includes(name)} variant="ghost" tip="Solo" onToggle={() => edits.tracks.solo(name)} />
     ),
     each?.tool === "tape" && (
-      <Toggle id={`strip-arm-${name}`} label={`Arm ${title}`} on={song.memory.armed.includes(name)} color="danger" dot tip="Arm" onToggle={() => edits.tracks.arm(name)} />
+      <Toggle id={`strip-arm-${name}`} label={`Arm ${title}`} on={song.memory.armed.includes(name)} variant="ghost" dot tip="Arm" onToggle={() => edits.tracks.arm(name)} />
     ),
   ];
   return (
-    <row key={`strip-${name}`} label={`${title} strip`} role="group" group hoverGroup w={full ? FULL_STRIP : STRIP} h={height + UNDER_FADER - (full ? LOUDEST : 0)} pad={[2, 0]} justify="between">
+    <row key={`strip-${name}`} label={`${title} strip`} role="group" group hoverGroup w={full ? FULL_STRIP : STRIP} h={height + UNDER_FADER - (full ? LOUDEST : 0)} pad={[8, 0]} justify="between">
       <Fader {...volume} meter={{ ...meter, label: `Level ${title}` }} line={{ x: LEFT, w: LINE, quiet: !full }} />
       {!full && (
         <box at={[(LINE - PEAK) / 2, height + UNDER + LINE_HEIGHT]} w={PEAK} h={LOUDEST}>
@@ -56,14 +56,14 @@ export const Strip = ({ page, name, height, full = false, children }: StripProps
         </box>
       )}
       {full ? (
-        <col w={CELL} h={height} gap={1} align="center">
+        <col w={CELL} h={height} gap={4} align="center">
           <Knob {...pan} text="Pan" />
           <box grow={1} />
           {children}
-          <row gap={1}>{toggles}</row>
+          <row gap={4}>{toggles}</row>
         </col>
       ) : (
-        <col w={SIDE} h={height} gap={1} align="center">
+        <col w={SIDE} h={height} gap={4} align="center">
           <Knob {...pan} small={{ w: SIDE + 8, quiet: true }} />
           <box grow={1} />
           {toggles}

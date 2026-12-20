@@ -535,7 +535,7 @@ fn audio_picture() {
         setup: Some(setup),
         on_key: Some(on_key),
         fonts: &crate::FONTS,
-        families: ("Inter Display", "ui-monospace"),
+        families: crate::FAMILIES,
         ..rune::AppSpec::new("song", (1470.0, 920.0), || unreachable!(), view)
     };
     rune::App::new(spec)

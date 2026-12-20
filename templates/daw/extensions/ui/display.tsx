@@ -1,4 +1,4 @@
-import { h, type Child } from "../sdk";
+import { h, type Child, type Color } from "../sdk";
 import theme from "../theme.json";
 import { positionOf, type Range } from "./value";
 
@@ -56,18 +56,18 @@ export type DisplayProps = {
 export const Display = ({ columns = 4, strip, keepStrip = false, across = [], up = [], zero, caption, children }: DisplayProps) => {
   const stripped = strip !== undefined || keepStrip;
   const { w, h: tall } = drawingOf(columns, stripped);
-  const line = (points: number[], color: "border" | "border-strong") => <shapes at={[0, 0]} w={w} h={tall} lines={[{ color, width: 1, points }]} />;
+  const line = (points: number[], color: Color) => <shapes at={[0, 0]} w={w} h={tall} lines={[{ color, width: 1, points }]} />;
   return (
     <box w={w} h={DISPLAY_HEIGHT} radius="md" fill="well" clip>
-      {strip !== undefined && <row at={[6, 6]} h={STRIP - 12} gap={1} align="center">{strip}</row>}
+      {strip !== undefined && <row at={[6, 6]} h={STRIP - 12} gap={4} align="center">{strip}</row>}
       <box at={[0, DISPLAY_HEIGHT - tall]} w={w} h={tall}>
         {(across.length > 0 || up.length > 0) && line([...across.flatMap(({ at }) => [at * w, 0, at * w, tall]), ...up.flatMap(({ at }) => [0, (1 - at) * tall, w, (1 - at) * tall])], "border")}
-        {zero !== undefined && line([0, (1 - zero) * tall, w, (1 - zero) * tall], "border-strong")}
-        {across.map(({ at, text }) => text !== undefined && <text at={[at * w + 4, 3]} style="label" color="text-muted">{text}</text>)}
-        {up.map(({ at, text }) => text !== undefined && <text at={[4, (1 - at) * tall - 16]} style="label" color="text-muted">{text}</text>)}
+        {zero !== undefined && line([0, (1 - zero) * tall, w, (1 - zero) * tall], `ink/${theme.edge.hover}`)}
+        {across.map(({ at, text }) => text !== undefined && <text at={[at * w + 4, 3]} style="note" color="text-muted">{text}</text>)}
+        {up.map(({ at, text }) => text !== undefined && <text at={[4, (1 - at) * tall - 16]} style="note" color="text-muted">{text}</text>)}
         {children}
       </box>
-      {caption !== undefined && <row at={[6, DISPLAY_HEIGHT - 22]} h={18} pad={[1, 0]} align="center" radius="sm" fill="well">{typeof caption === "string" ? <text style="number" color="text-secondary">{caption}</text> : caption}</row>}
+      {caption !== undefined && <row at={[6, DISPLAY_HEIGHT - 22]} h={18} pad={[4, 0]} align="center" radius="sm" fill="well">{typeof caption === "string" ? <text style="value" color="text-secondary">{caption}</text> : caption}</row>}
     </box>
   );
 };

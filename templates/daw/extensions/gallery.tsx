@@ -101,8 +101,8 @@ export const gallery = tool({
     const toggle = (id: string, label: string, color?: "warning" | "hot" | "danger", dot?: boolean, text?: string) => <Toggle id={id} label={label} text={text} on={memory.toggles[id] ?? false} color={color} dot={dot} onToggle={flip(id)} />;
     return (
       <col w="full" h="full" scroll="y">
-        <col pad={6} gap={6}>
-          <row gap={8}>
+        <col pad={24} gap={24}>
+          <row gap={32}>
             <Section title="Buttons">
               <Grid>
                 <Button id="primary" label="Add a track" text="Add track" variant="primary" />
@@ -138,15 +138,15 @@ export const gallery = tool({
                   {knob("swing", "Swing", { min: 0, max: 1, unit: "percent" })}
                 </Popover>
               </Grid>
-              <row key="row" label="Choose Bass" role="tab" value={memory.chosen} w={240} h={32} pad={[2, 0]} gap={2} align="center" justify="between" radius="md" fill={memory.chosen ? "selected" : undefined} hover="fill" onPress={() => (memory.chosen = !memory.chosen)}>
+              <row key="row" label="Choose Bass" role="tab" value={memory.chosen} w={240} h={32} pad={[8, 0]} gap={8} align="center" justify="between" radius="md" fill={memory.chosen ? "selected" : undefined} hover="fill" onPress={() => (memory.chosen = !memory.chosen)}>
                 <text style="body" color="text">Bass</text>
                 <Menu id="row-menu" label="Bass menu" size="sm" items={[{ text: "Rename", onPress: () => {} }, { text: "Delete", onPress: () => {}, danger: true }]} />
               </row>
             </Section>
           </row>
-          <row gap={8}>
+          <row gap={32}>
             <Section title="Values">
-              <row gap={4} align="end">
+              <row gap={16} align="end">
                 <row>
                   {knob("cutoff", "Cutoff", { min: 20, max: 20000, scale: "log", unit: "hz", initial: 2000 })}
                   {knob("resonance", "Resonance", { min: 0, max: 1, unit: "percent" })}
@@ -161,12 +161,12 @@ export const gallery = tool({
               </row>
             </Section>
             <Section title="Text and marks">
-              <col gap={3}>
+              <col gap={12}>
                 <TextField id="name" label="Track name" value={memory.name} onCommit={(name) => name !== null && (memory.name = name)} />
                 {memory.renaming
                   ? <TextField id="rename" label="Rename the clip" value={memory.clip} focus onCommit={(name) => { memory.renaming = false; if (name !== null) memory.clip = name; }} />
-                  : <row key="clip" label="Clip" role="button" w={160} h={28} pad={[2, 0]} align="center" radius="lg" hover="fill" onPress={() => (memory.renaming = true)}><text style="body" color="text">{memory.clip}</text></row>}
-                <row gap={2} align="center">
+                  : <row key="clip" label="Clip" role="button" w={160} h={28} pad={[8, 0]} align="center" radius="lg" hover="fill" onPress={() => (memory.renaming = true)}><text style="body" color="text">{memory.clip}</text></row>}
+                <row gap={8} align="center">
                   <Kbd keys="⌘K" />
                   <Dot color="focus" />
                   <Dot color="blue" />
@@ -179,7 +179,7 @@ export const gallery = tool({
               </col>
             </Section>
             <Section title="Pads">
-              <row gap={1}>
+              <row gap={4}>
                 <Pad id="kick" label="Kick" pitch={36} chosen onPress={() => play(36)} />
                 <Pad id="snare" label="Snare" pitch={38} onPress={() => play(38)} />
                 <Pad id="hat" label="Hat" pitch={42} onPress={() => play(42)} />
@@ -210,12 +210,12 @@ export const gallery = tool({
           <Section title="Feeds">
             <Feeds />
           </Section>
-          <row gap={8}>
+          <row gap={32}>
             <Section title="Keys">
               <Keyboard id="keys" low={48} high={72} onPlay={(pitch) => play(pitch)} />
             </Section>
           </row>
-          <row gap={8}>
+          <row gap={32}>
             <Section title="Steps">
               <StepGrid
                 id="steps"
@@ -232,7 +232,7 @@ export const gallery = tool({
           <Section title="Clips in time">
             <Clips memory={memory} />
           </Section>
-          <row gap={8}>
+          <row gap={32}>
             <Panel title="Panel" end={<Button id="panel-add" label="Add a device" icon="plus" size="sm" variant="ghost" />}>
               <text style="body" color="text-secondary">A surface with a title, for a part of a page.</text>
             </Panel>
@@ -250,7 +250,7 @@ export const gallery = tool({
 
 /** Components of one kind side by side. */
 const Grid = ({ children }: { children?: Child }) => (
-  <row gap={2} align="center">
+  <row gap={8} align="center">
     {children}
   </row>
 );
@@ -268,7 +268,7 @@ const CardKit = ({ values, bound, wave, onWave }: { values: Record<string, numbe
   // A bell, drawn here from its numbers: a card draws the device's `response` feed instead.
   const bell = Array.from({ length: 97 }, (_, i) => (values["kit-db"] ?? 0) * Math.exp(-(((i / 96) * OCTAVES[1] - Math.log2((values["kit-hz"] ?? 1000) / 20)) ** 2)));
   return (
-    <row gap={4} align="end">
+    <row gap={16} align="end">
     <Display strip={<Choice id="kit-wave" label="Wave" options={WAVES} value={wave} onChange={onWave} />} across={FREQUENCY_TICKS} up={decibelTicks([-18, 18], 6)} zero={0.5}>
       <Curve heights={bell} w={w} h={tall} across={OCTAVES} range={[18, -18]} />
       <Handle id="kit-band" label="Band 1" w={w} h={tall} x={hz} y={{ ...db, travel: { min: -18, max: 18 } }} number="1" caption={`${shown(hz.value, "hz")} · ${shown(db.value, "db")}`} />
@@ -286,18 +286,18 @@ const CardKit = ({ values, bound, wave, onWave }: { values: Record<string, numbe
 const Feeds = () => {
   const [w, tall] = [displayWidth(4), DISPLAY_HEIGHT];
   return (
-    <row gap={4} align="end">
-      <col gap={1}>
+    <row gap={16} align="end">
+      <col gap={4}>
         <text style="label" color="text-secondary">Loudness</text>
         <text key="loudness" live={live.feed("loudness", "scope")} digits={1} w={48} />
       </col>
-      <col gap={1}>
+      <col gap={4}>
         <text style="label" color="text-secondary">Spectrum</text>
         <box w={w} h={tall} radius="sm" fill="well" clip>
           <shapes key="spectrum" w={w} h={tall} units={[w, [0, -90]]} lines={[{ color: "sound", width: 1.5, points: live.feed("spectrum", "scope"), fill: "sound/24" }]} />
         </box>
       </col>
-      <col gap={1}>
+      <col gap={4}>
         <text style="label" color="text-secondary">Notes of a take</text>
         <box w={w} h={tall} radius="sm" fill="well" clip>
           <shapes key="taken" w={w} h={tall} units={[15360, [84, 36]]} rects={[{ color: "text", rects: live.feed("notes", "rec") }]} />
@@ -328,7 +328,7 @@ type Clip = { name: string; start: number; row: number; length: number };
  */
 const Clips = ({ memory }: { memory: Memory }) => {
   const item = (text: string, run: () => void) => (
-    <row key={`clips-${text}`} label={text} role="menuitem" w="full" h={28} pad={[2, 0]} align="center" radius="md" hover="fill" onPress={run}>
+    <row key={`clips-${text}`} label={text} role="menuitem" w="full" h={28} pad={[8, 0]} align="center" radius="md" hover="fill" onPress={run}>
       <text style="label" color="text">{text}</text>
     </row>
   );
@@ -337,7 +337,7 @@ const Clips = ({ memory }: { memory: Memory }) => {
     <col w={480} clip>
       <box key="clips-ruler" label="Ruler" w={480} h={20} fill="surface" plane={{ x: "clips" }}>
         {Array.from({ length: 16 }, (_, bar) => (
-          <box place={[bar * BAR, 0, BAR, 20]} pad={[1, 0]} border="border" borderSides={[0, 0, 0, 1]}>
+          <box place={[bar * BAR, 0, BAR, 20]} pad={[4, 0]} border="border" borderSides={[0, 0, 0, 1]}>
             <text style="label" color="text-muted">{bar + 1}</text>
           </box>
         ))}
@@ -354,7 +354,7 @@ const Clips = ({ memory }: { memory: Memory }) => {
             </box>
           );
         })}
-        <col overlay={{ open: "menu" }} role="menu" group label="Clip menu" w={160} pad={1} radius="lg" fill="raised" border="border-strong" shadow="md">
+        <col overlay={{ open: "menu" }} role="menu" group label="Clip menu" w={160} pad={4} radius="lg" fill="raised" border="border-strong" shadow="md">
           {item("Duplicate", () => {
             const clip = chosen();
             if (clip) memory.clips.push({ ...clip, name: `${clip.name} 2`, start: clip.start + clip.length });

@@ -13,12 +13,14 @@ import { Live, type LiveNode, type Num } from "./values";
 
 // Design tokens: every name comes from theme.json, so a misspelled one is a type error.
 type Theme = typeof theme;
-export type ColorToken = keyof Theme["color"];
+/** A colour of the theme, or of a track: a track's colour is for marks only, never a control. */
+export type ColorToken = keyof Theme["color"] | keyof Theme["track"];
 /** A token, a token at a percent of opacity (`"text/50"`), or `#rrggbb` / `#rrggbbaa`. */
 export type Color = ColorToken | `${ColorToken}/${number}` | `#${string}`;
+/** A text style, written in its own colour unless a `color` is given. */
 export type TextStyle = keyof Theme["text"];
 type NumberOf<K> = K extends `${infer N extends number}` ? N : never;
-/** A step of the spacing scale: `gap={2}` is theme.space["2"]. */
+/** A distance of the theme, in points: `gap={8}`. */
 export type Space = NumberOf<keyof Theme["space"]>;
 export type Radius = keyof Theme["radius"];
 export type Shadow = keyof Theme["shadow"];
@@ -162,7 +164,7 @@ export type BoxProps = Interactive & Placed & {
   grow?: number;
   /** Narrower than what it holds when its row has no room, so a `truncate` text in it cuts. */
   shrink?: true;
-  /** Steps of the spacing scale on every side, or `[across, down]`. */
+  /** Points of the theme's spacing on every side, or `[across, down]`. */
   pad?: Space | [x: Space, y: Space];
   gap?: Space;
   /** Where its children sit across: stretched to fill it when left out. */

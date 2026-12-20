@@ -133,7 +133,7 @@ const Points = ({ page, row, points, open, chosen, say }: { page: Page; row: Lan
             drag={{ x: [earliest, latest], y: [fine(-top * at.tall), fine((1 - bottom) * at.tall)], ...dragGrid(runs, point.tick, snap), ...(together && isChosen ? { id: `points-${id}` } : {}) }}
             onPress={(p) => lanes.pressPoint(track, name, point.tick, p)} onDragEnd={(p) => lanes.movePoint(track, name, point.tick, at.inLane(p))}>
             {isChosen ? (
-              <row at={[MARK, -24]} h={22} pad={[2, 0]} align="center" radius="md" fill="raised" border="border-strong" inert>
+              <row at={[MARK, -24]} h={22} pad={[8, 0]} align="center" radius="md" fill="raised" border="border-strong" inert>
                 <Readout lane={laneOf(row)} down={moved.dy.over(at.tall).plus(down)} />
               </row>
             ) : <Tooltip text={value} />}
@@ -197,7 +197,7 @@ const Band = ({ page, row }: { page: Page; row: LaneRow }) => {
   };
   // What each edge holds, at the left of the window.
   const said = (end: "low" | "high") => (
-    <row place={[live.plane(PLANE).left.max(0), end === "low" ? low : high, 1, 0]} inset={end === "high" ? [0, -16, 0, 0] : [0, 0, 0, -16]} pad={[2, 0]} align="center" inert>
+    <row place={[live.plane(PLANE).left.max(0), end === "low" ? low : high, 1, 0]} inset={end === "high" ? [0, -16, 0, 0] : [0, 0, 0, -16]} pad={[8, 0]} align="center" inert>
       <text style="label" color="text-muted" w={80}>{unit === undefined ? shown(mover.state[end]) : shown(mover.state[end], unit)}</text>
     </row>
   );

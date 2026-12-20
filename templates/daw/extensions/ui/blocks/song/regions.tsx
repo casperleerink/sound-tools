@@ -34,7 +34,7 @@ export const RegionWave = ({ region, path, x, y, length, colour }: { region: Reg
     <shapes key={`wave-${path}`} place={[x, y, length, 1]} inset={[0, INSET + WAVE, 0, INSET + 1]} units={[length, 1]}
       rects={[{ color: tint(colour, 60), rects: live.feed("wave", path) }]} />
   ) : (
-    <row label={lost} at={[8, 28]} gap={1} align="center">
+    <row label={lost} at={[8, 28]} gap={4} align="center">
       <icon name="triangle-alert" size={12} color="danger" />
       <text style="label" color="danger">{lost}</text>
     </row>
@@ -90,7 +90,7 @@ export const RegionHandles = ({ page, itemKey: key, region, words, x, y: row, wi
       lines={[{ color: "well/60", width: 0.5, points: shade, fill: "well/60" }, { color: "text", width: 1.5, points: line }]} />
   );
   const pill = (title: string, value: Live, unit: "ms" | "db", held: Live) => (
-    <row at={[8, -30]} h={22} pad={[2, 0]} gap={2} align="center" radius="sm" fill="background" border="border-strong" opacity={held}>
+    <row at={[8, -30]} h={22} pad={[8, 0]} gap={8} align="center" radius="sm" fill="background" border="border-strong" opacity={held}>
       <text style="label" color="text-secondary">{title}</text>
       <text style="number" color="text" w={56} align="end" live={value} unit={unit} />
     </row>

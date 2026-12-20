@@ -171,7 +171,7 @@ pub(crate) fn run(arguments: Vec<String>, message: Option<String>) -> Result<()>
         poll: Some(poll),
         on_key: Some(on_key),
         fonts: &crate::FONTS,
-        families: ("Inter Display", "ui-monospace"),
+        families: crate::FAMILIES,
         ..rune::AppSpec::new(
             "Sound Tools",
             SIZE,

@@ -8,9 +8,9 @@ const CELL = 24;
  * enters, gets `paint`; Space toggles the cell that has the keys. One stop of Tab.
  */
 export const PaintGrid = ({ id, label, cells, paint = true, onPaint, onToggle }: { id: string; label: string; cells: readonly (readonly boolean[])[]; paint?: boolean; onPaint: (row: number, column: number, on: boolean) => void; onToggle: (row: number, column: number) => void }) => (
-  <col key={id} label={label} role="grid" group gap={1}>
+  <col key={id} label={label} role="grid" group gap={4}>
     {cells.map((row, r) => (
-      <row gap={1}>
+      <row gap={4}>
         {row.map((on, c) => (
           <box key={`${id}-${r}-${c}`} label={`${label} ${r + 1}, ${c + 1}`} role="gridcell" value={on} w={CELL} h={CELL} radius="sm" fill={on ? tint("on") : "fill"} hover="fill"
             onEnter={() => onPaint(r, c, paint)} onPress={() => onToggle(r, c)} actions={{ toggle: () => onToggle(r, c) }} />

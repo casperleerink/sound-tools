@@ -57,7 +57,7 @@ export const card: Card<"delay", { expanded: boolean }> = (self, ctx) => {
     </Display>
   );
   const cuts = (
-    <col w={2 * theme.size.cell} gap={1}>
+    <col w={2 * theme.size.cell} gap={4}>
       <row><Knob {...field.number("low_cut_hz", "Low cut")} /><Knob {...field.number("high_cut_hz", "High cut")} /></row>
       <Cell span={2}><Toggle {...field.toggle("ping_pong", "Ping-pong")} /></Cell>
     </col>
