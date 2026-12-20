@@ -24,7 +24,7 @@ const segments = (heights: readonly number[], [from, to]: [number, number]) => {
  * The one bright line of a display, such as a response or a transfer curve, filled with a quiet
  * tint: drawn by the window as its feed moves, without the view.
  */
-export const Curve = ({ heights, w, h: tall, across, range, filled = true, color = "text" }: CurveProps) => {
+export const Curve = ({ heights, w, h: tall, across, range, filled = true, color = "ink" }: CurveProps) => {
   const points = "node" in heights ? heights : segments(heights, across);
   return <shapes at={[0, 0]} w={w} h={tall} units={[across, range]} lines={[{ color, width: 1.5, points, ...(filled ? { fill: `${color}/5` as Color } : {}) }]} />;
 };

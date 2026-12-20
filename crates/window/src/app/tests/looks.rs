@@ -16,21 +16,21 @@ export const columns = tool({
   name: "columns", title: "Columns", when: "Never", doc: "Four columns.", sound: () => input,
   state: { on: boolean({ default: false }) },
   view: () => (
-    <row gap={2}>
-      <col w={100} pad={[1, 0]} gap={1} fill="background" border="border-strong">
-        <row key="chosen" h={28} fill="selected" />
+    <row gap={8}>
+      <col w={100} pad={[4, 0]} gap={4} fill="frame" border="ink/12">
+        <row key="chosen" h={28} fill="raised" />
         <box h={80} />
       </col>
-      <col w={100} pad={[1, 0]} gap={1} fill="background" border="border-strong">
-        <row key="hovered" h={28} hover="fill" />
+      <col w={100} pad={[4, 0]} gap={4} fill="frame" border="ink/12">
+        <row key="hovered" h={28} hover="text/8" />
         <box h={80} />
       </col>
-      <col w={100} gap={1} fill="background" border="border-strong">
-        <row key="edge" h={28} fill="selected" />
+      <col w={100} gap={4} fill="frame" border="ink/12">
+        <row key="edge" h={28} fill="raised" />
         <box h={80} />
       </col>
-      <col w={100} pad={1} gap={1} fill="background" border="border-strong">
-        <row key="room" h={28} fill="selected" hover="fill" />
+      <col w={100} pad={4} gap={4} fill="frame" border="ink/12">
+        <row key="room" h={28} fill="raised" hover="text/8" />
         <box h={80} />
       </col>
     </row>
@@ -47,26 +47,26 @@ export const lines = tool({
   name: "lines", title: "Lines", when: "Never", doc: "Lines.", sound: () => input,
   state: { on: boolean({ default: false }) },
   view: () => (
-    <col pad={2} gap={2}>
-      <box w={300} h={60} border="border-strong" borderSides={[1, 0, 0, 0]}>
-        <col key="mixer" w="full" h="full" fill="background" />
+    <col pad={8} gap={8}>
+      <box w={300} h={60} border="ink/12" borderSides={[1, 0, 0, 0]}>
+        <col key="mixer" w="full" h="full" fill="frame" />
       </box>
-      <col w={300} h={60} radius="lg" fill="surface" border="border-strong">
-        <row key="header" h={32} radius="md" hover="fill" />
+      <col w={300} h={60} radius="lg" fill="surface" border="ink/12">
+        <row key="header" h={32} radius="md" hover="text/8" />
       </col>
-      <row key="button" h={28} pad={[2, 0]} align="center" radius="md" border="border" hover="fill">
+      <row key="button" h={28} pad={[8, 0]} align="center" radius="md" border="border" hover="text/8">
         <text>Play</text>
       </row>
-      <box w={60} h={60} radius="md" fill="fill" border="text-secondary" clip>
+      <box w={60} h={60} radius="md" fill="text/8" border="text-secondary" clip>
         <box key="light" at={[0, 0]} w={60} h={60} fill="sound/24" inert />
       </box>
       <col w={300} h={60} border="border" borderSides={[1, 0, 1, 0]} scroll="y">
-        <row key="row" w="full" h={28} fill="selected" />
+        <row key="row" w="full" h={28} fill="raised" />
         <row w="full" h={60} />
       </col>
       <box w={300} h={60}>
-        <col key="under" w="full" h="full" fill="background" />
-        <box inset={[0, 0, 0, null]} h={1} fill="border-strong" inert />
+        <col key="under" w="full" h="full" fill="frame" />
+        <box inset={[0, 0, 0, null]} h={1} fill="border" inert />
       </box>
     </col>
   ),

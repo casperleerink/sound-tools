@@ -75,13 +75,14 @@ pub(super) fn typed(scope: &Scope, f: &FieldNode) -> El {
         within: scope.within.clone(),
     };
     let edit = state.typed(&key, &f.value, &press);
-    let colour = theme.color(f.color.as_deref().unwrap_or("text"));
-    let mut e = rune::text_input(&edit, theme.text(f.style.as_deref().unwrap_or("body")))
+    let style = f.style.as_deref().unwrap_or("body");
+    let colour = (f.color.as_deref()).map_or_else(|| theme.text_color(style), |c| theme.color(c));
+    let mut e = rune::text_input(&edit, theme.text(style))
         .single_line()
         .key(key.clone())
         .label(f.label.clone())
         .color(colour)
-        .caret(colour, theme.color("focus/40"));
+        .caret(colour, theme.color("ink/20"));
     if let Some(placeholder) = &f.placeholder {
         e = e.placeholder(placeholder.clone(), theme.color("text-muted"));
     }
@@ -190,10 +191,10 @@ pub(super) fn searched(scope: &Scope, overlay: &BoxNode) -> Option<El> {
     Some(
         text(format!("Nothing matches “{search}”."))
             .key(format!("{}-nothing", within.opener))
-            .font(theme.text("label"))
-            .color(theme.color("text-muted"))
+            .font(theme.text("quiet"))
+            .color(theme.text_color("quiet"))
             .wrap()
-            .padding(theme.space(2)),
+            .padding(crate::theme::gap::SM),
     )
 }
 

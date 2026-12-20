@@ -14,11 +14,15 @@ import { Toggle } from "../../toggle";
 import { Tooltip } from "../../tooltip";
 import { CARD_HEIGHT, Frame, HEADER } from "../device-card";
 import { RegionCard } from "./region-card";
+import { lit, EDGE } from "../../control";
 
 /** The track or return `name`, or `"master"`, whose panel it is; it fills the height the page gives it. */
 export type RackProps = { page: Page; name: string };
 
 const [FADER, CELL] = [SHORTEST_FADER, theme.size.cell];
+const ROOM = 8;
+/** The panel is as tall as a card and the room above and below it. */
+export const RACK = CARD_HEIGHT + 2 * ROOM;
 /** A send's row, its name and its amount, and how many rows show before they scroll. */
 const [SEND, SEND_NAME, SEND_AMOUNT, SENDS] = [32, 64, 52, 5];
 /** The tools that take a sidechain: the rack offers what keys them. */
@@ -37,15 +41,15 @@ export const Rack = ({ page, name }: RackProps) => {
   const each = page.strips.find((strip) => strip.name === name);
   const sends = each && isRow(each) ? sendsOf(each) : [];
   return (
-    <row w="full" h="full" fill="background">
+    <row w="full" h="full" fill="frame">
       <Side page={page} name={name} each={each} />
       <box key="rack" grow={1} h="full" scroll="x">
-        <row pad={[3, 2]} gap={2} align="start">
+        <row pad={[12, ROOM]} gap={8} align="start">
           {name === "master" ? <Limiter page={page} /> : each && <Devices page={page} each={each} />}
         </row>
       </box>
       {each && sends.length > 0 && <Sends page={page} each={each} sends={sends} />}
-      <col h="full" pad={[2, 2]}>
+      <col h="full" pad={[8, 8]}>
         <row h={HEADER} align="center">
           <Button id="close-panel" label="Close the panel" icon="x" variant="ghost" size="sm" tip="Close" onPress={() => (page.song.memory.below = null)} />
         </row>
@@ -78,8 +82,8 @@ const NotesFrom = ({ page, each, effect, title }: { page: Page; each: Channel; e
   ];
   const locked = song.memory.keyboard === name;
   return (
-    <col pad={[4, 1]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
-      <text style="label" color="text-secondary">Notes from</text>
+    <col pad={[16, 4]} gap={4} border="border" borderSides={[0, 1, 0, 0]}>
+      <text style="caption" color="text-secondary">Notes from</text>
       <Select id={`notes-from-${effect}`} label={`Notes from (${title})`} options={sources} w={2 * CELL} menuW={248}
         value={sources.some((source) => source.value === from) ? from : ""} onChange={(value) => edits.effects(name).notesFrom(effect, value === name ? null : value)} />
       {from === name && <Toggle id={`lock-${effect}`} label={`Lock keyboard to ${titleOf(each)}`}
@@ -111,7 +115,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
   const clip = song.memory.selected.length === 1 && region !== undefined && rowOfKey(region) === name && itemAt(song.children, region)?.tool === "region" ? region : null;
   const empty = !synth && order.length === 0 && each.tool !== "tape";
   return (
-    <row gap={2} align="start">
+    <row gap={8} align="start">
       {each.tool === "tape" && each.children.some((child) => child.tool === "region") && [
         clip !== null ? <RegionCard page={page} region={clip} /> : <NoClip />,
         <box w={1} h={CARD_HEIGHT} fill="border" />,
@@ -142,7 +146,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
         );
       })}
       {empty && (
-        <col h={HEADER} pad={[2, 0]} justify="center">
+        <col h={HEADER} pad={[8, 0]} justify="center">
           <text style="heading" color="text-muted">No devices yet</text>
         </col>
       )}
@@ -159,8 +163,8 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
 /** A track with clips, none chosen alone. */
 const NoClip = () => (
   <Frame id="clip-empty" title="Clip">
-    <col w={2 * CELL} h={CARD_HEIGHT - HEADER} pad={[4, 0]}>
-      <text style="label" color="text-secondary">Select audio.</text>
+    <col w={2 * CELL} h={CARD_HEIGHT - HEADER} pad={[16, 0]}>
+      <text style="caption" color="text-secondary">Select audio.</text>
     </col>
   </Frame>
 );
@@ -171,10 +175,10 @@ const Sidechain = ({ page, name, effect, title }: { page: Page; name: string; ef
   const keyed = song.state.sidechains.find((each) => each.effect === `${name}/chain/${effect}`);
   const sources = [{ value: "", text: "Off" }, ...page.tracks.map((track) => ({ value: track.name, text: titleOf(track) }))];
   const trigger = (
-    <row key={`slot-${effect}-sidechain`} label={`Sidechain of ${title}`} role="button" w={24} h={24} align="center" justify="center" radius="md" fill={keyed ? "fill-strong" : undefined} hover="fill">
+    <row key={`slot-${effect}-sidechain`} label={`Sidechain of ${title}`} role="button" w={24} h={24} align="center" justify="center" radius="full" fill={keyed ? "raised" : undefined} hover={lit("text")}>
       <icon name="audio-lines" size={14} color={keyed ? "text" : "text-secondary"} />
       <Tooltip text={keyed ? `Sidechain from ${sources.find((each) => each.value === keyed.from)?.text ?? keyed.from}` : "Sidechain"} />
-      <col overlay={{ open: "press", side: "bottom", align: "end", gap: 4 }} role="dialog" label={`Sidechain of ${title}`} pad={3} gap={2} radius="lg" fill="raised" border="border-strong" shadow="md">
+      <col overlay={{ open: "press", side: "bottom", align: "end", gap: 4 }} role="dialog" label={`Sidechain of ${title}`} pad={12} gap={8} radius="lg" fill="raised" border={EDGE} shadow="float">
         <text style="heading" color="text">Sidechain</text>
         <Select id={`sidechain-${effect}`} label={`Sidechain source of ${title}`} options={sources} value={keyed?.from ?? ""} w={160} onChange={(from) => edits.effects(name).sidechain(effect, from === "" ? null : from)} />
         {keyed && keyed.from !== name && (
@@ -204,22 +208,22 @@ const Side = ({ page, name, each }: { page: Page; name: string; each: Channel | 
   const channels = rec?.tool === "recorder" ? rec.state.channels.join() : "0";
   const input = Math.max(INPUTS.findIndex((choice) => choice.channels.join() === channels), 0);
   return (
-    <col key={`side-${name}`} w={HEAD} h="full" pad={[3, 2]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
-      <row w="full" h={HEADER} gap={2} align="center">
-        <row grow={1} gap={2} align="center">
+    <col key={`side-${name}`} w={HEAD} h="full" pad={[12, 8]} gap={4} border="border" borderSides={[0, 1, 0, 0]}>
+      <row w="full" h={HEADER} gap={8} align="center">
+        <row grow={1} gap={8} align="center">
           <Dot color={each && colourOf(each)} />
           <text style="heading" color="text" truncate>{title}</text>
         </row>
         {rec?.tool === "recorder" && rec.state.channels.length > 0 && (
-          <Toggle id={`monitor-${name}`} label={`Monitor ${title}`} text="Monitor" color="sound" on={rec.facts.monitoring}
+          <Toggle id={`monitor-${name}`} label={`Monitor ${title}`} text="Monitor" on={rec.facts.monitoring}
             tip="Hear the input through the effects. Use headphones to avoid feedback." onToggle={() => edits.tracks.monitor(name, !rec.facts.monitoring)} />
         )}
       </row>
       <Strip page={page} name={name} height={FADER} full>
         {each?.tool === "tape" && (rec?.tool === "recorder" && rec.facts.taking ? (
-          <text style="label" color="text-secondary">{INPUTS[input]!.text}</text>
+          <text style="caption" color="text-secondary">{INPUTS[input]!.text}</text>
         ) : (
-          <Select id={`input-${name}`} label={`Input of ${title}`} options={INPUTS.map(({ text }, at) => ({ value: at, text }))} w={channels ? CELL : CELL + 30} menuW={120}
+          <Select id={`input-${name}`} label={`Input of ${title}`} options={INPUTS.map(({ text }, at) => ({ value: at, text }))} w={channels ? CELL : CELL + 30}
             value={input} onChange={(at) => edits.tracks.input(name, INPUTS[at]!.channels)} />
         ))}
         {each?.tool === "bus" && (
@@ -232,7 +236,7 @@ const Side = ({ page, name, each }: { page: Page; name: string; each: Channel | 
 
 /** A track's sends: a row for each return, a small dial, its name and what it sends, which a click types. Five show, then they scroll. */
 const Sends = ({ page, each, sends }: { page: Page; each: Channel; sends: readonly string[] }) => (
-  <col key={`sends-${each.name}`} h="full" pad={[4, 2]} border="border" borderSides={[0, 0, 0, 1]}>
+  <col key={`sends-${each.name}`} h="full" pad={[16, 8]} border="border" borderSides={[0, 0, 0, 1]}>
     <row h={HEADER} align="center"><text style="heading" color="text">Sends</text></row>
     <col key="sends" maxH={SENDS * SEND} scroll="y">
       {sends.map((send) => {
@@ -240,9 +244,9 @@ const Sends = ({ page, each, sends }: { page: Page; each: Channel; sends: readon
         const target = page.returns.find((one) => one.name === back);
         const title = target ? titleOf(target) : back;
         return (
-          <row h={SEND} gap={2} align="center">
+          <row h={SEND} gap={8} align="center">
             <Knob {...sendOf(page, each.name, back)} id={`send-${each.name}-${back}`} label={`Send to ${title}`} small={{ w: SEND_AMOUNT, beside: true }} />
-            <text style="label" color="text-secondary" w={SEND_NAME} truncate>{title}</text>
+            <text style="caption" color="text-secondary" w={SEND_NAME} truncate>{title}</text>
           </row>
         );
       })}

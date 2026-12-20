@@ -28,8 +28,8 @@ export const clips = tool({
             const d = live.drag(`c${i}`);
             return (
               <box key={`c${i}`} label={`Clip ${i}`} place={[d.dx.plus(Math.floor(i / 64) * 2 * BAR), d.dy.plus(r * ROW), BAR, ROW - 4]}
-                fill="fill" radius="sm" clip drag={{ x: true, y: true, snap: [240, ROW] }} onDragEnd={(p) => update("Move", (draft) => void (draft.state.moved += p.dx))}>
-                <text at={[4, 2]} style="label">{`Clip ${i}`}</text>
+                fill="text/8" radius="sm" clip drag={{ x: true, y: true, snap: [240, ROW] }} onDragEnd={(p) => update("Move", (draft) => void (draft.state.moved += p.dx))}>
+                <text at={[4, 2]} style="caption">{`Clip ${i}`}</text>
               </box>
             );
           })}</box>
@@ -53,7 +53,7 @@ export const notes = tool({
         {Array.from({ length: 125 }, (_, bar) => memo(`bar-${bar}`, [bar], () => (
           <box>{Array.from({ length: 16 }, (_, k) => bar * 16 + k).map((i) => {
             const d = live.drag(`n${i}`), pitch = 36 + ((i * 7) % 48);
-            return <box key={`n${i}`} label={`Note ${i}`} place={[d.dx.plus(i * NOTE), d.dy.plus(127 - pitch), NOTE, 1]} fill="fill" radius="sm"
+            return <box key={`n${i}`} label={`Note ${i}`} place={[d.dx.plus(i * NOTE), d.dy.plus(127 - pitch), NOTE, 1]} fill="text/8" radius="sm"
               drag={{ x: true, y: true, snap: [NOTE, 1] }} onDragEnd={(p) => update("Move", (draft) => void (draft.state.moved += p.dx))} />;
           })}</box>
         )))}

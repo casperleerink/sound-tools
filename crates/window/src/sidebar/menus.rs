@@ -14,7 +14,7 @@ use super::thread::press;
 use super::{Act, Menu, Sidebar, control, icons};
 use crate::app::State;
 use crate::controls::Control;
-use crate::theme::Theme;
+use crate::theme::{Theme, gap};
 
 pub(super) const MODEL_PILL: &str = "agent-model";
 /// Keyed as rune-kit's menus anchor: their key and `-trigger`.
@@ -26,23 +26,25 @@ const PICKER_WIDTH: f32 = 340.0;
 /// What a row of the access menu takes beside its description: padding, icon and check.
 const ACCESS_ROW_ROOM: f32 = 72.0;
 const PICKER_HEIGHT: f32 = 420.0;
+/// A pill is a button of the small size.
+const PILL: f32 = 24.0;
 
-/// A pill of the composer: an icon, its words, and a chevron.
+/// A pill of the composer, a quiet small button: an icon, its words, and a chevron. While its
+/// menu is open it looks as it does under the pointer.
 fn pill(theme: &Theme, key: &str, label: String, mark: Option<El>, open: bool, menu: Menu) -> El {
-    let muted = theme.color("text-secondary");
     let e = row()
         .key(key)
         .role("button")
         .label(label.clone())
         .expanded(open)
-        .h(28.0)
+        .h(PILL)
         .px(6.0)
-        .gap(6.0)
+        .gap(2.0)
         .items_center()
-        .radius(theme.kit.radius.md)
+        .radius(PILL / 2.0)
         .focusable(true)
         .fill(if open {
-            theme.color("fill")
+            theme.color("text").alpha(theme.state_of("hover"))
         } else {
             rune::Color::TRANSPARENT
         })
@@ -50,13 +52,14 @@ fn pill(theme: &Theme, key: &str, label: String, mark: Option<El>, open: bool, m
         .children(mark)
         .child(
             text(label)
-                .font(theme.text("label"))
-                .color(muted)
+                .font(theme.text("value"))
+                .color(theme.color("text"))
                 .truncate()
-                .shrink(),
+                .shrink()
+                .px(2.0),
         )
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(theme.color("text-muted")));
-    theme.kit.interactive(e).shrink()
+        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(theme.color("text-secondary")));
+    theme.pressable(e, "text").shrink()
 }
 
 /// The model the agent runs, and the way to pick another.
@@ -228,14 +231,10 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
                 row()
                     .h(28.0)
                     .px(8.0)
-                    .gap(theme.space(2))
+                    .gap(gap::SM)
                     .items_center()
                     .child(icon(icons::logo(group.provider), 14.0))
-                    .child(
-                        text(group.provider.name())
-                            .font(kit.ty.small_medium)
-                            .color(theme.color("text-secondary")),
-                    ),
+                    .child(theme.words(text(group.provider.name()), "caption")),
             );
         }
         if let Some(off) = group.off {
@@ -248,12 +247,9 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
             let at = row_number;
             row_number += 1;
             let lit = sidebar.lit == at;
-            let second = model.second.map(|second| {
-                text(second)
-                    .font(theme.text("label"))
-                    .color(theme.color("text-muted"))
-                    .truncate()
-            });
+            let second = model
+                .second
+                .map(|second| theme.words(text(second), "note").truncate());
             let check = icon(&icons::CHECK, 14.0)
                 .color(theme.color("text"))
                 .opacity(if model.picked { 1.0 } else { 0.0 });
@@ -265,11 +261,11 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
                 .min_h(32.0)
                 .py(4.0)
                 .px(8.0)
-                .gap(theme.space(2))
+                .gap(gap::SM)
                 .items_center()
                 .radius(kit.radius.sm)
                 .fill(if lit {
-                    theme.color("fill")
+                    theme.color("text").alpha(theme.state_of("hover"))
                 } else {
                     rune::Color::TRANSPARENT
                 })
@@ -288,7 +284,7 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
                         .children(second),
                 )
                 .child(check);
-            list = list.child(kit.interactive(e));
+            list = list.child(theme.lit(e, "text"));
         }
     }
     let search = text_input(&sidebar.search, theme.text("body"))
@@ -309,7 +305,7 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
     let search = row()
         .h(36.0)
         .px(12.0)
-        .gap(theme.space(2))
+        .gap(gap::SM)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], theme.color("border"))
         .child(icon(&icons::SEARCH, 14.0).color(theme.color("text-muted")))
@@ -320,9 +316,6 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
         .label(SEARCH_MODELS)
         .w(PICKER_WIDTH)
         .max_h(PICKER_HEIGHT)
-        .radius(kit.radius.lg)
-        .fill(theme.color("raised"))
-        .border(1.0, theme.color("border-strong"))
         .child(search)
         .child(
             col()
@@ -333,7 +326,7 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
                 })
                 .child(list),
         );
-    kit.elevate(panel, &kit.elevation.floating)
+    (theme.float(panel))
         .anchored(MODEL_PILL, Side::Top, Align::Start, 6.0)
         .modal(true, |s: &mut State| {
             if let Some(sidebar) = s.panel.agent_mut::<Sidebar>() {
@@ -344,12 +337,7 @@ fn picker(state: &State, sidebar: &Sidebar) -> El {
 }
 
 fn quiet_line(theme: &Theme, words: String) -> El {
-    text(words)
-        .font(theme.text("label"))
-        .color(theme.color("text-muted"))
-        .wrap()
-        .px(8.0)
-        .py(6.0)
+    theme.words(text(words), "note").wrap().px(8.0).py(6.0)
 }
 
 fn model_key(row: usize) -> String {

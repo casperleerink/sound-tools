@@ -8,7 +8,7 @@ use runtime::templates::{Keep, exists_in, save_in};
 
 use super::dialog::{Dialog, Note, button};
 use super::{Act, Dialog as Open, Host, Pressable, Projects};
-use crate::theme::Theme;
+use crate::theme::{Theme, gap};
 
 /// Whether each pick keeps the content, by its label and what it says of a new project.
 const PICKS: [(bool, &str, &str); 2] = [
@@ -88,18 +88,8 @@ impl SaveTemplate {
         let picks = PICKS.map(|(content, label, description)| {
             let words = col()
                 .grow(1.0)
-                .gap(2.0)
-                .child(
-                    text(label)
-                        .font(theme.text("heading"))
-                        .color(theme.color("text")),
-                )
-                .child(
-                    text(description)
-                        .font(theme.text("label"))
-                        .color(theme.color("text-secondary"))
-                        .wrap(),
-                );
+                .child(theme.words(text(label), "body"))
+                .child(theme.words(text(description), "note").wrap());
             let picked = content == self.content;
             let e = col()
                 .key(key_of(content))
@@ -108,16 +98,16 @@ impl SaveTemplate {
                 .checked(picked)
                 .focusable(true)
                 .w_full()
-                .padding(theme.space(3))
-                .radius(theme.kit.radius.md)
-                .border(1.0, theme.color("border-strong"))
+                .px(gap::SM)
+                .py(6.0)
+                .radius(theme.kit.radius.sm)
                 .on_press(move |s: &mut S, tx: &mut Tx| {
                     super::run(s, Act::Content(content), None, tx)
                 })
                 .child(words);
             match picked {
-                true => e.fill(theme.color("selected")),
-                false => theme.kit.interactive(e),
+                true => e.fill(theme.color("raised")),
+                false => theme.lit(e, "text"),
             }
         });
         let saving = Self::saving(shell);

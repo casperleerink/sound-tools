@@ -22,14 +22,14 @@ export type BarProps = {
  * A number that moves as a bar inside a display or beside it, such as a level or a gain
  * reduction: the window draws it every frame, without the view.
  */
-export const Bar = ({ value, range: [empty, full], w, h: tall, down = false, color = "text/24", hold = false }: BarProps) => {
+export const Bar = ({ value, range: [empty, full], w, h: tall, down = false, color = "ink/24", hold = false }: BarProps) => {
   const length = value.minus(empty).over(full - empty).clamp(0, 1).times(tall);
   const held = length.hold(HOLD).fall(FALL * tall);
   const from = (part: Live) => (down ? Live.of(0) : part.negate().plus(tall));
   return (
     <box w={w} h={tall}>
       <box at={[0, from(length)]} w={w} h={length} fill={color} />
-      {hold && <box at={[0, down ? held.minus(1).max(0) : held.negate().plus(tall)]} w={w} h={1} fill="text" opacity={held.gt(1)} />}
+      {hold && <box at={[0, down ? held.minus(1).max(0) : held.negate().plus(tall)]} w={w} h={1} fill="ink" opacity={held.gt(1)} />}
     </box>
   );
 };

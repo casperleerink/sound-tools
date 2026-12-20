@@ -4,11 +4,12 @@
 //! Nothing blocks.
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use runtime::update::Action;
 
 use super::State;
 use crate::controls::{Control, Target};
+use crate::theme::gap;
 
 /// Clear of the edges of the window, where the left panel and the tracks' heads are.
 const INSET: f32 = 24.0;
@@ -20,7 +21,12 @@ const MERGE: &str = "Merge with the agent";
 const MERGE_BUTTON: &str = "notice-template-merge";
 const TEMPLATE_DISMISS: &str = "notice-template-dismiss";
 const DOT: f32 = 6.0;
-const GAP: f32 = 8.0;
+const GAP: f32 = 12.0;
+const PAD_X: f32 = 14.0;
+const PAD_Y: f32 = 12.0;
+/// The line of how far a task has come, and the side of the dismiss button.
+const BAR: f32 = 4.0;
+const SMALL: f32 = 24.0;
 
 /// How a notice reads: what went wrong, or work that runs.
 #[derive(Clone, Copy)]
@@ -193,7 +199,7 @@ impl Notice<'_> {
         let theme = &self.state.theme;
         let body = theme.text("body");
         let dot = match self.tone {
-            Tone::Error => "red",
+            Tone::Error => "danger",
             Tone::Info => "text-muted",
         };
         // The dot sits on the first line, however many lines there are.
@@ -207,22 +213,21 @@ impl Notice<'_> {
             .color(theme.color("text"))
             .wrap()
             .max_lines(3);
-        // A value is a bright line on dark, as on a meter.
         let bar = self.progress.map(|done| {
             el().key(format!("notice-{}-progress", self.key))
                 .role("progressbar")
                 .a11y_value(format!("{:.0}%", done * 100.0))
-                .mt(4.0)
-                .mb(5.0)
-                .h(2.0)
+                .mt(gap::SM)
+                .mb(gap::XS)
+                .h(BAR)
                 .w_full()
-                .radius(1.0)
-                .fill(theme.color("fill-strong"))
+                .radius(BAR / 2.0)
+                .fill(theme.color("border"))
                 .child(
                     el().h_full()
                         .w_frac(done)
-                        .radius(1.0)
-                        .fill(theme.color("text")),
+                        .radius(BAR / 2.0)
+                        .fill(theme.color("ink")),
                 )
         });
         let dismiss = self.dismiss.map(|(key, dismiss)| {
@@ -232,23 +237,24 @@ impl Notice<'_> {
                 .label(DISMISS)
                 .help(DISMISS)
                 .focusable(true)
-                .size(20.0, 20.0)
+                .size(SMALL, SMALL)
                 .center()
-                .radius(theme.radius("sm").unwrap_or(4.0))
-                .hover(theme.color("fill"))
+                .radius(SMALL / 2.0)
                 .on_press(move |s: &mut State| {
                     dismiss(s);
                     s.handled();
                 })
                 .child(
                     icon(&CLOSE, 14.0)
-                        .color(theme.color("text-muted"))
+                        .color(theme.color("text-secondary"))
                         .a11y_hidden(),
                 )
         });
+        let dismiss = dismiss.map(|e| theme.pressable(e, "text"));
         let button = self.button.map(|Pressed { key, label, press }| {
             Button::new(label)
                 .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Small)
                 .on_press(move |s: &mut State, tx: &mut Tx| {
                     press(s, tx);
                     s.handled();
@@ -256,7 +262,7 @@ impl Notice<'_> {
                 .build(&theme.kit)
                 .key(key)
         });
-        row()
+        let notice = row()
             .key(format!("notice-{}", self.key))
             .role(match self.tone {
                 Tone::Error => "alert",
@@ -266,16 +272,18 @@ impl Notice<'_> {
             .max_w(WIDTH)
             .items_start()
             .gap(GAP)
-            .py(5.0)
-            .pl(12.0)
-            .pr(if self.dismiss.is_some() { 4.0 } else { 12.0 })
-            .radius(theme.radius("lg").unwrap_or(8.0))
-            .fill(theme.color("raised"))
-            .border(1.0, theme.color("border-strong"))
+            .py(PAD_Y)
+            .pl(PAD_X)
+            .pr(if self.dismiss.is_some() {
+                gap::SM
+            } else {
+                PAD_X
+            })
             .child(dot)
             .child(col().shrink().min_w(0.0).child(words).children(bar))
             .children(button)
-            .children(dismiss)
+            .children(dismiss);
+        theme.float(notice)
     }
 }
 

@@ -1,6 +1,7 @@
 import { defaultStates, h, live, type Card, type Drag, type FilledStateOfTool, type Node, type Pointer } from "../../../sdk";
 import theme from "../../../theme.json";
 import { Button } from "../../button";
+import { height } from "../../control";
 import { Cell } from "../../cell";
 import { Choice } from "../../choice";
 import { Curve } from "../../curve";
@@ -107,7 +108,7 @@ export const card: Card<"wavetable", { expanded: boolean; lfo: number; page: num
         [<Knob {...number(`${osc}.octave`, "Octave", name)} unit="octaves" step={1} bipolar />, <Knob {...number(`${osc}.semitone`, "Semitone", name)} unit="semitones" step={1} bipolar />],
         [<Knob {...number(`${osc}.detune_cents`, "Detune", name)} unit="cents" bipolar />, <Knob {...number(`${osc}.pan`, "Pan", name)} unit="pan" bipolar />],
       ]),
-      <col w={2 * CELL} gap={1}>
+      <col w={2 * CELL} gap={4}>
         <Cell span={2} text="Effect"><Choice {...choice(`${osc}.effect`, "Effect", name)} w={2 * CELL - 8} /></Cell>
         <Knob {...number(`${osc}.effect_amount`, "Amount", name)} unit="percent" />
       </col>,
@@ -118,7 +119,7 @@ export const card: Card<"wavetable", { expanded: boolean; lfo: number; page: num
   const filter = (n: 1 | 2): Node => {
     const [path, name] = [`filter_${n}` as const, `Filter ${n}`];
     return (
-      <col w={4 * CELL} gap={1}>
+      <col w={4 * CELL} gap={4}>
         <row>{toggle(`${path}.on`, name, name)}<Knob {...number(`${path}.drive_db`, "Drive", name)} unit="db" /><Cell span={2} text="Slope"><Choice {...choice(`${path}.slope`, "Slope", name)} /></Cell></row>
         <row><Cell span={2} text="Type"><Choice {...choice(`${path}.type`, "Type", name)} w={2 * CELL - 8} /></Cell><Cell span={2}><Choice {...choice(`${path}.character`, "Character", name)} /></Cell></row>
       </col>
@@ -189,10 +190,10 @@ export const card: Card<"wavetable", { expanded: boolean; lfo: number; page: num
         <Display strip={[<Choice id="lfo-shown" label={`${field.title} LFO shown`} options={LFOS.map(([, text], value) => ({ value, text }))} value={memory.lfo ?? 0} onChange={(to) => (memory.lfo = to)} />, <Select {...choice(`${lfo}.shape`, "Shape", lfoName)} w={110} />]} zero={0.5}>
           <Curve heights={live.feed(lfo)} w={w} h={tall} across={[0, 2]} range={[1.3, -1.3]} filled={false} />
         </Display>,
-        <col w={2 * CELL} gap={1}>{toggle(`${lfo}.sync`, "Sync", `${lfoName} sync`, 2)}{toggle(`${lfo}.retrigger`, "Retrigger", `${lfoName} retrigger`, 2)}</col>,
+        <col w={2 * CELL} gap={4}>{toggle(`${lfo}.sync`, "Sync", `${lfoName} sync`, 2)}{toggle(`${lfo}.retrigger`, "Retrigger", `${lfoName} retrigger`, 2)}</col>,
         // In time, the rate is a note of the tempo and its feel; free, a number of Hz.
         lfoState.sync
-          ? <col w={2 * CELL} gap={1}><Cell span={2} text="Rate"><Choice {...choice(`${lfo}.division`, "Division", lfoName)} w={2 * CELL - 8} /></Cell><Cell span={2} text="Feel"><Choice {...choice(`${lfo}.feel`, "Feel", lfoName)} w={2 * CELL - 8} /></Cell></col>
+          ? <col w={2 * CELL} gap={4}><Cell span={2} text="Rate"><Choice {...choice(`${lfo}.division`, "Division", lfoName)} w={2 * CELL - 8} /></Cell><Cell span={2} text="Feel"><Choice {...choice(`${lfo}.feel`, "Feel", lfoName)} w={2 * CELL - 8} /></Cell></col>
           : <Knob {...number(`${lfo}.rate_hz`, "Rate", lfoName)} unit="hz" />,
       ]),
       page("Matrix", [<Matrix field={field} routes={state.matrix as Route[]} most={matrixMost(self.facts.fields)} update={update} />]),
@@ -234,16 +235,16 @@ const matrixMost = (fields: readonly { name: string; kind: string; maxItems?: nu
 const Matrix = ({ field, routes, most, update }: { field: Binder<State>; routes: readonly Route[]; most: number; update: (label: string, change: (draft: { state: object }) => void) => void }) => {
   const matrix = (draft: { state: object }) => (draft.state as { matrix: Route[] }).matrix;
   return (
-    <col key="routes" label={`${field.title} routes`} w={360} h={2 * theme.size.row} gap={1} scroll="y">
+    <col key="routes" label={`${field.title} routes`} w={360} h={2 * theme.size.row} gap={4} scroll="y">
       {routes.map((route, at) => {
         const amount = field.number(`matrix[${at}].amount`, `Route ${at + 1} amount`);
         return (
-          <row h={24} gap={1} align="center">
+          <row h={height("md")} gap={4} align="center">
             <Select {...field.choice(`matrix[${at}].source`, `Route ${at + 1} source`)} w={96} menuW={200} />
             <icon name="arrow-right" size={12} color="text-muted" />
             <Select {...field.choice(`matrix[${at}].destination`, `Route ${at + 1} destination`)} w={128} menuW={200} />
             <Slider {...amount} w={64} />
-            <text style="number" color="text" w={36} align="end">{`${route.amount > 0 ? "+" : ""}${shown(route.amount, "percent")}`}</text>
+            <text style="value" color="text" w={36} align="end">{`${route.amount > 0 ? "+" : ""}${shown(route.amount, "percent")}`}</text>
             <Button id={`route-remove-${at}`} label={`${field.title} remove route ${at + 1}`} icon="x" variant="ghost" size="sm" tip="Remove route" onPress={() => update("Remove route", (draft) => void matrix(draft).splice(at, 1))} />
           </row>
         );

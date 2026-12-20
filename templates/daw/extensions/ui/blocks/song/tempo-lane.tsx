@@ -4,9 +4,10 @@ import { barNear, dragGrid, nearestOf } from "../../../song/time";
 import { GUTTER, HEAD, PLANE, TEMPO, type Page } from "../../../song/view";
 import { Shades } from "./shades";
 import { bpmText, pointed, TimeMenu } from "./time-menu";
+import { EDGE } from "../../control";
 
 /** The room above the fastest tempo and under the slowest, and the least tempos the lane's height spans. */
-const [EDGE, SPAN] = [6, 24];
+const [MARGIN, SPAN] = [6, 24];
 
 /**
  * The tempo lane under the ruler: the tempo as a stepped line, the slowest at its foot, its value
@@ -20,16 +21,16 @@ export const TempoLane = ({ page }: { page: Page }) => {
   const tall = TEMPO - 1;
   const bpms = changes.map((change) => change.bpm);
   const [low, high] = [Math.min(...bpms), Math.max(...bpms)];
-  const yOf = (bpm: number) => (high > low ? EDGE + ((high - bpm) / (high - low)) * (tall - 2 * EDGE) : tall / 2);
-  const perPoint = Math.max(high - low, SPAN) / (tall - 2 * EDGE);
+  const yOf = (bpm: number) => (high > low ? MARGIN + ((high - bpm) / (high - low)) * (tall - 2 * MARGIN) : tall / 2);
+  const perPoint = Math.max(high - low, SPAN) / (tall - 2 * MARGIN);
   const view = live.plane(PLANE);
   return (
     <row w="full" h={TEMPO} border="border" borderSides={[0, 0, 1, 0]}>
-      <row w={HEAD} h="full" pad={[3, 0]} gap={1} align="center" border="border" borderSides={[0, 1, 0, 0]}>
-        <text style="label" color="text">Tempo</text>
-        <row grow={1} gap={1} justify="end" align="center">
-          <text live={live.bpm} digits={0} style="number" color="text-secondary" />
-          <text style="label" color="text-muted">bpm</text>
+      <row w={HEAD} h="full" pad={[12, 0]} gap={4} align="center" border="border" borderSides={[0, 1, 0, 0]}>
+        <text style="caption" color="text">Tempo</text>
+        <row grow={1} gap={4} justify="end" align="center">
+          <text live={live.bpm} digits={0} style="value" color="text-secondary" />
+          <text style="caption" color="text-muted">bpm</text>
         </row>
       </row>
       <box w={GUTTER} />
@@ -49,7 +50,7 @@ export const TempoLane = ({ page }: { page: Page }) => {
               if (memory.mark?.kind === "tempo" && memory.mark.tick === change.tick) return null;
               return (
                 <box place={[change.tick, y > 16 ? y - 15 : y + 2, to - change.tick, 14]} clip inert>
-                  <text at={[view.left.minus(change.tick).max(0).times(view.zoom).plus(12), -1]} style="label" color="text-muted">{bpmText(change.bpm)}</text>
+                  <text at={[view.left.minus(change.tick).max(0).times(view.zoom).plus(12), -1]} style="caption" color="text-muted">{bpmText(change.bpm)}</text>
                 </box>
               );
             })}
@@ -64,8 +65,8 @@ export const TempoLane = ({ page }: { page: Page }) => {
           const first = change.tick === 0;
           const ink: Color = chosen ? "text" : "text-secondary";
           const pill = (
-            <row at={[12, -1]} h={18} pad={[1, 0]} align="center" radius="sm" fill="background" border="border-strong">
-              <text style="label" color="text">{`${bpmText(change.bpm)} bpm`}</text>
+            <row at={[12, -1]} h={18} pad={[4, 0]} align="center" radius="sm" fill="frame" border={EDGE}>
+              <text style="caption" color="text">{`${bpmText(change.bpm)} bpm`}</text>
             </row>
           );
           const set = (by: number) => edits.marks.moveMark(mark, 0, change.bpm + by);
@@ -75,7 +76,7 @@ export const TempoLane = ({ page }: { page: Page }) => {
               onPress={(p) => (p.right ? pointed(page, p.x, first ? null : mark) : first ? edits.marks.press({ x: 0, clicks: 1 }) : p.alt ? edits.marks.remove(mark) : edits.marks.pressMark(mark, p))}
               onDragEnd={(p) => edits.marks.moveMark(mark, first ? 0 : p.dx, p.dy === 0 ? undefined : Math.round(change.bpm - p.dy * perPoint))}
               actions={{ increment: set, decrement: (by) => set(-by) }}>
-              <box at={[3, 3]} w={9} h={9} radius="full" fill={chosen ? ink : "background"} border={ink} />
+              <box at={[3, 3]} w={9} h={9} radius="full" fill={chosen ? ink : "frame"} border={ink} />
               {chosen ? pill : <box reveal>{pill}</box>}
             </box>
           );

@@ -28,7 +28,7 @@ export const card: Card<"saturator"> = (self, ctx) => {
       <shapes at={[0, 0]} w={w} h={tall} lines={[{ color: "text-muted", width: 1, points: [0, tall, w, 0] }]} />
       <Curve heights={live.feed("transfer")} w={w} h={tall} across={[LEVELS[1], LEVELS[0]]} range={LEVELS} />
       <Handle id="drive" label={`${field.title} bend`} w={w} h={tall} x={bend} y={live.feed("bend").minus(LEVELS[1]).over(LEVELS[0] - LEVELS[1])}
-        caption={<row gap={1}><text style="number" color="text-secondary">Auto gain</text><text style="number" color="text-secondary" live={live.feed("auto_gain")} unit="db" /></row>} />
+        caption={<row gap={4}><text style="value" color="text-secondary">Auto gain</text><text style="value" color="text-secondary" live={live.feed("auto_gain")} unit="db" /></row>} />
     </Display>
   );
   return (

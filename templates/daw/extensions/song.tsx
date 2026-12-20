@@ -3,14 +3,14 @@ import { Editor } from "./ui/blocks/song/editor";
 import { PITCH } from "./ui/blocks/song/roll-view";
 import { Heads } from "./ui/blocks/song/heads";
 import { Mixer } from "./ui/blocks/song/mixer";
-import { Rack } from "./ui/blocks/song/rack";
+import { Rack, RACK } from "./ui/blocks/song/rack";
 import { Ruler } from "./ui/blocks/song/ruler";
 import { Timeline } from "./ui/blocks/song/timeline";
 import { publish } from "./song/clips";
 import { actions } from "./song/keys";
 import { EDITOR, fields, itemAt, memory, parts } from "./song/model";
 import { notesTrackOf, trackEdits } from "./song/tracks";
-import { DIVIDER, MIXER, pageOf, RACK, ROW, SHORTEST, type Page } from "./song/view";
+import { DIVIDER, MIXER, pageOf, ROW, SHORTEST, type Page } from "./song/view";
 
 // A song: tracks of clips in time, and under them the devices of the chosen track, the notes of a
 // clip or the mixer. What it does is in `song/`; its blocks, in `ui/blocks/song/`, draw it.
@@ -99,7 +99,7 @@ export const song = tool({
     const clip = below?.kind === "editor" && itemAt(self.children, below.clip)?.tool === "timeline" ? below.clip : null;
     const large = clip !== null && memory.editorLarge;
     return (
-      <col w="full" h="full" fill="background">
+      <col w="full" h="full" fill="frame">
         <Ruler page={page} />
         <row w="full" {...(large ? { h: ROW + page.low } : { grow: 1 })}>
           <Heads page={page} />
@@ -124,7 +124,7 @@ export const song = tool({
 const Below = ({ h: tall, children }: { h: number; children?: Child }) => (
   <box w="full" h={tall}>
     {children}
-    <box inset={[0, 0, 0, null]} h={1} fill="border-strong" inert />
+    <box inset={[0, 0, 0, null]} h={1} fill="border" inert />
   </box>
 );
 
@@ -142,7 +142,7 @@ const Divider = ({ page }: { page: Page }) => {
     <box key="editor-divider" label="Note editor height" role="slider" value={memory.editor} w="full" h={DIVIDER} drag={{ y: true, snap: [1, STEP], from: [0, 0] }}
       onDragEnd={(p) => resize(memory.editor - Math.round(p.dy / STEP) * STEP)} onPress={(p) => p.clicks === 2 && resize(EDITOR)}
       actions={{ increment: (by) => resize(memory.editor + by * STEP), decrement: (by) => resize(memory.editor - by * STEP), reset: () => resize(EDITOR) }}>
-      <box at={[0, live.drag("editor-divider").dy.plus((DIVIDER - 1) / 2)]} w={100000} h={1} fill="border-strong" />
+      <box at={[0, live.drag("editor-divider").dy.plus((DIVIDER - 1) / 2)]} w={100000} h={1} fill="border" />
     </box>
   );
 };

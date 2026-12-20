@@ -21,14 +21,18 @@ use super::State;
 use super::keys::key_caps;
 use super::panel::{PanelTab, Tab};
 use crate::controls::{Control, Target};
+use crate::theme::{gap, pad};
 use read::{Card, Entry, MORE, SHOWN, Shown};
 
 const MENU: &str = "history-menu";
 const MENU_WIDTH: f32 = 280.0;
+/// A row of the list: a control of the middle size.
+const ROW: f32 = 32.0;
 const RENAME: &str = "history-rename";
-/// The track colours, less the ones that mean something in the window: red, lavender.
-const COLORS: [&str; 10] = [
+/// The track colours, less red: in the window, red is danger.
+const COLORS: [&str; 11] = [
     "blue", "pink", "teal", "peach", "mauve", "yellow", "sky", "green", "flamingo", "sapphire",
+    "lavender",
 ];
 
 #[derive(Default)]
@@ -546,12 +550,11 @@ fn view(tab: &History, state: &State) -> El {
                 Err(error) => error.clone(),
                 _ => "This project keeps no history.".into(),
             };
-            return text(words)
-                .font(theme.text("body"))
-                .color(theme.color("text-muted"))
+            return theme
+                .words(text(words), "quiet")
                 .wrap()
-                .px(theme.space(6))
-                .py(theme.space(4));
+                .px(gap::LG)
+                .py(gap::MD);
         }
     };
     let rows = Rows::new(state, shown).build();
@@ -571,9 +574,9 @@ fn view(tab: &History, state: &State) -> El {
                     .label("History")
                     .focus_group()
                     .w_full()
-                    .px(theme.space(2))
+                    .px(gap::SM)
                     .items_stretch()
-                    .pb(theme.space(4))
+                    .pb(gap::MD)
                     .children(rows),
             ),
     )
@@ -601,19 +604,15 @@ impl<'a> Rows<'a> {
             text: theme.color("text"),
             body: theme.color("text-secondary"),
             muted: theme.color("text-muted"),
-            card: theme.color("fill"),
-            current: theme.color("selected"),
-            hover: theme.color("fill-strong"),
+            card: theme.color("surface"),
+            current: theme.color("raised"),
+            hover: theme.color("text").alpha(theme.state_of("hover")),
             open: shown.open.as_ref().map(|open| open.card.line.start),
         }
     }
 
     fn lane(&self, color: usize) -> Color {
         self.state.theme.color(COLORS[color % COLORS.len()])
-    }
-
-    fn space(&self, step: u32) -> f32 {
-        self.state.theme.space(step)
     }
 
     fn build(&self) -> Vec<El> {
@@ -628,10 +627,10 @@ impl<'a> Rows<'a> {
             let start = open.card.line.start;
             let header = self
                 .item(Item::Card(start), label(Item::Card(start)), "option", false)
-                .pt(self.space(3))
-                .pb(self.space(2))
-                .corners([8.0, 8.0, 0.0, 0.0])
-                .mt(self.space(2))
+                .pt(gap::PANEL)
+                .pb(gap::SM)
+                .corners([self.corner(), self.corner(), 0.0, 0.0])
+                .mt(gap::SM)
                 .child(self.title(&open.card))
                 .children(self.from(&open.card));
             rows.push(self.on_card(header));
@@ -649,9 +648,9 @@ impl<'a> Rows<'a> {
                                 .group_opacity(0.0, 1.0),
                         };
                         let content = row()
-                            .h(28.0)
-                            .px(self.space(2))
-                            .gap(self.space(2))
+                            .h(ROW)
+                            .px(gap::SM)
+                            .gap(gap::MD)
                             .items_center()
                             .radius(self.state.theme.kit.radius.sm)
                             .fill(if here {
@@ -662,13 +661,13 @@ impl<'a> Rows<'a> {
                             .hover(self.hover)
                             .child(
                                 text(change.label.clone())
-                                    .font(self.state.theme.text("label"))
+                                    .font(self.state.theme.text("body"))
                                     .color(if here { self.text } else { self.body })
                                     .truncate()
                                     .grow(1.0)
                                     .min_w(0.0),
                             )
-                            .child(right.font(self.state.theme.text("label")));
+                            .child(right.font(self.state.theme.text("note")));
                         self.item(item, change.label.clone(), "option", here)
                             .hover_group()
                             .child(self.bar(color, content))
@@ -679,10 +678,10 @@ impl<'a> Rows<'a> {
                         color: its,
                     } => {
                         let item = Item::Split(*start);
-                        let label_style = self.state.theme.text("label");
+                        let theme = &self.state.theme;
                         let content = row()
-                            .h(28.0)
-                            .px(self.space(2))
+                            .h(ROW)
+                            .px(gap::SM)
                             .gap(6.0)
                             .items_center()
                             .radius(self.state.theme.kit.radius.sm)
@@ -690,27 +689,28 @@ impl<'a> Rows<'a> {
                             .child(dot(self.lane(*its), 6.0))
                             .child(
                                 text(title.clone())
-                                    .font(rune::TextStyle {
-                                        weight: 500.0,
-                                        ..label_style
-                                    })
+                                    .font(theme.text("heading"))
                                     .color(self.body),
                             )
-                            .child(text("started here").font(label_style).color(self.muted));
+                            .child(
+                                text("started here")
+                                    .font(theme.text("note"))
+                                    .color(self.muted),
+                            );
                         self.item(item, label(item), "option", false)
                             .child(self.bar(color, content))
                     }
                     Entry::Undone { start, count } => {
                         let item = Item::Undone(*start);
                         let content = row()
-                            .h(28.0)
-                            .px(self.space(2))
+                            .h(ROW)
+                            .px(gap::SM)
                             .items_center()
                             .radius(self.state.theme.kit.radius.sm)
                             .hover(self.hover)
                             .child(
                                 text(taken_back(*count))
-                                    .font(self.state.theme.text("label"))
+                                    .font(self.state.theme.text("body"))
                                     .color(self.muted),
                             );
                         self.undone_help(self.item(item, label(item), "option", false))
@@ -722,25 +722,27 @@ impl<'a> Rows<'a> {
             let footer = match open.more {
                 true => self
                     .item(Item::More, label(Item::More), "button", false)
-                    .pt(self.space(1))
+                    .pt(gap::XS)
                     .pb(10.0)
                     .pl(32.0)
                     .child(
                         text("Show more changes")
-                            .font(self.state.theme.text("label"))
+                            .font(self.state.theme.text("body"))
                             .color(self.muted)
                             .group_color(self.text),
                     )
                     .hover_group(),
-                false => el().key("history-open-end").h(self.space(2)),
+                false => el().key("history-open-end").h(gap::SM),
             };
-            rows.push(self.on_card(footer).corners([0.0, 0.0, 8.0, 8.0]));
+            rows.push(
+                self.on_card(footer)
+                    .corners([0.0, 0.0, self.corner(), self.corner()]),
+            );
         }
         if !self.shown.others.is_empty() {
             rows.push(
-                text("Other versions")
-                    .font(self.state.theme.text("label"))
-                    .color(self.muted)
+                (self.state.theme)
+                    .words(text("Other versions"), "caption")
                     .px(20.0)
                     .pt(20.0)
                     .pb(6.0),
@@ -751,10 +753,10 @@ impl<'a> Rows<'a> {
             let item = Item::Card(card.line.start);
             rows.push(
                 self.item(item, label(item), "option", false)
-                    .px(self.space(3))
+                    .px(pad::CARD)
                     .py(10.0)
-                    .radius(self.state.theme.kit.radius.lg)
-                    .hover(self.card)
+                    .radius(self.corner())
+                    .hover(self.hover)
                     .child(self.title(card))
                     .children(self.from(card)),
             );
@@ -762,13 +764,13 @@ impl<'a> Rows<'a> {
         if let Some(words) = folded_words(tab.show_folded_away, self.shown.folded_away.len()) {
             rows.push(
                 self.item(Item::FoldedAway, words.clone(), "button", false)
-                    .mt(self.space(2))
-                    .px(self.space(3))
-                    .py(self.space(2))
+                    .mt(gap::SM)
+                    .px(pad::CARD)
+                    .py(gap::SM)
                     .hover_group()
                     .child(
                         text(words)
-                            .font(self.state.theme.text("label"))
+                            .font(self.state.theme.text("body"))
                             .color(self.muted)
                             .group_color(self.text),
                     ),
@@ -786,7 +788,7 @@ impl<'a> Rows<'a> {
             .label(label)
             .focusable(true)
             .focus_selected(here)
-            .focus_ring(1.5, -1.5, self.state.theme.color("focus"))
+            .focus_ring(1.0, -1.0, self.state.theme.focus_line())
             .items_stretch()
             .on_press(move |s: &mut State| {
                 // What refused is the session's notice already.
@@ -819,7 +821,11 @@ impl<'a> Rows<'a> {
     }
 
     fn on_card(&self, row: El) -> El {
-        row.px(self.space(3)).fill(self.card)
+        row.px(pad::CARD).fill(self.card)
+    }
+
+    fn corner(&self) -> f32 {
+        self.state.theme.kit.radius.lg
     }
 
     /// The bar of the line's colour down the left of its changes.
@@ -885,12 +891,12 @@ impl<'a> Rows<'a> {
         row()
             .w_full()
             .items_center()
-            .gap(self.space(2))
+            .gap(gap::SM)
             .child(dot(self.lane(card.color), 8.0))
             .child(title)
             .child(
                 text(read::ago(card.time, SystemTime::now()))
-                    .font(theme.text("label"))
+                    .font(theme.text("note"))
                     .color(self.muted),
             )
     }
@@ -902,7 +908,7 @@ impl<'a> Rows<'a> {
             card: card.line.start,
             to: from.start,
         };
-        let label = self.state.theme.text("label");
+        let label = self.state.theme.text("note");
         let name = text(from.title.clone())
             .key(item.key())
             .role("link")
@@ -917,9 +923,9 @@ impl<'a> Rows<'a> {
             });
         Some(
             row()
-                .pl(self.space(4))
+                .pl(gap::MD)
                 .pt(2.0)
-                .gap(self.space(1))
+                .gap(gap::XS)
                 .items_center()
                 .child(text("from").font(label).color(self.muted))
                 .child(dot(self.lane(from.color), 6.0))

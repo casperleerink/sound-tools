@@ -146,8 +146,8 @@ pub(crate) fn code_failed(state: &State, id: &InstanceId) -> El {
         "This {what}'s code has a mistake, so it shows nothing until it is mended."
     ))
     .key(format!("{}code-failed", state.prefix_of(id)))
-    .font(state.theme.text("label"))
-    .color(state.theme.color("text-secondary"))
+    .font(state.theme.text("note"))
+    .color(state.theme.text_color("note"))
     .wrap()
 }
 
@@ -167,16 +167,16 @@ pub(crate) fn view(state: &State, instance: &InstanceId, prefix: &str, drawn: &D
         Drawn::Failed(error) => failed(state, error),
         Drawn::None => el(),
         Drawn::NoCard(why) => text(why.clone())
-            .font(state.theme.text("label"))
-            .color(state.theme.color("text-secondary"))
+            .font(state.theme.text("note"))
+            .color(state.theme.text_color("note"))
             .wrap(),
     }
 }
 
 pub(crate) fn failed(state: &State, message: &str) -> El {
     text(format!("This view does not draw: {message}"))
-        .font(state.theme.text("label"))
-        .color(state.theme.color("peach"))
+        .font(state.theme.text("note"))
+        .color(state.theme.color("hot"))
         .wrap()
 }
 
@@ -360,7 +360,20 @@ fn boxed(scope: &Scope, mut e: El, b: &BoxNode) -> El {
         e = e.fill(theme.color(colour));
     }
     if let Some(colour) = &b.hover {
-        e = super::drop::over(scope, e.hover(theme.color(colour)), b);
+        let hover = theme.color(colour);
+        e = if b.press {
+            // Held, it shows more of the same; a button, not what drags, gives way a little.
+            let held = hover
+                .alpha((hover.a * theme.state_of("pressed") / theme.state_of("hover")).min(1.0));
+            let e = theme.kit.interactive_with(e, hover, held);
+            match b.drag {
+                None => e.press_scale(crate::theme::PRESSED_SCALE),
+                Some(_) => e,
+            }
+        } else {
+            e.hover(hover)
+        };
+        e = super::drop::over(scope, e, b);
     }
     if b.hover_group {
         e = e.hover_group();
@@ -380,8 +393,11 @@ fn boxed(scope: &Scope, mut e: El, b: &BoxNode) -> El {
     if let Some(radius) = b.radius.as_deref().and_then(|name| theme.radius(name)) {
         e = e.radius(radius);
     }
-    if let Some(shadow) = b.shadow.as_deref().and_then(|name| theme.shadow(name)) {
-        e = e.shadow(shadow.y, shadow.blur, theme.color(&shadow.color));
+    for layer in (b.shadow.as_deref())
+        .map(|name| theme.shadow(name))
+        .unwrap_or_default()
+    {
+        e = e.box_shadow(layer);
     }
     let plane = b.plane.as_ref().zip(key.as_deref());
     let here = Scope {
@@ -482,9 +498,10 @@ fn label(scope: &Scope, t: &TextNode) -> El {
         Some(Shown::Text(_, widest)) => widest.borrow().clone(),
         _ => t.text.clone(),
     };
+    let style = t.style.as_deref().unwrap_or("body");
     let mut e = text(words)
-        .font(theme.text(t.style.as_deref().unwrap_or("body")))
-        .color(theme.color(t.color.as_deref().unwrap_or("text")));
+        .font(theme.text(style))
+        .color((t.color.as_deref()).map_or_else(|| theme.text_color(style), |c| theme.color(c)));
     if let Some(key) = &t.key {
         e = e.key(scope.key(key));
     }

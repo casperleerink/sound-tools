@@ -10,6 +10,7 @@ use super::State;
 use super::panel::{self, Tab};
 use super::{notices, problems, transport};
 use crate::controls::{Control, Target};
+use crate::theme::gap;
 use crate::tree;
 
 const TITLE_ROW: f32 = 48.0;
@@ -24,23 +25,21 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     let theme = &state.theme;
     let body = match state.main() {
         Some(main) => match state.drawn(main) {
-            _ if state.code_failed(main) => el()
-                .padding(theme.space(4))
-                .child(tree::code_failed(state, main)),
+            _ if state.code_failed(main) => {
+                el().padding(gap::MD).child(tree::code_failed(state, main))
+            }
             // A device's card on its own has the page's margin.
             Some(drawn) if (state.tools.as_ref()).is_some_and(|tools| tools.draws_card(main)) => {
                 let old = (state.tools.as_ref().zip(state.project().tool_of(main)))
                     .is_some_and(|(tools, tool)| tools.old_views(tool));
                 let old = old.then(|| {
-                    text(sound_typescript::window::OLD_VIEWS)
+                    (theme.words(text(sound_typescript::window::OLD_VIEWS), "quiet"))
                         .key("old-views")
-                        .font(theme.text("body"))
-                        .color(theme.color("text-secondary"))
                         .wrap()
                 });
                 col()
-                    .padding(theme.space(4))
-                    .gap(theme.space(4))
+                    .padding(gap::MD)
+                    .gap(gap::MD)
                     .children(old)
                     .child(tree::view(state, main, "", drawn))
             }
@@ -49,8 +48,17 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
         },
         None => super::projects::empty(state),
     };
-    cx.focus_ring(2.0, 2.0, theme.color("focus"));
-    cx.help_look(TooltipStyle::from_kit(&theme.kit, TooltipAppearance::Compact).help_look());
+    cx.focus_ring(1.0, 0.0, theme.focus_line());
+    let tooltip = TooltipStyle::from_kit(&theme.kit, TooltipAppearance::Compact)
+        .fill(theme.color("surface"))
+        .border(1.0, theme.edge())
+        .radius(theme.kit.radius.lg)
+        .padding(10.0, 4.0)
+        .max_width(240.0)
+        .font(theme.text("value"))
+        .ink(theme.color("text"))
+        .shadows(theme.shadow("float"));
+    cx.help_look(tooltip.help_look());
     // The panel comes before the main view, so Tab reaches it first, as it reads.
     let main = row()
         .grow(1.0)
@@ -79,7 +87,7 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
             s.panel.window = (width, height);
             tx.live_only();
         })
-        .fill(theme.color("background"))
+        .fill(theme.color("frame"))
         .children(screen)
         .children(notices::view(state));
     let modals: Vec<El> = (super::history::overlays(state).into_iter())
@@ -112,8 +120,8 @@ fn title_row(state: &State, menu: El) -> El {
     row()
         .w_full()
         .h(TITLE_ROW)
-        .pr(theme.space(4))
-        .gap(theme.space(2))
+        .pr(gap::MD)
+        .gap(gap::SM)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], theme.color("border"))
         .child(drag().w(TITLE_LEFT))

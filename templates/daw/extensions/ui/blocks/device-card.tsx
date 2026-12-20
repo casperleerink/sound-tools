@@ -1,14 +1,14 @@
 import { h, live, type Child, type Color, type Drag, type IconName, type Node, type Pointer } from "../../sdk";
 import theme from "../../theme.json";
-import { height } from "../control";
+import { height, lit, EDGE } from "../control";
 import { MenuList, type Group, type Item } from "../menu";
 import { Quiet } from "../quiet";
 import { Tooltip } from "../tooltip";
 
-const [ROW, PAD, ICON] = [theme.size.row, theme.space[4], theme.size.sm];
+const [ROW, PAD, ICON] = [theme.size.row, theme.space["16"], theme.size.sm];
 export const HEADER = theme.size.lg;
 /** The body under the header: two rows of cells and the room under them. */
-const BODY = 2 * ROW + theme.space[1] + PAD;
+const BODY = 2 * ROW + theme.space["4"] + PAD;
 /** Every card is this tall, so a rack has a straight bottom. */
 export const CARD_HEIGHT = HEADER + BODY;
 
@@ -28,7 +28,7 @@ const columns = (cells: readonly Node[]) => {
   }
   return runs.flatMap((run) => {
     const across = Math.ceil(run.length / 2);
-    return Array.from({ length: across }, (_, i) => <col gap={1}>{[run[i], run[i + across]].filter((cell) => cell !== undefined)}</col>);
+    return Array.from({ length: across }, (_, i) => <col gap={4}>{[run[i], run[i + across]].filter((cell) => cell !== undefined)}</col>);
   });
 };
 
@@ -61,14 +61,14 @@ export const DeviceCard = ({ id, title, display, cells = [], more = [], sections
   const shown = sections[Math.min(Math.max(page, 0), sections.length - 1)];
   return (
     <row key={id} h={BODY} align="start">
-      <row pad={[4, 0]} gap={2}>
+      <row pad={[16, 0]} gap={8}>
         {display}
         <row>{columns(cells)}</row>
         {expanded && more.length > 0 && [<Hairline />, <row>{columns(more)}</row>]}
         {expanded && shown && [<Hairline />, sections.length > 1 && <Tabs id={id} title={title} sections={sections} page={page} onPage={onPage} />, <row>{columns(shown.cells)}</row>]}
       </row>
       {hides && [
-        <col key={`${id}-more`} label={`More of ${title}`} role="switch" value={expanded} w={20} h={2 * ROW + theme.space[1]} align="center" justify="center" radius="md" hover="fill" onPress={onExpand} actions={{ toggle: onExpand }}>
+        <col key={`${id}-more`} label={`More of ${title}`} role="switch" value={expanded} w={20} h={2 * ROW + theme.space["4"]} align="center" justify="center" radius="full" hover={lit("text")} onPress={onExpand} actions={{ toggle: onExpand }}>
           <icon name={expanded ? "chevron-left" : "chevron-right"} size={14} color="text-secondary" />
           <Tooltip text={expanded ? "Less" : "More"} />
         </col>,
@@ -78,14 +78,14 @@ export const DeviceCard = ({ id, title, display, cells = [], more = [], sections
   );
 };
 
-const Hairline = () => <box w={1} h={2 * ROW} fill="border-strong" />;
+const Hairline = () => <box w={1} h={2 * ROW} fill="border" />;
 
 /** The pages of a card's sections, one under the other: one stop of Tab, the arrows pick. */
 const Tabs = ({ id, title, sections, page, onPage }: { id: string; title: string; sections: readonly Section[]; page: number; onPage?: (page: number) => void }) => (
-  <col key={`${id}-pages`} label={`Pages of ${title}`} role="radiogroup" group gap={1}>
+  <col key={`${id}-pages`} label={`Pages of ${title}`} role="radiogroup" group gap={4}>
     {sections.map((section, at) => (
-      <row key={`${id}-page-${at}`} label={`${title} ${section.name}`} role="radio" value={at === page} h={ICON} pad={[2, 0]} gap={1} align="center" radius="md" fill={at === page ? "selected" : undefined} hover="fill" onPress={() => onPage?.(at)}>
-        <text style="label" color={at === page ? "text" : "text-secondary"}>{section.name}</text>
+      <row key={`${id}-page-${at}`} label={`${title} ${section.name}`} role="radio" value={at === page} h={ICON} pad={[8, 0]} gap={4} align="center" radius="sm" fill={at === page ? "raised" : undefined} hover={lit("text")} onPress={() => onPage?.(at)}>
+        <text style="caption" color={at === page ? "text" : "text-secondary"}>{section.name}</text>
         {section.changed && <box w={4} h={4} radius="full" fill="text-secondary" />}
       </row>
     ))}
@@ -117,22 +117,22 @@ export type FrameProps = {
  * own code draws none of this, so every device looks alike in a rack.
  */
 export const Frame = ({ id, title, menu, on = true, onPower, onRemove, end, chosen = false, onChoose, drag, onDragEnd, children }: FrameProps) => (
-  <col key={id} label={`Device ${title}`} role="group" h={CARD_HEIGHT} radius="lg" fill="surface" border={chosen ? "text-muted" : "border-strong"} hoverGroup
+  <col key={id} label={`Device ${title}`} role="group" h={CARD_HEIGHT} radius="lg" fill="surface" border={chosen ? "text-muted" : EDGE} hoverGroup
     {...(drag ? { opacity: live.drag(id).active.times(-0.5).plus(1) } : {})}>
     <box h={HEADER} />
     {/* One point inside the card's line, which lies under what the card holds; after its room, so a pointer finds it. */}
-    <row key={`${id}-header`} label={`Choose ${title}`} role="toolbar" group inset={[1, 1, 1, null]} h={HEADER - 1} pad={[1, 0]} gap={1} align="center" justify="between"
-      {...(drag ? { drag: { ...drag, id }, onDragEnd, radius: "md", hover: "fill" } : {})} {...(onChoose ? { onPress: onChoose } : {})}>
+    <row key={`${id}-header`} label={`Choose ${title}`} role="toolbar" group inset={[1, 1, 1, null]} h={HEADER - 1} pad={[4, 0]} gap={4} align="center" justify="between"
+      {...(drag ? { drag: { ...drag, id }, onDragEnd, radius: "lg", hover: lit("text") } : {})} {...(onChoose ? { onPress: onChoose } : {})}>
       {menu ? (
-        <row key={`${id}-title`} label={menu.label} role="button" shrink h={height("sm")} pad={[2, 0]} gap={1} align="center" radius="md" hover="fill">
+        <row key={`${id}-title`} label={menu.label} role="button" shrink h={height("sm")} pad={[8, 0]} gap={4} align="center" radius="sm" hover={lit("text")}>
           <text style="heading" color={on ? "text" : "text-muted"} truncate>{title}</text>
           <icon name="chevron-down" size={12} color="text-muted" />
           <MenuList id={`${id}-title`} label={menu.label} items={menu.items} notes={menu.notes} w={280} search />
         </row>
       ) : (
-        <row pad={[2, 0]} shrink><text style="heading" color={on ? "text" : "text-muted"} truncate>{title}</text></row>
+        <row pad={[8, 0]} shrink><text style="heading" color={on ? "text" : "text-muted"} truncate>{title}</text></row>
       )}
-      <row gap={1} align="center">
+      <row gap={4} align="center">
         {end}
         {onPower && <Quiet shown={!on}><HeaderIcon id={`${id}-power`} label={on ? `Turn ${title} off` : `Turn ${title} on`} icon="power" color={on ? "text-secondary" : "text-muted"} checked={on} tip={on ? "Turn off" : "Turn on"} onPress={onPower} /></Quiet>}
         {onRemove && <Quiet shown={false}><HeaderIcon id={`${id}-remove`} label={`Remove ${title}`} icon="x" color="text-secondary" tip="Remove" onPress={onRemove} /></Quiet>}
@@ -146,7 +146,7 @@ export const Frame = ({ id, title, menu, on = true, onPower, onRemove, end, chos
 
 /** An icon of a header: 24 points to hit, a fill on hover. `checked` makes it a switch. */
 export const HeaderIcon = ({ id, label, icon, color, checked, tip, onPress }: { id: string; label: string; icon: IconName; color: Color; checked?: boolean; tip: string; onPress: () => void }) => (
-  <row key={id} label={label} role={checked === undefined ? "button" : "switch"} value={checked} w={ICON} h={ICON} align="center" justify="center" radius="md" hover="fill" onPress={onPress} {...(checked === undefined ? {} : { actions: { toggle: onPress } })}>
+  <row key={id} label={label} role={checked === undefined ? "button" : "switch"} value={checked} w={ICON} h={ICON} align="center" justify="center" radius="full" hover={lit("text")} onPress={onPress} {...(checked === undefined ? {} : { actions: { toggle: onPress } })}>
     <icon name={icon} size={14} color={color} />
     <Tooltip text={tip} />
   </row>

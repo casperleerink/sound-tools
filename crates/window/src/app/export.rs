@@ -16,6 +16,7 @@ use super::chrome::Act as ChromeAct;
 use super::render::Purpose;
 use crate::controls::{Control, Target};
 use crate::shell::dialog::{Dialog, Note, button};
+use crate::theme::gap;
 
 const NOTHING: &str =
     "Nothing in the project plays to an end, such as a clip, so there is nothing to export.";
@@ -385,14 +386,10 @@ pub(super) fn view(state: &State) -> Vec<El> {
                     .key(line.key);
                 row()
                     .w_full()
-                    .gap(theme.space(4))
+                    .gap(gap::MD)
                     .items_center()
                     .justify_between()
-                    .child(
-                        text(line.label)
-                            .font(theme.text("body"))
-                            .color(theme.color("text-secondary")),
-                    )
+                    .child(theme.words(text(line.label), "quiet"))
                     .child(control)
             });
             let hint = choice.settings.loudness.map(|loudness| {
@@ -404,7 +401,7 @@ pub(super) fn view(state: &State) -> Vec<El> {
                 key: "export",
                 title: choice.title().into(),
                 description: None,
-                body: vec![col().w_full().gap(theme.space(3)).children(body)],
+                body: vec![col().w_full().gap(gap::PANEL).children(body)],
                 note: hint,
                 buttons: vec![
                     button(

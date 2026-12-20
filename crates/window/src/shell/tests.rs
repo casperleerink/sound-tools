@@ -12,7 +12,7 @@ use crate::app::MAIN_MODIFIER;
 
 /// The start state with `support` as the machine's support folder.
 fn window(support: &Path) -> rune::Runtime<Start> {
-    let fonts = rune::text::TextSystem::new(&crate::FONTS, ("Inter Display", "ui-monospace"));
+    let fonts = rune::text::TextSystem::new(&crate::FONTS, crate::FAMILIES);
     let env = rune::Env::new(true, 1.0);
     let start = Start::new(Some(support.to_path_buf()), false, None);
     let mut window = rune::Runtime::with_text(start, view, (760.0, 560.0), env, fonts);

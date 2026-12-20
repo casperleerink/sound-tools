@@ -14,7 +14,7 @@ use sound_core::Project;
 use super::dialog::button;
 use super::{Host, Projects};
 use crate::controls::{Step, read_steps};
-use crate::theme::Theme;
+use crate::theme::{Theme, gap};
 
 const SIZE: (f32, f32) = (760.0, 560.0);
 const MIN_SIZE: (f32, f32) = (560.0, 480.0);
@@ -171,7 +171,7 @@ pub(crate) fn run(arguments: Vec<String>, message: Option<String>) -> Result<()>
         poll: Some(poll),
         on_key: Some(on_key),
         fonts: &crate::FONTS,
-        families: ("Inter Display", "ui-monospace"),
+        families: crate::FAMILIES,
         ..rune::AppSpec::new(
             "Sound Tools",
             SIZE,
@@ -240,7 +240,7 @@ pub(crate) fn on_key(start: &mut Start, key: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(crate) fn view(start: &Start, cx: &mut Cx<Start>) -> El {
     let theme = &start.theme;
-    cx.focus_ring(2.0, 2.0, theme.color("focus"));
+    cx.focus_ring(1.0, 0.0, theme.focus_line());
     let recent = start.shell.recent();
     let rows = recent
         .iter()
@@ -253,18 +253,13 @@ pub(crate) fn view(start: &Start, cx: &mut Cx<Start>) -> El {
             .label("Recent")
             .focus_group()
             .w_full()
-            .gap(theme.space(1))
-            .child(
-                text("Recent")
-                    .font(theme.text("label"))
-                    .color(theme.color("text-secondary"))
-                    .pb(theme.space(1)),
-            )
+            .gap(2.0)
+            .child(theme.words(text("Recent"), "caption").pb(gap::XS))
             .children(rows)
     });
     let message = start.message.as_deref().unwrap_or(WHY);
     let actions = row()
-        .gap(theme.space(2))
+        .gap(gap::SM)
         .child(button(
             theme,
             "choose-folder",
@@ -284,15 +279,11 @@ pub(crate) fn view(start: &Start, cx: &mut Cx<Start>) -> El {
     let content = col()
         .w_full()
         .max_w(WIDTH)
-        .gap(theme.space(4))
+        .gap(gap::MD)
         .child(
             col()
-                .gap(theme.space(1))
-                .child(
-                    text("Open a project")
-                        .font(theme.text("title"))
-                        .color(theme.color("text")),
-                )
+                .gap(gap::XS)
+                .child(theme.words(text("Open a project"), "title"))
                 .child(
                     text(message.to_string())
                         .key("start-message")
@@ -309,7 +300,7 @@ pub(crate) fn view(start: &Start, cx: &mut Cx<Start>) -> El {
     let base = col()
         .w_full()
         .h_full()
-        .fill(theme.color("background"))
+        .fill(theme.color("frame"))
         .child(el_drag_row())
         .child(
             col()
@@ -317,7 +308,7 @@ pub(crate) fn view(start: &Start, cx: &mut Cx<Start>) -> El {
                 .w_full()
                 .items_center()
                 .justify_center()
-                .padding(theme.space(6))
+                .padding(gap::LG)
                 .child(content),
         );
     rune_kit::root(base, super::overlay(start, theme))
@@ -341,23 +332,14 @@ fn recent_row(theme: &Theme, index: usize, folder: &Path) -> El {
         .focusable(true)
         .w_full()
         // Its words line up with the heading; its hover fill reaches out into the margin.
-        .ml(-theme.space(3))
-        .px(theme.space(3))
-        .py(theme.space(2))
-        .gap(2.0)
-        .radius(theme.kit.radius.md)
+        .ml(-gap::SM)
+        .px(gap::SM)
+        .py(6.0)
+        .radius(theme.kit.radius.sm)
         .on_press(move |start: &mut Start, tx: &mut Tx| start.open(&folder, tx))
-        .child(
-            text(name)
-                .font(theme.text("heading"))
-                .color(theme.color("text")),
-        )
-        .children(place.map(|place| {
-            text(place)
-                .font(theme.text("label"))
-                .color(theme.color("text-secondary"))
-        }));
-    theme.kit.interactive(e)
+        .child(theme.words(text(name), "body"))
+        .children(place.map(|place| theme.words(text(place), "note")));
+    theme.lit(e, "text")
 }
 
 /// What the start state says of a project that did not open.

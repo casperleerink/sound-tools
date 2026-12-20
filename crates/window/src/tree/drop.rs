@@ -37,17 +37,18 @@ pub(super) fn target(scope: &Scope, mut e: El, b: &BoxNode, press: &Press) -> El
     )
 }
 
-/// `e` showing its `hover` look also while files or a dragged element are over it, which no
-/// pointer hover shows.
+/// `e` showing its `hover` look, laid over its fill, also while files or a dragged element are
+/// over it, which no pointer hover shows.
 pub(super) fn over(scope: &Scope, e: El, b: &BoxNode) -> El {
     let (Some(over), Some(key)) = (b.hover.as_deref(), b.key.as_deref()) else {
         return e;
     };
     let theme = &scope.state.theme;
     let rest = (b.fill.as_deref()).map_or(Color::TRANSPARENT, |c| theme.color(c));
-    let look = scope
-        .state
-        .drops
-        .look(&scope.key(key), rest, theme.color(over));
+    let look = scope.state.drops.look(
+        &scope.key(key),
+        rest,
+        rune_kit::over(theme.color(over), rest),
+    );
     e.live_fill(&look)
 }

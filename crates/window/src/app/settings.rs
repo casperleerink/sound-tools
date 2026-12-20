@@ -15,6 +15,7 @@ use serde_json::Value;
 use super::State;
 use super::chrome::Act as ChromeAct;
 use crate::controls::{Control, Target};
+use crate::theme::gap;
 
 mod audio;
 mod preferences;
@@ -341,14 +342,10 @@ pub(super) fn view(state: &State) -> Option<El> {
                 .w_full()
                 .max_w(COLUMN)
                 .px(40.0)
-                .pb(theme.space(8))
-                .gap(theme.space(6))
+                .pb(32.0)
+                .gap(gap::LG)
                 .self_center()
-                .child(
-                    text(state.section_name(page.section))
-                        .font(theme.text("title"))
-                        .color(theme.color("text")),
-                )
+                .child(theme.words(text(state.section_name(page.section)), "title"))
                 .child(body),
         );
     let content = col()
@@ -379,13 +376,12 @@ fn sections(state: &State, page: &Page) -> El {
     let kit = &theme.kit;
     let back = Button::new("Back")
         .icon(&ARROW_LEFT)
-        .variant(ButtonVariant::GhostMuted)
+        .variant(ButtonVariant::Ghost)
         .on_press(|s: &mut State, tx: &mut Tx| s.close_settings(tx))
         .build(kit)
         .key(BACK);
     let rows = state.sections().map(|section| {
         let picked = section == page.section;
-        let ink = theme.color(if picked { "text" } else { "text-muted" });
         let name = state.section_name(section);
         let e = row()
             .key(state.section_key(section))
@@ -394,30 +390,28 @@ fn sections(state: &State, page: &Page) -> El {
             .checked(picked)
             .w_full()
             .h(32.0)
-            .px(10.0)
-            .gap(10.0)
+            .px(gap::SM)
+            .gap(gap::SM)
             .items_center()
-            .radius(theme.radius("lg").unwrap_or(8.0))
+            .radius(theme.kit.radius.sm)
             .fill(match picked {
-                true => theme.color("selected"),
+                true => theme.color("raised"),
                 false => rune::Color::TRANSPARENT,
             })
             .focusable(true)
             .on_press(move |s: &mut State| s.show_section(section))
-            .child(icon(section.icon(), 16.0).color(ink).a11y_hidden())
             .child(
-                text(name)
-                    .font(theme.text("heading"))
-                    .color(ink)
-                    .grow(1.0)
+                icon(section.icon(), 16.0)
+                    .color(theme.color("text-secondary"))
                     .a11y_hidden(),
             )
+            .child(theme.words(text(name), "body").grow(1.0).a11y_hidden())
             .child(
                 icon(kit.glyph.caret_right, 14.0)
-                    .color(theme.color("text-muted"))
+                    .color(theme.color("text-secondary"))
                     .a11y_hidden(),
             );
-        kit.interactive(e)
+        theme.lit(e, "text")
     });
     col()
         .key("settings-sections")
@@ -442,9 +436,7 @@ fn sections(state: &State, page: &Page) -> El {
         .child(el().w_full().grow(1.0).window_drag())
         // The device rows write "VST" for such plugins, so the app owes this line.
         .child(
-            text(plugin_host::VST_TRADEMARK)
-                .font(theme.text("label"))
-                .color(theme.color("text-muted"))
+            (theme.words(text(plugin_host::VST_TRADEMARK), "note"))
                 .wrap()
                 .px(22.0)
                 .pb(16.0),

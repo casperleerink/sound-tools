@@ -68,12 +68,12 @@ export const Handle = ({ id, label, w, h: tall, x, y, number, chosen = true, dim
   return (
     <box key={id} label={label} role="slider" value={said} at={[left, top]} w={TARGET} h={TARGET} radius="full" opacity={dimmed ? 0.4 : 1} hoverGroup
       {...(dragged ? { drag: dragged, onDragEnd: dragEnd } : {})} {...(actions ? { actions } : {})} {...(onPress ? { onPress } : {})}>
-      <row at={[(TARGET - dot) / 2, (TARGET - dot) / 2]} w={dot} h={dot} align="center" justify="center" radius="full" fill={chosen ? "text" : "well"} border={chosen ? undefined : "text"}>
-        {number !== undefined && <text style="label" color={chosen ? "text-inverse" : "text"}>{number}</text>}
+      <row at={[(TARGET - dot) / 2, (TARGET - dot) / 2]} w={dot} h={dot} align="center" justify="center" radius="full" fill={chosen ? "ink" : "well"} border={chosen ? undefined : "ink"}>
+        {number !== undefined && <text style="value" color={chosen ? "on-ink" : "text"}>{number}</text>}
       </row>
       {caption !== undefined && (
-        <row reveal at={[Live.of(6).minus(left), Live.of(tall - 22).minus(top)]} h={18} pad={[1, 0]} align="center" radius="sm" fill="well">
-          {typeof caption === "string" ? <text style="number" color="text-secondary">{caption}</text> : caption}
+        <row reveal at={[Live.of(6).minus(left), Live.of(tall - 22).minus(top)]} h={18} pad={[4, 0]} align="center" radius="sm" fill="well">
+          {typeof caption === "string" ? <text style="value" color="text-secondary">{caption}</text> : caption}
         </row>
       )}
     </box>

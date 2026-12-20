@@ -20,7 +20,7 @@ export const pads = tool({
   state: { sample: text({ default: "" }), heard: text({ default: "" }) },
   view: (self, { update }) => (
     <col w={400}>
-      <box key="pad" label="Pad" w={80} h={80} fill="fill" hover="raised"
+      <box key="pad" label="Pad" w={80} h={80} fill="text/8" hover="raised"
         onDrop={(d) => update("Load sample", (draft) => void (draft.state.sample = d.audio[0] ?? ""))} />
       <box key="lane" label="Lane" w={400} h={100} plane={{ x: 0.1, y: 1 }} hover="raised"
         onDrop={(d) => update("Drop", (draft) => void (draft.state.heard = said(d)))} />

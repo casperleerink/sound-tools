@@ -13,6 +13,7 @@ use super::{Act as PageAct, Page, UNDO, control};
 use crate::app::State;
 use crate::app::keys::{APP, before_tools, key_label};
 use crate::controls::Control;
+use crate::theme::{gap, pad};
 
 /// What a control of the section does: the action is by its group and its place there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,19 +208,19 @@ pub(super) fn view(state: &State, page: &Page) -> El {
     let unread = keymap.is_unread().then(|| {
         text("Your own shortcuts could not be read. The keys are as shown here, and a change will not be kept.")
             .key("shortcuts-unread")
-            .font(theme.text("label"))
-            .color(theme.color("warning"))
+            .font(theme.text("note"))
+            .color(theme.color("hot"))
             .wrap()
     });
     let error = page.error.clone().map(|error| {
         row()
             .key("shortcuts-error")
             .w_full()
-            .gap(theme.space(2))
+            .gap(gap::SM)
             .items_center()
             .child(
                 text(error)
-                    .font(theme.text("label"))
+                    .font(theme.text("note"))
                     .color(theme.color("danger"))
                     .wrap()
                     .grow(1.0)
@@ -227,7 +228,7 @@ pub(super) fn view(state: &State, page: &Page) -> El {
             )
             .child(
                 Button::new("Dismiss")
-                    .variant(ButtonVariant::GhostMuted)
+                    .variant(ButtonVariant::Ghost)
                     .on_press(|s: &mut State| {
                         if let Some(page) = &mut s.settings.page {
                             page.error = None;
@@ -247,29 +248,28 @@ pub(super) fn view(state: &State, page: &Page) -> El {
         let rows = lines
             .into_iter()
             .map(|line| shortcut_row(state, page, line));
-        col()
+        let card = col()
             .w_full()
-            .px(20.0)
-            .pt(20.0)
-            .pb(8.0)
-            .radius(theme.radius("lg").unwrap_or(8.0))
-            .border(1.0, theme.color("border-strong"))
+            .px(pad::CARD)
+            .pt(pad::CARD)
+            .pb(gap::SM)
             .child(
                 text(title)
                     .font(theme.text("heading"))
                     .color(theme.color("text"))
                     .pb(2.0),
             )
-            .children(theme.lined(rows))
+            .children(theme.lined(rows));
+        theme.card(card)
     });
     col()
         .w_full()
-        .gap(theme.space(4))
+        .gap(gap::MD)
         .child(intro)
         .child(
             row()
                 .w_full()
-                .gap(theme.space(2))
+                .gap(gap::SM)
                 .items_center()
                 .child(rune::el().grow(1.0).min_w(0.0).child(search))
                 .children(reset_all),
@@ -288,7 +288,7 @@ fn shortcut_row(state: &State, page: &Page, line: Line) -> El {
     let id = line.id.clone();
     let quiet = |key: String, glyph, label: &str, press: Box<dyn Fn(&mut State)>| {
         IconButton::new(glyph)
-            .variant(IconButtonVariant::GhostMuted)
+            .variant(IconButtonVariant::Ghost)
             .control_size(ControlSize::Small)
             .label(label)
             .help(label)
@@ -323,10 +323,10 @@ fn shortcut_row(state: &State, page: &Page, line: Line) -> El {
     let keys = match (waiting, line.keys.is_empty()) {
         (true, _) => text("Press a key")
             .key("shortcut-waiting")
-            .font(theme.text("label"))
-            .color(theme.color("focus")),
-        (false, true) => text("No key").font(theme.text("label")).color(muted),
-        (false, false) => row().gap(theme.space(2)).children(
+            .font(theme.text("note"))
+            .color(theme.color("ink")),
+        (false, true) => text("No key").font(theme.text("note")).color(muted),
+        (false, false) => row().gap(gap::SM).children(
             line.keys
                 .iter()
                 .map(|key| Keybind::new(&caps(key)).build(kit)),
@@ -335,7 +335,7 @@ fn shortcut_row(state: &State, page: &Page, line: Line) -> El {
     let hint = line.hint.map(|hint| {
         text(hint)
             .key(format!("shortcut-hint-{id}"))
-            .font(theme.text("label"))
+            .font(theme.text("note"))
             .color(muted)
             .truncate()
     });
@@ -356,9 +356,9 @@ fn shortcut_row(state: &State, page: &Page, line: Line) -> El {
         .px(8.0)
         .gap(12.0)
         .items_center()
-        .radius(theme.radius("md").unwrap_or(6.0))
+        .radius(kit.radius.sm)
         .fill(match waiting {
-            true => theme.color("selected"),
+            true => theme.color("raised"),
             false => rune::Color::TRANSPARENT,
         })
         .hover_group()

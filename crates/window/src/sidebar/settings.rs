@@ -13,7 +13,7 @@ use super::thread::press;
 use super::{Act, Sidebar, control, icons};
 use crate::app::State;
 use crate::controls::Control;
-use crate::theme::Theme;
+use crate::theme::{Theme, gap, pad};
 
 /// What the section keeps that the agents do not: its fields, and which details were copied.
 #[derive(Default)]
@@ -138,31 +138,26 @@ pub(crate) fn agents_settings(state: &State, sidebar: &Sidebar) -> El {
             let provider = section.provider;
             let mut places = 0..;
             let body = body(theme, page, provider, &section.body, &mut places);
-            col()
+            let card = col()
                 .key(format!("agent-setup-{}", provider.name().to_lowercase()))
                 .w_full()
-                .gap(theme.space(3))
+                .gap(gap::PANEL)
                 .items_start()
-                .padding(20.0)
-                .radius(theme.kit.radius.lg)
-                .border(1.0, theme.color("border-strong"))
+                .padding(pad::CARD)
                 .child(
                     row()
-                        .gap(theme.space(2))
+                        .gap(gap::SM)
                         .items_center()
                         .child(icon(icons::logo(provider), 16.0))
-                        .child(
-                            text(provider.name())
-                                .font(theme.kit.ty.ui_medium)
-                                .color(theme.color("text")),
-                        ),
+                        .child(theme.words(text(provider.name()), "heading")),
                 )
-                .child(body)
+                .child(body);
+            theme.card(card)
         });
     col()
         .key("agent-agents-section")
         .w_full()
-        .gap(theme.space(4))
+        .gap(gap::MD)
         .child(
             text(AGENTS_INTRO)
                 .font(theme.text("body"))
@@ -188,7 +183,7 @@ fn body(
             sign_out,
         } => col()
             .w_full()
-            .gap(theme.space(2))
+            .gap(gap::SM)
             .children(
                 reason
                     .as_ref()
@@ -197,7 +192,7 @@ fn body(
             .child(
                 row()
                     .w_full()
-                    .gap(theme.space(3))
+                    .gap(gap::PANEL)
                     .items_center()
                     .child(
                         text(signed_in.clone())
@@ -210,11 +205,7 @@ fn body(
                     .child(setup_button(theme, provider, sign_out, places, false)),
             ),
         Body::Services(services) => {
-            let group = |label: &'static str| {
-                text(label)
-                    .font(theme.kit.ty.small_medium)
-                    .color(theme.color("text-muted"))
-            };
+            let group = |label: &'static str| theme.words(text(label), "caption");
             let prompt = services.prompt.map(|prompt| {
                 text(prompt)
                     .font(theme.text("body"))
@@ -237,15 +228,11 @@ fn body(
                 };
                 col()
                     .w_full()
-                    .gap(theme.space(2))
-                    .padding(theme.space(3))
+                    .gap(gap::SM)
+                    .padding(gap::PANEL)
                     .radius(theme.kit.radius.md)
-                    .fill(theme.color("fill"))
-                    .child(
-                        text(panel.title.clone())
-                            .font(theme.kit.ty.ui_medium)
-                            .color(theme.color("text")),
-                    )
+                    .border(1.0, theme.color("border"))
+                    .child(theme.words(text(panel.title.clone()), "heading"))
                     .child(inner)
             });
             let search = text_input(&page.services, theme.text("body"))
@@ -261,11 +248,12 @@ fn body(
                 .w_full()
                 .h(32.0)
                 .px(10.0)
-                .gap(theme.space(2))
+                .gap(gap::SM)
                 .items_center()
                 .radius(theme.kit.radius.md)
-                .border(1.0, theme.color("border-strong"))
-                .child(icon(&icons::SEARCH, 14.0).color(theme.color("text-muted")))
+                .border(1.0, theme.edge())
+                .fill(theme.color("well"))
+                .child(icon(&icons::SEARCH, 16.0).color(theme.color("text-muted")))
                 .child(search);
             let listed: Vec<El> = (services.listed.iter())
                 .map(|row| service_row(theme, provider, row, places))
@@ -277,7 +265,7 @@ fn body(
             });
             col()
                 .w_full()
-                .gap(theme.space(3))
+                .gap(gap::PANEL)
                 .children(prompt)
                 .children(signed_in)
                 .child(group(ADD_A_SERVICE))
@@ -310,7 +298,7 @@ fn steps_view(
     });
     let quiet = steps.quiet.as_ref().map(|quiet| {
         text(quiet.clone())
-            .font(theme.text("label"))
+            .font(theme.text("note"))
             .color(theme.color("text-secondary"))
             .wrap()
     });
@@ -325,14 +313,14 @@ fn steps_view(
     }
     col()
         .w_full()
-        .gap(theme.space(3))
+        .gap(gap::PANEL)
         .items_start()
         .children(sentence)
         .children(code)
         .children(quiet)
         .children(reason)
-        .child(col().w(280.0).gap(theme.space(2)).children(controls))
-        .children((!more.is_empty()).then(|| col().w(280.0).gap(theme.space(2)).children(more)))
+        .child(col().w(280.0).gap(gap::SM).children(controls))
+        .children((!more.is_empty()).then(|| col().w(280.0).gap(gap::SM).children(more)))
 }
 
 fn control_view(
@@ -346,7 +334,7 @@ fn control_view(
     match control {
         sound_agent::Control::Button(button) => setup_button(theme, provider, button, places, wide),
         sound_agent::Control::Words(words) => text(words.clone())
-            .font(theme.text("label"))
+            .font(theme.text("note"))
             .color(theme.color("text-secondary"))
             .wrap(),
         sound_agent::Control::Field { secret } => {
@@ -372,7 +360,7 @@ fn control_view(
                 .px(10.0)
                 .items_center()
                 .radius(theme.kit.radius.md)
-                .border(1.0, theme.color("border-strong"))
+                .border(1.0, theme.edge())
                 .fill(theme.color("well"))
                 .child(field)
         }
@@ -395,11 +383,7 @@ fn setup_button(
     let act = Act::Setup(provider, place);
     let built = Button::new(button.label.clone())
         .variant(variant)
-        .control_size(if wide {
-            ControlSize::ExtraLarge
-        } else {
-            ControlSize::Large
-        })
+        .control_size(ControlSize::Large)
         .on_press(move |s: &mut State, tx: &mut Tx| press(s, act, tx))
         .build(&theme.kit)
         .key(button_key(&button.id));
@@ -423,7 +407,7 @@ fn reason_line(theme: &Theme, page: &Page, provider: Provider, reason: &Reason) 
     });
     row()
         .w_full()
-        .gap(theme.space(3))
+        .gap(gap::PANEL)
         .items_center()
         .child(
             text(reason.sentence.clone())
@@ -445,7 +429,7 @@ fn service_row(
 ) -> El {
     let about = service.about.as_ref().map(|about| {
         text(about.clone())
-            .font(theme.text("label"))
+            .font(theme.text("note"))
             .color(theme.color("text-muted"))
             .truncate()
     });
@@ -456,7 +440,7 @@ fn service_row(
         .key(format!("agent-service-{}", service.id))
         .w_full()
         .min_h(44.0)
-        .gap(theme.space(3))
+        .gap(gap::PANEL)
         .items_center()
         .child(
             col()
@@ -470,7 +454,7 @@ fn service_row(
                 )
                 .children(about),
         )
-        .child(row().gap(theme.space(2)).children(buttons))
+        .child(row().gap(gap::SM).children(buttons))
 }
 
 fn services_edit(s: &mut State) -> &mut TextEdit {

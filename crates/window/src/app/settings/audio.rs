@@ -6,6 +6,7 @@ use sound_core::DeviceChoice;
 use super::{Act, MIC, Page, VOLUME, control};
 use crate::app::State;
 use crate::controls::Control;
+use crate::theme::{gap, pad};
 
 /// The audio devices of this machine.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,6 +16,9 @@ pub(crate) struct DeviceList {
 }
 
 const DEFAULT: &str = "System default";
+/// A radio: its mark as large as an icon, and the dot of the chosen one.
+const MARK: f32 = 16.0;
+const DOT: f32 = 6.0;
 
 /// The rows of a list: its name, whether it is the chosen one, and what is said beside it. A
 /// chosen device that is not there is the last row, picked, saying so.
@@ -72,41 +76,32 @@ fn key(output: bool, row: usize) -> String {
 
 pub(super) fn view(state: &State, page: &Page) -> El {
     let theme = &state.theme;
-    let muted = theme.color("text-muted");
-    let intro =
-        text("System default follows your computer. Picking a device starts the app again.")
-            .font(theme.text("body"))
-            .color(muted)
-            .wrap();
+    let intro = theme
+        .words(
+            text("System default follows your computer. Picking a device starts the app again."),
+            "quiet",
+        )
+        .wrap();
     let Some(devices) = &page.devices else {
-        return col().gap(theme.space(4)).child(intro).child(
-            text("Looking for devices…")
-                .font(theme.text("body"))
-                .color(muted),
-        );
+        return (col().gap(gap::MD).child(intro))
+            .child(theme.words(text("Looking for devices…"), "quiet"));
     };
     let card = |output: bool, title: &str, glyph: &'static Icon| {
         let rows = rows(state, devices, output).into_iter().enumerate().map(
             |(index, (name, picked, note))| device_row(state, output, index, &name, picked, note),
         );
-        col()
+        let card = col()
             .w_full()
             .gap(2.0)
-            .px(20.0)
-            .pt(20.0)
-            .pb(8.0)
-            .radius(theme.radius("lg").unwrap_or(8.0))
-            .border(1.0, theme.color("border-strong"))
+            .px(pad::CARD)
+            .pt(pad::CARD)
+            .pb(gap::SM)
             .child(
                 row()
-                    .gap(theme.space(2))
+                    .gap(gap::SM)
                     .items_center()
                     .child(icon(glyph, 16.0).color(theme.color("text")).a11y_hidden())
-                    .child(
-                        text(title)
-                            .font(theme.text("heading"))
-                            .color(theme.color("text")),
-                    ),
+                    .child(theme.words(text(title), "heading")),
             )
             .child(
                 col()
@@ -120,10 +115,11 @@ pub(super) fn view(state: &State, page: &Page) -> El {
                     .focus_group()
                     .w_full()
                     .children(theme.lined(rows)),
-            )
+            );
+        theme.card(card)
     };
     col()
-        .gap(theme.space(4))
+        .gap(gap::MD)
         .child(intro)
         .child(card(true, "Output", &VOLUME))
         .child(card(false, "Input", &MIC))
@@ -138,18 +134,19 @@ fn device_row(
     note: Option<String>,
 ) -> El {
     let theme = &state.theme;
-    let accent = theme.color("focus");
     let dot = el()
-        .size(16.0, 16.0)
-        .radius(8.0)
+        .size(MARK, MARK)
+        .radius(MARK / 2.0)
         .items_center()
         .justify_center()
         .a11y_hidden();
     let dot = match picked {
-        true => dot
-            .fill(accent)
-            .child(el().size(6.0, 6.0).radius(3.0).fill(theme.color("well"))),
-        false => dot.border(1.5, theme.color("text-muted")),
+        true => dot.fill(theme.color("ink")).child(
+            el().size(DOT, DOT)
+                .radius(DOT / 2.0)
+                .fill(theme.color("on-ink")),
+        ),
+        false => dot.fill(theme.color("well")).border(1.0, theme.edge()),
     };
     let mut e = row()
         .key(key(output, index))
@@ -159,7 +156,7 @@ fn device_row(
         .focus_selected(picked)
         .w_full()
         .h(48.0)
-        .gap(10.0)
+        .gap(gap::SM)
         .items_center()
         .focusable(true)
         .on_press(move |s: &mut State, tx: &mut Tx| s.pick_device(output, index, tx))
@@ -167,7 +164,7 @@ fn device_row(
         .child(
             text(name.to_string())
                 .font(theme.text("body"))
-                .color(theme.color(if picked { "text" } else { "text-secondary" }))
+                .color(theme.color("text"))
                 .truncate()
                 .grow(1.0)
                 .min_w(0.0)
@@ -176,12 +173,12 @@ fn device_row(
     if let Some(note) = note {
         e = e.description(note.clone()).child(
             text(note)
-                .font(theme.text("label"))
+                .font(theme.text("note"))
                 .color(theme.color("text-secondary"))
                 .a11y_hidden(),
         );
     }
-    theme.kit.interactive(e)
+    theme.lit(e, "text")
 }
 
 pub(super) fn controls(state: &State, page: &Page) -> Vec<Control> {

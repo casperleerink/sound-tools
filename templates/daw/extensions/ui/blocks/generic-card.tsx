@@ -46,7 +46,7 @@ export const card: Card = ({ state, facts }, { update, memory, held }) => {
       const valueOf = (strength: number) => (integer ? Math.round(min + strength * (max - min)) : min + strength * (max - min));
       const steps = values.map((value) => ({ on: value > min, velocity: (value - min) / (max - min) }));
       const setStep = (step: number, to: number) => set(path, label, values.map((value, i) => (i === step ? to : value)));
-      const span = Math.ceil((values.length * (STEP + theme.space[1])) / theme.size.cell);
+      const span = Math.ceil((values.length * (STEP + theme.space["4"])) / theme.size.cell);
       const row = <StepRow id={id} label={named} steps={steps} onToggle={(step) => setStep(step, values[step]! > min ? min : initial > min ? initial : max)} onVelocity={(step, strength) => setStep(step, valueOf(strength))} />;
       return [{ span, rank: RANK.choice, node: <Cell text={field.label} span={span}>{row}</Cell> }];
     }

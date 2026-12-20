@@ -11,6 +11,7 @@ import { Popover } from "../../popover";
 import { Select } from "../../select";
 import { Tooltip } from "../../tooltip";
 import { LaneTime } from "./lane-time";
+import { lit } from "../../control";
 
 /** The rows of one track's automation: a row for each lane, then the one that adds a lane. */
 export type LanesProps = { page: Page; rows: readonly Extract<Row, { kind: "lane" | "add-lane" }>[] };
@@ -75,11 +76,11 @@ const LaneHead = ({ page, row }: { page: Page; row: LaneRow }) => {
     const items = laneItems(page, row);
     const cut = short(lane.name);
     return (
-      <row key={`lane-head-${lane.id}`} label={`${lane.name} of ${lane.title}`} place={[0, row.top, HEAD - 1, row.height]} pad={[2, 0]} border="border" borderSides={[0, 0, 1, 0]}>
+      <row key={`lane-head-${lane.id}`} label={`${lane.name} of ${lane.title}`} place={[0, row.top, HEAD - 1, row.height]} pad={[8, 0]} border="border" borderSides={[0, 0, 1, 0]}>
         <box w={INDENT} />
-        <col grow={1} gap={1} justify="center" align="start">
-          <row key={`lane-name-${lane.id}`} label={`Menu of the ${lane.name} lane of ${lane.title}`} role="button" h={20} pad={[1, 0]} gap={1} align="center" radius="sm" hover="fill">
-            <text style="label" color="text-secondary" truncate>{cut}</text>
+        <col grow={1} gap={4} justify="center" align="start">
+          <row key={`lane-name-${lane.id}`} label={`Menu of the ${lane.name} lane of ${lane.title}`} role="button" h={20} pad={[4, 0]} gap={4} align="center" radius="sm" hover={lit("text")}>
+            <text style="caption" color="text-secondary" truncate>{cut}</text>
             <icon name="chevron-down" size={12} color="text-muted" />
             {cut !== lane.name && <Tooltip text={lane.name} />}
             <MenuList id={`lane-menu-${lane.id}`} label={`Menu of the ${lane.name} lane of ${lane.title}`} items={items} />
@@ -99,7 +100,7 @@ const MoverControls = ({ page, row }: { page: Page; row: LaneRow }) => {
   if (mover?.tool === "lfo") {
     const { shape, rate } = mover.state;
     return (
-      <row gap={1} pad={[1, 0]}>
+      <row gap={4} pad={[4, 0]}>
         <Select id={`lfo-shape-${id}`} label={`Shape of the LFO of ${name}`} w={76} value={shape} options={SHAPES.map((each) => ({ value: each, text: words(each) }))} onChange={tune("shape")} />
         <Select id={`lfo-rate-${id}`} label={`Rate of the LFO of ${name}`} w={56} value={rate} options={RATES.map((each) => ({ value: each, text: each }))} onChange={tune("rate")} />
       </row>
@@ -111,15 +112,15 @@ const MoverControls = ({ page, row }: { page: Page; row: LaneRow }) => {
       return <Knob {...bound} id={`env-${field}-${id}`} label={`${spec.label} of the envelope of ${name}`} text={spec.label} />;
     });
     return (
-      <box pad={[1, 0]}>
+      <box pad={[4, 0]}>
         <Popover id={`env-${id}`} label={`Shape of the envelope of ${name}`} text="Attack, decay…" size="sm" title="Envelope">
-          <row gap={1}>{knobs}</row>
+          <row gap={4}>{knobs}</row>
         </Popover>
       </box>
     );
   }
   const playing = live.field(path);
-  return <row pad={[1, 0]} h={20} align="center">{unit === undefined ? <text style="number" color="text-muted" w={120} live={playing} digits={2} /> : <text style="number" color="text-muted" w={120} live={playing} unit={unit} />}</row>;
+  return <row pad={[4, 0]} h={20} align="center">{unit === undefined ? <text style="value" color="text-muted" w={120} live={playing} digits={2} /> : <text style="value" color="text-muted" w={120} live={playing} unit={unit} />}</row>;
 };
 
 /** The row under a track's lanes: a menu of every number a new lane of it can move, by device, with a search line. */
@@ -129,7 +130,7 @@ const AddLane = ({ page, row }: { page: Page; row: Extract<Row, { kind: "add-lan
   return memo(`add-lane-${row.track.name}`, [row.top, row.height, title, offered], () => {
     const groups = [...new Set(offered.map((each) => each.group))];
     return (
-      <row place={[0, row.top, HEAD - 1, row.height]} pad={[2, 0]} align="center" border="border" borderSides={[0, 0, 1, 0]}>
+      <row place={[0, row.top, HEAD - 1, row.height]} pad={[8, 0]} align="center" border="border" borderSides={[0, 0, 1, 0]}>
         <box w={INDENT - 4} />
         <Button id={`add-lane-${row.track.name}`} label={`Add a lane to ${title}`} text="Add lane" icon="plus" variant="ghost" size="sm">
           <MenuList id={`add-lane-${row.track.name}`} label={`What a new lane of ${title} moves`} w={260} search notes={offered.length === 0 ? ["A lane moves every number already"] : []}

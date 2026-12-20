@@ -38,12 +38,11 @@ const HEADLESS: [&str; 7] = [
     "--snap", "--tree", "--script", "--video", "--out", "--strip", "--html",
 ];
 
-const FONTS: [&[u8]; 4] = [
-    include_bytes!("../assets/fonts/InterDisplay-Regular.ttf"),
-    include_bytes!("../assets/fonts/InterDisplay-Medium.ttf"),
-    include_bytes!("../assets/fonts/InterDisplay-SemiBold.ttf"),
-    include_bytes!("../assets/fonts/InterDisplay-Italic.ttf"),
+const FONTS: [&[u8]; 2] = [
+    include_bytes!("../assets/fonts/InstrumentSans.ttf"),
+    include_bytes!("../assets/fonts/InstrumentSans-Italic.ttf"),
 ];
+const FAMILIES: (&str, &str) = ("Instrument Sans", "ui-monospace");
 
 /// Gives a window program the terminal that started it, so `--version` and the other forms
 /// print there. Only when it was handed no output: what a parent pipes, such as an agent's
@@ -196,7 +195,7 @@ fn window(arguments: &[String], last: bool) -> Result<()> {
         setup: Some(app::setup),
         on_key: Some(app::on_key),
         fonts: &FONTS,
-        families: ("Inter Display", "ui-monospace"),
+        families: FAMILIES,
         scenes: sidebar::SCENES,
         ..rune::AppSpec::new(
             title,

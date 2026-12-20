@@ -2,6 +2,7 @@ import { h, Live, live, type Child } from "../../../sdk";
 import { lengthText, noteKey, noteValueOf, pitchName } from "../../../song/notes";
 import { BEAT, beatRuns, placeOf, tickOfPlace } from "../../../song/time";
 import { END, HEADER, MOVE, SHORTEST, START, VELOCITY, type Roll } from "./roll-view";
+import { lit, TYPING } from "../../control";
 
 /** A whole note, which a length is said in parts of. */
 const WHOLE = 4 * BEAT;
@@ -29,22 +30,22 @@ export const Readout = ({ roll }: { roll: Roll }) => {
     return sum.plus(inside.times(at.minus(run.from).mod(run.ticks)));
   }, Live.of(0));
   return (
-    <row h={HEADER} pad={[2, 0]} gap={1} align="center" border="border" borderSides={[0, 0, 0, 1]}>
-      {chosen.length > 1 && <text style="label" color="text-muted">{`${chosen.length} notes`}</text>}
+    <row h={HEADER} pad={[8, 0]} gap={4} align="center" border="border" borderSides={[0, 0, 0, 1]}>
+      {chosen.length > 1 && <text style="caption" color="text-muted">{`${chosen.length} notes`}</text>}
       <Typed id="pitch" word="Pitch" text={pitchName(note.pitch)} onCommit={(text) => edits.typePitch(text)}>
-        <text style="number" color="text" live={Live.of(note.pitch).minus(move.dy).clamp(0, 127)} unit="pitch" />
+        <text style="value" color="text" live={Live.of(note.pitch).minus(move.dy).clamp(0, 127)} unit="pitch" />
       </Typed>
       <Typed id="start" word="Start" text={placeOf(runs, roll.state.start + note.start).join(".")} onCommit={(text) => edits.typeStart(tickOfPlace(runs, text))}>
-        <text style="number" color="text" live={at} unit="position" />
-        <text style="number" color="text">.</text>
-        <text style="number" color="text" live={into.over(BEAT / 4).floor().plus(1)} digits={0} />
+        <text style="value" color="text" live={at} unit="position" />
+        <text style="value" color="text">.</text>
+        <text style="value" color="text" live={into.over(BEAT / 4).floor().plus(1)} digits={0} />
       </Typed>
       <Typed id="length" word="Length" text={lengthText(note.length, snap)} onCommit={(text) => edits.typeLength(text)}>
-        <text style="number" color="text" live={back.dx.minus(front.dx).plus(note.length).max(SHORTEST).over(WHOLE / value).round()} digits={0} />
-        <text style="number" color="text">{`/${value}`}</text>
+        <text style="value" color="text" live={back.dx.minus(front.dx).plus(note.length).max(SHORTEST).over(WHOLE / value).round()} digits={0} />
+        <text style="value" color="text">{`/${value}`}</text>
       </Typed>
       <Typed id="velocity" word="Velocity" text={String(note.velocity)} onCommit={(text) => edits.typeVelocity(text)}>
-        <text style="number" color="text" live={loud.dy.negate().plus(note.velocity).clamp(1, 127).round()} digits={0} />
+        <text style="value" color="text" live={loud.dy.negate().plus(note.velocity).clamp(1, 127).round()} digits={0} />
       </Typed>
     </row>
   );
@@ -52,11 +53,11 @@ export const Readout = ({ roll }: { roll: Roll }) => {
 
 /** A value with the word that names it: a press, or Enter, types it in its place; text that says what it said changes nothing. */
 const Typed = ({ id, word, text, onCommit, children }: { id: string; word: string; text: string; onCommit: (text: string) => void; children?: Child }) => (
-  <row key={`note-${id}`} label={`Type the ${word.toLowerCase()}`} role="button" value={text} h={24} pad={[2, 0]} gap={2} align="center" radius="sm" hover="fill">
-    <text style="label" color="text-muted">{word}</text>
+  <row key={`note-${id}`} label={`Type the ${word.toLowerCase()}`} role="button" value={text} h={24} pad={[8, 0]} gap={8} align="center" radius="sm" hover={lit("text")}>
+    <text style="caption" color="text-muted">{word}</text>
     <row align="center">{children}</row>
-    <row overlay={{ open: "press", side: "bottom", align: "start", gap: -24 }} h={24} pad={[1, 0]} align="center" radius="md" fill="raised" border="focus" shadow="md">
-      <field key={`note-${id}-typed`} label={`${word} of the note`} value={text} style="number" w={72} focus onCommit={(typed) => typed !== null && typed.trim() !== text && onCommit(typed.trim())} />
+    <row overlay={{ open: "press", side: "bottom", align: "start", gap: -24 }} h={24} pad={[4, 0]} align="center" radius="md" fill="well" border={TYPING}>
+      <field key={`note-${id}-typed`} label={`${word} of the note`} value={text} style="value" w={72} focus onCommit={(typed) => typed !== null && typed.trim() !== text && onCommit(typed.trim())} />
     </row>
   </row>
 );

@@ -24,7 +24,7 @@ export const lanes = tool({
         <box key="song" label="Song" w={400} h={160} plane={{ x: 0.1, y: 1, zoom: [0.025, 0.8] }} drag={{ x: true, y: true, id: "band" }} onPress={hear} onDragEnd={hear}>
           {[0, 1, 2].map((i) => {
             const d = live.drag(`clip-${i}`);
-            return <box key={`clip-${i}`} label={`Clip ${i + 1}`} place={[d.dx.plus(i * 3840), d.dy.plus(i * 40), 1920, 30]} fill="fill"
+            return <box key={`clip-${i}`} label={`Clip ${i + 1}`} place={[d.dx.plus(i * 3840), d.dy.plus(i * 40), 1920, 30]} fill="text/8"
               drag={{ x: true, y: true, snap: [240, 40] }} onPress={hear} onDragEnd={hear} />;
           })}
           <box key="far" label="Far" place={[96000, 0, 960, 30]} onPress={hear} />
@@ -803,7 +803,7 @@ export const handle = tool({
   state: { heard: text({ default: "" }) },
   view: (_, { update }) => (
     <box key="song" label="Song" w={400} h={60} plane={{ x: 0.1 }}>
-      <box key="grip" label="Grip" place={[0, 0, 200, 30]} fill="fill" drag={{ x: true }}
+      <box key="grip" label="Grip" place={[0, 0, 200, 30]} fill="text/8" drag={{ x: true }}
         onDragEnd={({ dx }) => update("Drag", (draft) => void (draft.state.heard = `${dx}`))} />
       <box key="far" label="Far" place={[96000, 0, 960, 30]} />
     </box>

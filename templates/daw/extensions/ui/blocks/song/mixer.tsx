@@ -7,6 +7,7 @@ import { Dot } from "../../dot";
 import { Knob } from "../../knob";
 import { clearsOf } from "../../meter";
 import { SHORTEST_FADER, STRIP, Strip, UNDER_FADER } from "../../strip";
+import { lit, EDGE } from "../../control";
 
 export type MixerProps = { page: Page };
 
@@ -39,12 +40,12 @@ export const Mixer = ({ page }: MixerProps) => {
   };
   const tall = 2 * PAD + OVER + fader + UNDER_FADER + INSET + sent.length * (GAP + SEND);
   return (
-    <col key="mixer" label="Mixer" w="full" h="full" fill="background" scroll="y">
+    <col key="mixer" label="Mixer" w="full" h="full" fill="frame" scroll="y">
       <row w="full" h={tall} align="start">
         {sent.length > 0 && (
-          <col w={NAMES} pad={[3, 0]} gap={1}>
+          <col w={NAMES} pad={[12, 0]} gap={4}>
             <box h={PAD + OVER + fader + UNDER_FADER} />
-            {sent.map((back) => <row h={SEND} align="center"><text style="label" color="text-secondary" truncate>{titleOf(back)}</text></row>)}
+            {sent.map((back) => <row h={SEND} align="center"><text style="caption" color="text-secondary" truncate>{titleOf(back)}</text></row>)}
           </col>
         )}
         {/* A plane, which builds only the strips in view: a mixer of many tracks scrolls as one of few. */}
@@ -52,14 +53,14 @@ export const Mixer = ({ page }: MixerProps) => {
           {page.tracks.map((each, at) => <box place={[4 + at * (COLUMN + GAP), PAD, COLUMN, tall - 2 * PAD]}>{column(each)}</box>)}
         </box>
         {page.returns.length > 0 && (
-          <row h="full" pad={[1, 2]} gap={1} border="border-strong" borderSides={[0, 0, 0, 1]}>
+          <row h="full" pad={[4, 8]} gap={4} border={EDGE} borderSides={[0, 0, 0, 1]}>
             {page.returns.map((each) => column(each))}
           </row>
         )}
-        <row h="full" pad={[1, 2]} gap={1} border="border-strong" borderSides={[0, 0, 0, 1]}>
+        <row h="full" pad={[4, 8]} gap={4} border={EDGE} borderSides={[0, 0, 0, 1]}>
           {column(undefined)}
         </row>
-        <row pad={2}>
+        <row pad={8}>
           <Button id="close-mixer" label="Hide the mixer" icon="x" variant="ghost" size="sm" tip="Hide the mixer" keys={page.song.shortcut("mixer")} onPress={() => page.edits.tracks.toggleMixer()} />
         </row>
       </row>
@@ -74,8 +75,8 @@ const Column = ({ page, each, sent, fader }: { page: Page; each: Each | undefine
   const chosen = page.song.memory.track === name;
   const press = (clicks: number) => (each ? (clicks === 2 ? page.edits.tracks.openPanel(each.name) : choose(page.song, [], each.name)) : clicks === 2 && page.edits.tracks.openMaster());
   return (
-    <col w={COLUMN} pad={1} gap={1} radius="lg" fill="background" border="border-strong">
-      <row key={`strip-name-${name}`} label={`Choose ${title} strip`} role="tab" value={chosen} h={NAME} pad={[2, 0]} gap={2} align="center" radius="md" fill={chosen ? "selected" : undefined} hover="fill" onPress={(p) => press(p.clicks)}>
+    <col w={COLUMN} pad={4} gap={4} radius="lg" fill="frame" border={EDGE}>
+      <row key={`strip-name-${name}`} label={`Choose ${title} strip`} role="tab" value={chosen} h={NAME} pad={[8, 0]} gap={8} align="center" radius="sm" fill={chosen ? "raised" : undefined} hover={lit("text")} onPress={(p) => press(p.clicks)}>
         <Dot color={each && (muted(each) ? "text-muted" : colourOf(each))} />
         <text style="heading" color={chosen ? "text" : "text-secondary"} truncate>{title}</text>
       </row>
@@ -84,7 +85,7 @@ const Column = ({ page, each, sent, fader }: { page: Page; each: Each | undefine
         const send = sendsOf(each).includes(`send-${back.name}`) ? sendOf(page, each.name, back.name) : undefined;
         const to = titleOf(back);
         return (
-          <row h={SEND} pad={[2, 0]} align="center">
+          <row h={SEND} pad={[8, 0]} align="center">
             {send && <Knob {...send} id={`send-${name}-${back.name}`} label={`${to} send of ${title}`} small={{ beside: true, w: STRIP - 36, quiet: true }} initial={-Infinity} />}
           </row>
         );

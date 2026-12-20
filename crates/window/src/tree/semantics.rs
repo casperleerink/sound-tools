@@ -31,8 +31,6 @@ pub(super) fn semantics(scope: &Scope, mut e: El, b: &BoxNode, key: Option<&str>
         return e;
     };
     e = tracked(scope, e, key);
-    // Rune leaves the ring off the controls of a list, a grid or a menu; ours keep it.
-    e = e.focus_ring(2.0, 2.0, scope.state.theme.color("focus"));
     let (instance, element, key) = (scope.instance.clone(), element.clone(), key.to_string());
     // What a tip says is for the keys too.
     if b.overlay_of(Opens::Hover).is_some() {
@@ -62,6 +60,7 @@ pub(super) fn semantics(scope: &Scope, mut e: El, b: &BoxNode, key: Option<&str>
             e = e.focusable(false);
         }
     }
+    e = focused(scope, e, b);
     let has = |name: &str| b.actions.iter().any(|action| action == name);
     if steps(b) {
         let (stepped, by) = (instance.clone(), element.clone());
@@ -173,4 +172,20 @@ fn role(name: &str) -> Option<&'static str> {
     ]
     .into_iter()
     .find(|known| *known == name)
+}
+
+/// Keyboard focus: a line on the control's edge that stands off a bright fill. Rune leaves the
+/// ring off the controls of a list, a grid or a menu; ours keep it.
+fn focused(scope: &Scope, e: El, b: &BoxNode) -> El {
+    let opens = b.overlay_of(Opens::Press).is_some();
+    let pressed = (b.press || opens) && !(opens && scope.in_control);
+    let tip = b.overlay_of(Opens::Hover).is_some();
+    if !(tip || pressed || b.drag.is_some() || !b.actions.is_empty()) {
+        return e;
+    }
+    let off = match b.fill.as_deref() {
+        Some("ink") => 2.0,
+        _ => 0.0,
+    };
+    e.focus_ring(1.0, off, scope.state.theme.focus_line())
 }

@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result, anyhow};
-use rune::{Cursor, El, Icon, Key, KeyEvent, LiveText, TextEdit, Tx, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, Key, KeyEvent, LiveText, TextEdit, Tx, el, icon, row, text};
 use runtime::session::Drag;
 use serde_json::{Value, json};
 use sound_core::{
@@ -17,6 +17,7 @@ use sound_typescript::live::{Readout, TickReadout, text_of};
 use super::State;
 use super::keys::app_key_of;
 use crate::controls::{Control, Target};
+use crate::theme::gap;
 
 const TEMPO_STEP: &str = "Change the tempo";
 const SIGNATURE_STEP: &str = "Change the time signature";
@@ -27,6 +28,9 @@ const POINTS_PER_BPM: f64 = 2.0;
 const SLOWEST: f64 = 10.0;
 const FASTEST: f64 = 1000.0;
 /// The tempo and the time signature say what plays at the playhead, so they live as it moves.
+/// The sides of the transport's buttons, and of its switches.
+const SIDE: f32 = 32.0;
+const SMALL_SIDE: f32 = 24.0;
 const POSITION_W: f32 = 44.0;
 const TIME_W: f32 = 40.0;
 const TEMPO_W: f32 = 32.0;
@@ -476,11 +480,10 @@ const SWITCHES: [Switch; 3] = [
 
 /// The transport, as it stands in the title row.
 pub(super) fn view(state: &State) -> El {
-    let theme = &state.theme;
     let transport = &state.transport;
     let playing = state.playing;
     let buttons = row()
-        .gap(theme.space(1))
+        .gap(gap::XS)
         .items_center()
         .child(
             button(
@@ -489,8 +492,7 @@ pub(super) fn view(state: &State) -> El {
                 play_label(playing),
                 if playing { &PAUSE } else { &PLAY },
             )
-            .ink("green")
-            .lit(playing.then_some("fill"))
+            .pressed(playing)
             .keys(app_key_of(state, "play"))
             .build(|s: &mut State| s.play_or_pause()),
         )
@@ -498,8 +500,7 @@ pub(super) fn view(state: &State) -> El {
         .children(state.records().then(|| {
             let on = state.records_now();
             button(state, "record", "Record", &RECORD)
-                .ink(if on { "text-inverse" } else { "red" })
-                .lit(on.then_some("red"))
+                .pressed(on)
                 .checked(on)
                 .build(|s: &mut State| {
                     if let Err(error) = s.record() {
@@ -507,15 +508,9 @@ pub(super) fn view(state: &State) -> El {
                     }
                 })
         }));
-    let switches = row().gap(theme.space(1)).items_center().children(SWITCHES.map(
+    let switches = row().gap(gap::XS).items_center().children(SWITCHES.map(
         |(key, label, act, on)| {
             let on = on(state.session.transport());
-            // Red while on, as what records.
-            let lit = match (on, act) {
-                (true, Act::Automation) => Some("red/20"),
-                (true, _) => Some("selected"),
-                (false, _) => None,
-            };
             let (icon, help, keys) = match act {
                 Act::Keys => (&KEYBOARD, "Play notes with the computer keys", app_key_of(state, "computer_keys")),
                 Act::Automation => (
@@ -525,22 +520,19 @@ pub(super) fn view(state: &State) -> El {
                 ),
                 _ => (&METRONOME, "Click: a tick on every beat", None),
             };
-            let mut button = button(state, key, label, icon)
+            button(state, key, label, icon)
                 .small()
                 .role("switch")
                 .help(help)
                 .keys(keys)
-                .lit(lit)
-                .checked(on);
-            if on {
-                button = button.ink(if act == Act::Automation { "red" } else { "text" });
-            }
-            button.build(move |s: &mut State| s.toggle(act))
+                .pressed(on)
+                .checked(on)
+                .build(move |s: &mut State| s.toggle(act))
         },
     ));
     row()
         .key("transport")
-        .gap(theme.space(3))
+        .gap(gap::MD)
         .items_center()
         .child(buttons)
         .child(readout(
@@ -573,7 +565,7 @@ fn readout(state: &State, key: &str, live: &LiveText, w: f32, colour: &str) -> E
     let theme = &state.theme;
     text(String::new())
         .key(key)
-        .font(theme.text("body").features("'tnum' 1"))
+        .font(theme.text("body"))
         .color(theme.color(colour))
         .w(w)
         .live_text(live)
@@ -584,7 +576,7 @@ fn word(state: &State, words: &'static str) -> El {
     text(words)
         .font(theme.text("body"))
         .color(theme.color("text-muted"))
-        .pl(theme.space(1))
+        .pl(gap::XS)
         .a11y_hidden()
 }
 
@@ -663,7 +655,7 @@ fn typed_or(state: &State, typed: Typed, readout: El) -> El {
     } else {
         SIGNATURE_W
     };
-    rune::text_input(&edit, theme.text("body").features("'tnum' 1"))
+    rune::text_input(&edit, theme.text("body"))
         .single_line()
         .key(key)
         .label(if typed == Typed::Tempo {
@@ -672,7 +664,7 @@ fn typed_or(state: &State, typed: Typed, readout: El) -> El {
             "Time signature"
         })
         .color(colour)
-        .caret(colour, theme.color("focus/40"))
+        .caret(colour, theme.color("ink/20"))
         .w(w)
         .on_edit(rune::edit_access(move |s: &mut State| {
             s.transport.typing(key, "")
@@ -692,14 +684,13 @@ fn typed_or(state: &State, typed: Typed, readout: El) -> El {
         })
 }
 
-/// A button of the transport: an icon, its label, a tooltip with its keys.
+/// A button of the transport: an icon, its label, a tooltip with its keys. Pressed, it is ink.
 struct Button<'a> {
     state: &'a State,
     key: &'a str,
     label: &'a str,
     icon: &'static Icon,
-    ink: &'a str,
-    lit: Option<&'a str>,
+    pressed: bool,
     role: &'static str,
     help: Option<&'a str>,
     /// The key that does it, as the keymap has it now.
@@ -714,22 +705,18 @@ fn button<'a>(state: &'a State, key: &'a str, label: &'a str, icon: &'static Ico
         key,
         label,
         icon,
-        ink: "text",
-        lit: None,
+        pressed: false,
         role: "button",
         help: None,
         keys: None,
         checked: None,
-        side: 28.0,
+        side: SIDE,
     }
 }
 
 impl<'a> Button<'a> {
-    fn ink(self, ink: &'a str) -> Self {
-        Self { ink, ..self }
-    }
-    fn lit(self, lit: Option<&'a str>) -> Self {
-        Self { lit, ..self }
+    fn pressed(self, pressed: bool) -> Self {
+        Self { pressed, ..self }
     }
     fn role(self, role: &'static str) -> Self {
         Self { role, ..self }
@@ -750,13 +737,19 @@ impl<'a> Button<'a> {
         }
     }
     fn small(self) -> Self {
-        Self { side: 24.0, ..self }
+        Self {
+            side: SMALL_SIDE,
+            ..self
+        }
     }
 
     fn build(self, press: impl Fn(&mut State) + 'static) -> El {
         let theme = &self.state.theme;
-        let hover = theme.color("fill");
-        let mut e = row()
+        let (fill, tone) = match self.pressed {
+            true => (theme.color("ink"), "on-ink"),
+            false => (Color::TRANSPARENT, "text"),
+        };
+        let e = row()
             .key(self.key)
             .role(self.role)
             .label(self.label)
@@ -764,23 +757,20 @@ impl<'a> Button<'a> {
             .focusable(true)
             .size(self.side, self.side)
             .center()
-            .radius(theme.radius("md").unwrap_or(6.0))
-            .hover(hover)
-            .press(theme.color("fill-strong"))
+            .radius(self.side / 2.0)
+            .fill(fill)
             .on_press(move |s: &mut State| {
                 press(s);
                 s.handled();
             })
             .child(
-                icon(self.icon, if self.side > 24.0 { 16.0 } else { 14.0 })
-                    .color(theme.color(self.ink))
+                icon(self.icon, if self.side > SMALL_SIDE { 16.0 } else { 14.0 })
+                    .color(theme.color(tone))
                     .a11y_hidden(),
             );
+        let mut e = theme.pressable(e, tone);
         if let Some(keys) = &self.keys {
             e = e.help_keys([keys.as_str()]);
-        }
-        if let Some(lit) = self.lit {
-            e = e.fill(theme.color(lit));
         }
         if let Some(on) = self.checked {
             e = e.checked(on);
@@ -799,7 +789,7 @@ struct Meter {
     peak: [f32; 2],
     held: [f32; 2],
     clipped: bool,
-    /// Per channel: the green, yellow and red parts of the bar, and the peak line.
+    /// Per channel: the sound, hot and danger parts of the bar, and the peak line.
     parts: [[rune::Live<[f32; 4]>; 4]; 2],
 }
 
@@ -807,12 +797,13 @@ const FALL_DB_PER_SECOND: f32 = 20.0;
 const HOLD_SECONDS: f32 = 1.5;
 /// Under this a level is silence.
 const FLOOR_DB: f32 = -96.0;
-/// Where green ends and yellow begins.
-const HOT_DB: f32 = -6.0;
-const BAR: f32 = 3.0;
+/// Where a level turns hot.
+const HOT_DB: f32 = -12.0;
+const BAR: f32 = 4.0;
 const BAR_GAP: f32 = 2.0;
+const PEAK: f32 = 2.0;
 const LENGTH: f32 = 40.0;
-const LIGHT: f32 = 3.0;
+const LIGHT: f32 = 4.0;
 
 fn place(db: f32) -> f32 {
     Scale::Fader.position(f32::NEG_INFINITY, FADER_TOP_DB, db)
@@ -868,14 +859,14 @@ impl Meter {
             true => [from * LENGTH, y, (to - from) * LENGTH, BAR],
             false => [0.0; 4],
         };
-        let [green, yellow, red, line] = &self.parts[channel];
-        green.set(span(0.0, level.min(hot)));
-        yellow.set(span(hot, level.clamp(hot, unity)));
-        red.set(span(unity, level.max(unity)));
+        let [sound, hot_part, danger, line] = &self.parts[channel];
+        sound.set(span(0.0, level.min(hot)));
+        hot_part.set(span(hot, level.clamp(hot, unity)));
+        danger.set(span(unity, level.max(unity)));
         let peak = place(self.peak[channel]);
         line.set(match self.peak[channel] == f32::NEG_INFINITY {
             true => [0.0; 4],
-            false => [(peak * LENGTH - 1.0).max(0.0), y, 1.0, BAR],
+            false => [(peak * LENGTH - PEAK).max(0.0), y, PEAK, BAR],
         });
     }
 
@@ -890,7 +881,7 @@ impl Meter {
 
     fn view(&self, state: &State) -> El {
         let theme = &state.theme;
-        let colours = ["green", "yellow", "red", "text"];
+        let colours = ["sound", "hot", "danger", "ink"];
         let mut bars = el()
             .size(LENGTH + BAR_GAP + LIGHT, BAR * 2.0 + BAR_GAP)
             .a11y_hidden();
@@ -899,8 +890,8 @@ impl Meter {
             bars = bars.child(
                 el().absolute(0.0, y)
                     .size(LENGTH, BAR)
-                    .radius(1.0)
-                    .fill(theme.color("fill")),
+                    .radius(BAR / 2.0)
+                    .fill(theme.color("border")),
             );
             for (part, colour) in parts.iter().zip(colours) {
                 bars = bars.child(
@@ -914,8 +905,8 @@ impl Meter {
             .key("clip-light")
             .absolute(LENGTH + BAR_GAP, 0.0)
             .size(LIGHT, BAR * 2.0 + BAR_GAP)
-            .radius(1.0)
-            .fill(theme.color(if self.clipped { "red" } else { "fill" }))
+            .radius(LIGHT / 2.0)
+            .fill(theme.color(if self.clipped { "danger" } else { "border" }))
             .on_background_press(|s: &mut State| {
                 s.transport.meter.clipped = false;
                 s.handled();
@@ -927,9 +918,9 @@ impl Meter {
             .label("Output level")
             .help("What the device plays")
             .h(16.0)
-            .px(theme.space(1))
+            .px(gap::XS)
             .items_center()
-            .radius(theme.radius("sm").unwrap_or(4.0))
+            .radius(theme.kit.radius.sm)
             .fill(theme.color("well"))
             .child(bars.child(light))
     }

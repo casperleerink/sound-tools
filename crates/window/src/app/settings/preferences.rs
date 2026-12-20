@@ -9,6 +9,7 @@ use sound_typescript::preferences::{Declared, Preference, PreferencesError};
 use super::{Act as PageAct, Page, control};
 use crate::app::State;
 use crate::controls::Control;
+use crate::theme::{gap, pad};
 
 /// What a control of a tool's section does, by the place of the tool and of its preference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,7 +191,7 @@ pub(super) fn view(state: &State, page: &Page, tool: usize) -> El {
         row()
             .w_full()
             .min_h(48.0)
-            .gap(theme.space(4))
+            .gap(gap::MD)
             .items_center()
             .justify_between()
             .child(
@@ -204,23 +205,19 @@ pub(super) fn view(state: &State, page: &Page, tool: usize) -> El {
     let error = page.error.clone().map(|error| {
         text(error)
             .key("preferences-error")
-            .font(theme.text("label"))
-            .color(theme.color("warning"))
+            .font(theme.text("note"))
+            .color(theme.color("hot"))
             .wrap()
     });
-    col()
-        .gap(theme.space(4))
-        .child(intro)
-        .children(error)
-        .child(
+    col().gap(gap::MD).child(intro).children(error).child(
+        theme.card(
             col()
                 .w_full()
-                .px(20.0)
-                .py(8.0)
-                .radius(theme.radius("lg").unwrap_or(8.0))
-                .border(1.0, theme.color("border-strong"))
+                .px(pad::CARD)
+                .py(gap::SM)
                 .children(theme.lined(rows)),
-        )
+        ),
+    )
 }
 
 pub(super) fn controls(state: &State, tool: usize) -> Vec<Control> {

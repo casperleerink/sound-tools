@@ -7,11 +7,12 @@ import { Tooltip } from "../../tooltip";
 import { liveTravelled, liveValueAt, shown } from "../../value";
 import { dotsOf, downOf, fine, lineOf, MARGIN, middleOf, PIECE, piecesOf, waveOf } from "./lane-shapes";
 import { laneItems, laneOf, type LaneRow } from "./lanes";
+import { EDGE } from "../../control";
 
 /** Room over the top of a lane's travel and under its bottom, a share of its row, so a point there shows whole. */
 const PAD = 0.12;
 /** How tall the line of a band's edge is to grab, in points. */
-const EDGE = 10;
+const GRAB = 10;
 /** A point's mark, with a ring of the background round its dot, and a bend's handle, in points. */
 const [MARK, DOT] = [11, 8];
 
@@ -57,7 +58,7 @@ export const LaneTime = ({ page, row }: { page: Page; row: LaneRow }) => {
     const lanes = page.edits.lanes;
     const [track, name] = [row.track.name, row.lane];
     return (
-      <box key={key} label={`${lane.name} lane of ${lane.title}`} place={[0, row.top, end, row.height]} fill={open ? "fill/40" : undefined} border="border" borderSides={[0, 0, 1, 0]}
+      <box key={key} label={`${lane.name} lane of ${lane.title}`} place={[0, row.top, end, row.height]} fill={open ? "text/4" : undefined} border="border" borderSides={[0, 0, 1, 0]}
         drag={band ? undefined : { x: true, y: true }}
         onPress={(p) => {
           if (band || p.right) return;
@@ -67,7 +68,7 @@ export const LaneTime = ({ page, row }: { page: Page; row: LaneRow }) => {
         onDragEnd={(p) => (p.alt ? lanes.erase(track, name, p) : lanes.choosePoints(track, name, p))}>
         {points.length === 1 && (
           <box place={[live.plane(PLANE).left.max(0), row.top, 1, row.height]} inert>
-            <text at={[8, 6]} style="label" color="text-muted" w={420}>Double-click to add a point, drag over points to choose them</text>
+            <text at={[8, 6]} style="caption" color="text-muted" w={420}>Double-click to add a point, drag over points to choose them</text>
           </box>
         )}
         {band ? <Band page={page} row={row} /> : <Points page={page} row={row} points={points} open={open} chosen={chosen} say={say} />}
@@ -129,11 +130,11 @@ const Points = ({ page, row, points, open, chosen, say }: { page: Page; row: Lan
         const value = shown(laneValue(travel, 1 - down), unit);
         return (
           <box key={key} label={`Point at ${say(point.tick)}, ${value}`} role="button" value={isChosen}
-            place={[moved.dx.plus(point.tick), moved.dy.plus(at.y(down))]} w={MARK} h={MARK} radius="full" fill={isChosen ? "text" : colour} border="background" hover="text/40"
+            place={[moved.dx.plus(point.tick), moved.dy.plus(at.y(down))]} w={MARK} h={MARK} radius="full" fill={isChosen ? "text" : colour} border="frame" hover="text/40"
             drag={{ x: [earliest, latest], y: [fine(-top * at.tall), fine((1 - bottom) * at.tall)], ...dragGrid(runs, point.tick, snap), ...(together && isChosen ? { id: `points-${id}` } : {}) }}
             onPress={(p) => lanes.pressPoint(track, name, point.tick, p)} onDragEnd={(p) => lanes.movePoint(track, name, point.tick, at.inLane(p))}>
             {isChosen ? (
-              <row at={[MARK, -24]} h={22} pad={[2, 0]} align="center" radius="md" fill="raised" border="border-strong" inert>
+              <row at={[MARK, -24]} h={22} pad={[8, 0]} align="center" radius="sm" fill="raised" border={EDGE} inert>
                 <Readout lane={laneOf(row)} down={moved.dy.over(at.tall).plus(down)} />
               </row>
             ) : <Tooltip text={value} />}
@@ -168,7 +169,7 @@ function following(piece: { start: number; points: readonly number[] }, points: 
 const Readout = ({ lane: { travel, unit }, down }: { lane: ReturnType<typeof laneOf>; down: LiveValue }) => {
   // To a hundredth: a live value's numbers are 32-bit, and 0 dB would read -0.0000005 dB.
   const value = liveValueAt(down.clamp(0, 1).negate().plus(1), travel).times(100).round().over(100);
-  return unit === undefined ? <text style="number" color="text" w={72} live={value} digits={2} /> : <text style="number" color="text" w={72} live={value} unit={unit} />;
+  return unit === undefined ? <text style="value" color="text" w={72} live={value} digits={2} /> : <text style="value" color="text" w={72} live={value} unit={unit} />;
 };
 
 /**
@@ -189,16 +190,16 @@ const Band = ({ page, row }: { page: Page; row: LaneRow }) => {
     const step = (by: number) => page.edits.lanes.band(row.track.name, row.lane, end, { dy: -by * 0.01 });
     return (
       <box key={keys[end]} label={`${end === "low" ? "Low" : "High"} of the ${mover.tool === "lfo" ? "LFO" : "envelope"} of ${name}`} role="slider" value={mover.state[end]}
-        place={[0, end === "low" ? low : high, page.end, 0]} inset={[0, -EDGE / 2, 0, -EDGE / 2]} drag={{ y: [-down * at.tall, (1 - down) * at.tall] }} hover={`${colour}/15` as Color}
+        place={[0, end === "low" ? low : high, page.end, 0]} inset={[0, -GRAB / 2, 0, -GRAB / 2]} drag={{ y: [-down * at.tall, (1 - down) * at.tall] }} hover={`${colour}/15` as Color}
         onDragEnd={(p) => page.edits.lanes.band(row.track.name, row.lane, end, at.inLane(p))} actions={{ increment: step, decrement: (by) => step(-by) }}>
-        <box at={[0, EDGE / 2 - 0.75]} w="full" h={1.5} fill={colour} opacity={wave.length > 0 ? 0.5 : 1} />
+        <box at={[0, GRAB / 2 - 0.75]} w="full" h={1.5} fill={colour} opacity={wave.length > 0 ? 0.5 : 1} />
       </box>
     );
   };
   // What each edge holds, at the left of the window.
   const said = (end: "low" | "high") => (
-    <row place={[live.plane(PLANE).left.max(0), end === "low" ? low : high, 1, 0]} inset={end === "high" ? [0, -16, 0, 0] : [0, 0, 0, -16]} pad={[2, 0]} align="center" inert>
-      <text style="label" color="text-muted" w={80}>{unit === undefined ? shown(mover.state[end]) : shown(mover.state[end], unit)}</text>
+    <row place={[live.plane(PLANE).left.max(0), end === "low" ? low : high, 1, 0]} inset={end === "high" ? [0, -16, 0, 0] : [0, 0, 0, -16]} pad={[8, 0]} align="center" inert>
+      <text style="caption" color="text-muted" w={80}>{unit === undefined ? shown(mover.state[end]) : shown(mover.state[end], unit)}</text>
     </row>
   );
   return (

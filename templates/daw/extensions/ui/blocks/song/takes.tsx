@@ -22,8 +22,8 @@ export const Take = ({ page, track, top, notes = false }: { page: Page; track: T
   // What it draws into is as long as the song: the take box shows as much as has been recorded.
   const span = Math.max(page.end - from, BAR);
   return (
-    <box key={notes ? `note-take-${track.name}` : `take-${track.name}`} label={`Recording on ${titleOf(track)}`} place={[from, top, live.playhead.minus(from).max(1), 1]} inset={[0, INSET, 0, INSET]} radius="md" fill="surface" border="danger" clip inert>
-      <text at={[8, 4]} style="label" color="danger">Recording</text>
+    <box key={notes ? `note-take-${track.name}` : `take-${track.name}`} label={`Recording on ${titleOf(track)}`} place={[from, top, live.playhead.minus(from).max(1), 1]} inset={[0, INSET, 0, INSET]} radius="md" fill="surface" border="ink" clip inert>
+      <text at={[8, 4]} style="caption" color="text">Recording</text>
       {track.tool === "tape" && !notes ? (
         <shapes place={[from, top, span, 1]} inset={[0, INSET + 22, 0, INSET + 1]} units={[span, 1]} rects={[{ color: tint(colour, 60), rects: live.feed("take", path) }]} />
       ) : (

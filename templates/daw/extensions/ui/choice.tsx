@@ -12,4 +12,4 @@ export type ChoiceProps<T extends string | number> = { id: string; label: string
 export const Choice = <T extends string | number>({ id, label, options, value, onChange, size = "sm", w = 120 }: ChoiceProps<T>) =>
   options.length <= SIDE_BY_SIDE && options.reduce((sum, option) => sum + option.text.length, 0) <= LETTERS
     ? <Segmented id={id} label={label} options={options} value={value} size={size} onChange={onChange} />
-    : <Select id={id} label={label} options={options} value={value} size={size} w={w} search={options.length > 8} onChange={onChange} />;
+    : <Select id={id} label={label} options={options} value={value} size={size === "lg" ? "lg" : "md"} w={w} search={options.length > 8} onChange={onChange} />;

@@ -61,7 +61,7 @@ export const card: Card<"instrument.synth", { expanded: boolean }> = (self, ctx)
   );
   // The character is the filter's, so it sits under the filter's two knobs.
   const filter = (
-    <col w={2 * theme.size.cell} gap={1}>
+    <col w={2 * theme.size.cell} gap={4}>
       <row><Knob {...field.number("cutoff_hz", "Cutoff")} /><Knob {...field.number("resonance", "Resonance")} unit="percent" /></row>
       <Cell span={2}><Choice {...field.choice("character", "Character")} /></Cell>
     </col>

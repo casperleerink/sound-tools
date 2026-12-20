@@ -56,9 +56,9 @@ export const card: Card<"drum-pad", { expanded: boolean; pad: number }> = (self,
   };
 
   const grid = (
-    <col key="pads" label={`${field.title} pads`} role="group" group gap={1}>
+    <col key="pads" label={`${field.title} pads`} role="group" group gap={4}>
       {[3, 2, 1, 0].map((row) => (
-        <row gap={1}>
+        <row gap={4}>
           {[0, 1, 2, 3].map((column) => {
             const index = row * ACROSS + column;
             const each = pads[index];
@@ -101,7 +101,7 @@ export const card: Card<"drum-pad", { expanded: boolean; pad: number }> = (self,
   const choke = pad.choke;
   // The sound heads the knobs: it says which pad they turn.
   const head = (
-    <col w={2 * theme.size.cell} gap={1}>
+    <col w={2 * theme.size.cell} gap={4}>
       <Cell span={2} text="Sound"><Select id="sound" label={`${field.title} sound`} options={sounds} value={sound} w={2 * theme.size.cell - 8} menuW={200} onChange={pick} /></Cell>
       <row><Knob {...knob("pitch_semitones", "Pitch", "semitones")} bipolar /><Knob {...knob("decay_ms", "Decay", "ms")} /></row>
     </col>

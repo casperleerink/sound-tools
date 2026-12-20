@@ -4,6 +4,7 @@ import { regionOf, tapeOf, trackOf } from "../../../song/fake";
 import { memory as fresh, type Song } from "../../../song/model";
 import { pageOf } from "../../../song/view";
 import { Rack } from "./rack";
+import { EDGE } from "../../control";
 
 const offer = (key: string, name: string, group: string, takes: Offer["takes"], unavailable: string | null = null): Offer =>
   ({ key, name, detail: null, group, icon: "device-plugin", takes, unavailable });
@@ -111,7 +112,7 @@ test("a press on an effect's header chooses it, which its frame shows", () => {
   press("slot-eq-header");
   expect(memory.effect).toEqual({ track: "t00", name: "eq" });
   expect(find("slot-eq")).toMatchObject({ border: "text-muted" });
-  expect(find("slot-comp")).toMatchObject({ border: "border-strong" });
+  expect(find("slot-comp")).toMatchObject({ border: EDGE });
 });
 
 test("an effect that takes a sidechain picks the track that keys it, and where on another track", () => {

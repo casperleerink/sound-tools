@@ -1,13 +1,11 @@
 import { h, live, type Drag, type Live, type Pointer } from "../sdk";
-import { Bars, CLIP, ClipLight, meterOf, type MeterOf } from "./meter";
+import { Bars, BARS, CLIP, ClipLight, meterOf, type MeterOf } from "./meter";
 import { Tooltip } from "./tooltip";
 import { TypeIn } from "./type-in";
 import { fitted, liveShownAt, liveTravelled, liveValueAt, stepped, travelled, valueAt, VOLUME, type Range } from "./value";
 
-/** The handle's height; how wide the fader is; its track without a meter; the level bars with one; the value line. */
-const [CAP, TARGET, TRACK, BARS, LINE] = [6, 28, 4, 12, 20];
-/** The marks beside the track, in dB: unity brighter. */
-const MARKS = [6, 0, -6, -12, -24, -48];
+/** The grip's length along the fader; how wide the fader is; its rail without a meter; the line across the grip; the value line. */
+const [GRIP, TARGET, RAIL, MARK, LINE] = [12, 24, 2, 12, 20];
 
 export type FaderProps = Partial<Range> & {
   id: string;
@@ -31,7 +29,7 @@ const faderOf = ({ id, path, value, height, held, meter, onChange, ...given }: F
   const set = (to: number) => onChange(fitted(to, range));
   // A meter's clip light sits over the travel.
   const top = meter ? CLIP + 1 : 0;
-  const travel = height - top - CAP;
+  const travel = height - top - GRIP;
   const at = travelled(value, range);
   // A drag from the value line moves it too.
   const movedAt = live.drag(id).dy.plus(live.drag(`${id}-value`).dy).over(-travel).plus(at);
@@ -60,11 +58,11 @@ export const Fader = (props: FaderProps & { line?: ValueLine }) => {
   const { range, set, top, travel, shownAt, readout, drag, dragEnd, actions } = faderOf(props);
   // Its own part, under the meter's clip light.
   const tall = height - top;
-  const y = (db: number) => (1 - travelled(db, range)) * travel + CAP / 2;
-  const mark = (db: number) => <box at={[0, y(db)]} w={TARGET} h={1} fill={db === 0 ? "text-muted" : "border-strong"} />;
+  const middle = (TARGET - RAIL) / 2;
+  const grip = shownAt.negate().plus(1).times(travel);
   const typed = (
     <TypeIn id={id} label={label} value={value} unit="db" range={range} w={line.w} h={LINE_HEIGHT} drag={drag} onDragEnd={dragEnd} onChange={set}>
-      <text style="number" color={value === 0 && !held ? "text-secondary" : "text"} live={readout} unit="db" />
+      <text style="value" color={value === 0 && !held ? "text-secondary" : "text"} live={readout} unit="db" />
     </TypeIn>
   );
   // The meter is over the slider, not in it, so a click and the keys reach it.
@@ -76,11 +74,15 @@ export const Fader = (props: FaderProps & { line?: ValueLine }) => {
         </box>
       )}
       <box key={id} label={label} role="slider" value={held ?? (value === -Infinity ? "-inf" : value)} w={TARGET} h={tall + UNDER + LINE_HEIGHT} drag={drag} onDragEnd={dragEnd} actions={actions}>
-        {MARKS.filter((db) => db <= range.max && db >= range.min).map(mark)}
         {meter
-          ? <Bars path={meter.path} at={[(TARGET - BARS) / 2, CAP / 2]} w={BARS} h={travel} />
-          : <box at={[(TARGET - TRACK) / 2, 0]} w={TRACK} h={tall} radius="full" fill="well" />}
-        <box at={[0, shownAt.negate().plus(1).times(travel)]} w={TARGET} h={CAP} radius="full" fill={held ? "text-secondary" : "text"} shadow="sm" />
+          ? <Bars path={meter.path} at={[(TARGET - BARS) / 2, GRIP / 2]} w={BARS} h={travel} />
+          : [
+            <box at={[middle, GRIP / 2]} w={RAIL} h={travel} radius="full" fill="border" />,
+            <box at={[middle, grip.plus(GRIP / 2)]} w={RAIL} h={shownAt.times(travel)} radius="full" fill="ink" />,
+          ]}
+        <row at={[0, grip]} w={TARGET} h={GRIP} align="center" justify="center" radius="full" fill="raised">
+          <box w={MARK} h={RAIL} radius="full" fill={held ? "text-secondary" : "ink"} />
+        </row>
         {held && <box at={[TARGET - 4, 0]} w={4} h={4} radius="full" fill="text-secondary" />}
         <box at={[-line.x, tall + UNDER]} w={line.w} h={LINE_HEIGHT} {...(line.quiet && value === 0 && !held ? { reveal: true } : {})}>{typed}</box>
         {held && <Tooltip text="A lane of the track plays this value" side="bottom" />}

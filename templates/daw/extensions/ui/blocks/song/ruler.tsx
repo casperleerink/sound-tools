@@ -8,6 +8,7 @@ import { Toggle } from "../../toggle";
 import { Shades } from "./shades";
 import { TempoLane } from "./tempo-lane";
 import { bpmText, pointed, TimeMenu } from "./time-menu";
+import { lit, EDGE, TYPING } from "../../control";
 
 export type RulerProps = { page: Page };
 
@@ -26,9 +27,9 @@ export const Ruler = ({ page }: RulerProps) => {
   return (
     <col w="full">
       <row w="full" h={RULER} border="border" borderSides={[0, 0, 1, 0]}>
-        <row w={HEAD} h="full" pad={[2, 0]} gap={2} align="center" border="border" borderSides={[0, 1, 0, 0]}>
+        <row w={HEAD} h="full" pad={[8, 0]} gap={8} align="center" border="border" borderSides={[0, 1, 0, 0]}>
           <Toggle id="tempo-lane" label="Tempo lane" icon="tempo-change" tip="Tempo" on={memory.tempoLane} onToggle={() => (memory.tempoLane = !memory.tempoLane)} />
-          <text style="label" color="text-muted">Snap</text>
+          <text style="caption" color="text-muted">Snap</text>
           <row grow={1} justify="end">
             <Select id="snap" label="Snap" w={72} options={SNAPS.map(({ label, ticks }) => ({ value: ticks, text: label }))} value={memory.snap} onChange={(ticks) => (memory.snap = ticks)} />
           </row>
@@ -82,7 +83,7 @@ const Grid = ({ runs, end }: { runs: Runs; end: number }) => {
   const beats = linesIn(runs, 0, end, BEAT).flatMap((at) => [at, 4, at, 8]);
   return (
     <box key="ruler-numbers">
-      <shapes place={[0, FOOT, end, 8]} lines={[{ color: "border-strong", width: 1, points: bars }]} />
+      <shapes place={[0, FOOT, end, 8]} lines={[{ color: EDGE, width: 1, points: bars }]} />
       <shapes place={[0, FOOT, end, 8]} lines={[{ color: "border", width: 1, points: beats }]} opacity={fits(10, BEAT)} />
       {starts.slice(0, -1).map((tick, index) => {
         const bar = index + 1;
@@ -95,7 +96,7 @@ const Grid = ({ runs, end }: { runs: Runs; end: number }) => {
         const shows = index === 0 ? 1 : fits(APART, next - tick);
         return (
           <box place={[tick, NUMBERS, (starts[index + 1] ?? end) - tick, 16]} opacity={both(shows, crowd)} inert>
-            <text at={[5, 0]} style="label" color="text-muted">{bar}</text>
+            <text at={[5, 0]} style="caption" color="text-muted">{bar}</text>
           </box>
         );
       })}
@@ -140,19 +141,19 @@ const Sections = ({ page }: RulerProps) => {
         if (memory.renamingSection?.bar === section.bar) {
           return (
             <box place={[from, 0, 0, 0]}>
-              <row at={[0, 0]} w={160} h={LINE} pad={[1, 0]} align="center" radius="sm" fill="well" border="focus">
-                <field key="section-name" label={`Section at bar ${section.bar}`} value={section.name} focus style="label" w={150} onCommit={(text) => edits.marks.nameSection(text)} />
+              <row at={[0, 0]} w={160} h={LINE} pad={[4, 0]} align="center" radius="sm" fill="well" border={TYPING}>
+                <field key="section-name" label={`Section at bar ${section.bar}`} value={section.name} focus style="caption" w={150} onCommit={(text) => edits.marks.nameSection(text)} />
               </row>
             </box>
           );
         }
         return (
           <box place={[moved, 0, to - from, LINE]} clip>
-            <box at={[0, 3]} w={1} h={LINE - 3} fill="border-strong" />
-            <row key={key} label={`Section ${section.name}`} role="button" value={chosen} at={[view.left.minus(from).max(0).times(view.zoom).plus(4), 1]} h={LINE - 2} pad={[1, 0]} align="center" radius="sm"
-              fill={chosen ? "selected" : undefined} border={chosen ? "focus" : undefined} hover="fill" drag={dragOf(from, next - start, 0)}
+            <box at={[0, 3]} w={1} h={LINE - 3} fill="border" />
+            <row key={key} label={`Section ${section.name}`} role="button" value={chosen} at={[view.left.minus(from).max(0).times(view.zoom).plus(4), 1]} h={LINE - 2} pad={[4, 0]} align="center" radius="sm"
+              fill={chosen ? "raised" : undefined} border={chosen ? "ink" : undefined} hover={lit("text")} drag={dragOf(from, next - start, 0)}
               onPress={pressOf(page, mark)} onDragEnd={(p) => edits.marks.moveMark(mark, p.dx)}>
-              <text style="label" color="text" truncate>{section.name}</text>
+              <text style="caption" color="text" truncate>{section.name}</text>
             </row>
           </box>
         );
@@ -177,20 +178,20 @@ const Changes = ({ page }: RulerProps) => {
         const before = changes[index - 1];
         const shows = before === undefined ? 1 : fits(width + GAP, tick - starts[before - 1]!);
         const label = (
-          <row gap={1} align="center">
-            <text style="label" color="text-muted">{bar}</text>
-            <row pad={[1, 0]} radius="sm" border={isChosen(page, "signature", tick) ? "text" : "border-strong"}><text style="label" color="text-secondary">{signature}</text></row>
+          <row gap={4} align="center">
+            <text style="caption" color="text-muted">{bar}</text>
+            <row pad={[4, 0]} radius="sm" border={isChosen(page, "signature", tick) ? "text" : EDGE}><text style="caption" color="text-secondary">{signature}</text></row>
           </row>
         );
         // Placed with no size, its label laid out in points from its bar.
-        if (bar === 1) return <box place={[tick, NUMBERS - 1, 0, 0]}><box at={[0, 0]} w={width} h={18} pad={[1, 0]} opacity={shows} inert>{label}</box></box>;
+        if (bar === 1) return <box place={[tick, NUMBERS - 1, 0, 0]}><box at={[0, 0]} w={width} h={18} pad={[4, 0]} opacity={shows} inert>{label}</box></box>;
         const mark: Mark = { kind: "signature", bar, tick };
         const key = `signature-${bar}`;
         const { start, end } = barAt(runs, tick);
         return (
           <box place={[live.drag(key).dx.plus(tick), NUMBERS - 1, 0, 0]}>
-            <box key={key} label={`Time signature ${signature} at bar ${bar}`} role="button" value={isChosen(page, "signature", tick)} at={[0, 0]} w={width} h={18} pad={[1, 0]} radius="sm"
-              hover="fill" opacity={shows} drag={dragOf(tick, end - start, 1)} onPress={pressOf(page, mark)} onDragEnd={(p) => edits.marks.moveMark(mark, p.dx)}>
+            <box key={key} label={`Time signature ${signature} at bar ${bar}`} role="button" value={isChosen(page, "signature", tick)} at={[0, 0]} w={width} h={18} pad={[4, 0]} radius="sm"
+              hover={lit("text")} opacity={shows} drag={dragOf(tick, end - start, 1)} onPress={pressOf(page, mark)} onDragEnd={(p) => edits.marks.moveMark(mark, p.dx)}>
               {label}
             </box>
           </box>
@@ -203,8 +204,8 @@ const Changes = ({ page }: RulerProps) => {
         const chosen = isChosen(page, "tempo", change.tick);
         const ink: Color = chosen ? "text" : "text-muted";
         const pill = (
-          <row at={[10, 0]} h={18} pad={[1, 0]} align="center" radius="sm" fill="background" border="border-strong">
-            <text style="label" color="text">{`${bpmText(change.bpm)} bpm`}</text>
+          <row at={[10, 0]} h={18} pad={[4, 0]} align="center" radius="sm" fill="frame" border={EDGE}>
+            <text style="caption" color="text">{`${bpmText(change.bpm)} bpm`}</text>
           </row>
         );
         return (

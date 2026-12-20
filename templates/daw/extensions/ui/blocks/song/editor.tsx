@@ -15,6 +15,7 @@ import { noteItems, RollPlane } from "./roll";
 import { HEADER, LANE, playing, rollOf, type Roll } from "./roll-view";
 import { Playhead } from "../time";
 import { VelocityLane } from "./velocity";
+import { TYPING } from "../../control";
 
 /** The clip `clip`, `row/name`, whose notes it edits; it fills the height the page gives it. */
 export type EditorProps = { page: Page; clip: string };
@@ -25,10 +26,10 @@ export type EditorProps = { page: Page; clip: string };
  */
 export const Editor = ({ page, clip }: EditorProps) => {
   const roll = rollOf(page, clip);
-  if (!roll) return <box w="full" h="full" fill="background" />;
+  if (!roll) return <box w="full" h="full" fill="frame" />;
   const lane = page.song.memory.lane;
   return (
-    <col w="full" h="full" fill="background">
+    <col w="full" h="full" fill="frame">
       <row w="full" h={HEADER} border="border" borderSides={[0, 0, 1, 0]}>
         <Name roll={roll} />
         <box w={GUTTER} />
@@ -42,7 +43,7 @@ export const Editor = ({ page, clip }: EditorProps) => {
         <RollPlane roll={roll} />
       </row>
       <row w="full" h={LANE} border="border" borderSides={[1, 0, 0, 0]}>
-        <col w={HEAD} h="full" pad={[3, 0]} justify="center" border="border" borderSides={[0, 1, 0, 0]}>
+        <col w={HEAD} h="full" pad={[12, 0]} justify="center" border="border" borderSides={[0, 1, 0, 0]}>
           <Select id="editor-lane" label="Lane under the notes" w={HEAD - 24} menuW={220} search options={laneOptions(roll)} value={lane} onChange={(picked) => (page.song.memory.lane = picked)} />
         </col>
         <box w={GUTTER} />
@@ -57,11 +58,11 @@ const Name = ({ roll }: { roll: Roll }) => {
   const title = roll.state.title ?? "";
   const track = titleOf(roll.track);
   return (
-    <row key="clip-name" label="Rename the clip" role="button" value={title || track} w={HEAD} h={HEADER - 1} pad={[3, 0]} gap={2} align="center" hover="fill/50" border="border" borderSides={[0, 1, 0, 0]}>
+    <row key="clip-name" label="Rename the clip" role="button" value={title || track} w={HEAD} h={HEADER - 1} pad={[12, 0]} gap={8} align="center" hover="text/4" border="border" borderSides={[0, 1, 0, 0]}>
       <Dot color={roll.colour} />
       {title ? <text style="heading" color="text" truncate>{title}</text> : null}
-      <text style={title ? "label" : "heading"} color={title ? "text-secondary" : "text"} truncate>{track}</text>
-      <row overlay={{ open: "press", side: "bottom", align: "start", gap: -HEADER + 4 }} w={HEAD - 8} h={HEADER - 8} pad={[2, 0]} align="center" radius="md" fill="raised" border="focus" shadow="md">
+      <text style={title ? "caption" : "heading"} color={title ? "text-secondary" : "text"} truncate>{track}</text>
+      <row overlay={{ open: "press", side: "bottom", align: "start", gap: -HEADER + 4 }} w={HEAD - 8} h={HEADER - 8} pad={[8, 0]} align="center" radius="md" fill="well" border={TYPING}>
         <field key="clip-name-typed" label="Name of the clip" value={title} placeholder={track} style="heading" w={HEAD - 24} focus onCommit={(typed) => typed !== null && typed.trim() !== title && roll.page.edits.clips.rename(roll.clip, typed)} />
       </row>
     </row>
@@ -80,12 +81,12 @@ const Ruler = ({ roll }: { roll: Roll }) => {
         return (
           <box key={`${key}-numbers`}>
             {bars.map(({ tick, bar }, index) => [
-              <box place={[tick, HEADER - 10, 1, 10]} fill="border-strong">
-                <text at={[5, -14]} style="label" color="text-muted">{bar}</text>
+              <box place={[tick, HEADER - 10, 1, 10]} fill="border">
+                <text at={[5, -14]} style="caption" color="text-muted">{bar}</text>
               </box>,
               ...linesIn(roll.runs, state.start + tick, state.start + (bars[index + 1]?.tick ?? tick), BEAT).map((at, beat) => (
                 <box place={[at - state.start, HEADER - 5, 1, 5]} fill="border" opacity={shown(tick)}>
-                  <text at={[4, -19]} style="label" color="text-muted">{`${bar}.${beat + 2}`}</text>
+                  <text at={[4, -19]} style="caption" color="text-muted">{`${bar}.${beat + 2}`}</text>
                 </box>
               )),
             ])}
@@ -106,7 +107,7 @@ const Buttons = ({ roll }: { roll: Roll }) => {
   const large = song.memory.editorLarge;
   const keys = (action: string) => song.shortcut(action);
   return (
-    <row h={HEADER} pad={[2, 0]} gap={1} align="center">
+    <row h={HEADER} pad={[8, 0]} gap={4} align="center">
       <Button id="editor-size" label={large ? "Make the note editor smaller" : "Make the note editor larger"} icon={large ? "chevron-down" : "chevron-up"} variant="ghost" size="sm"
         tip={large ? "Smaller" : "Larger"} keys={keys("editor_size")} onPress={() => (song.memory.editorLarge = !large)} />
       <Menu id="note-actions" label="Quantize, humanize, legato" variant="ghost" size="sm" tip="Quantize, humanize, legato" w={220} items={noteItems(roll)} />

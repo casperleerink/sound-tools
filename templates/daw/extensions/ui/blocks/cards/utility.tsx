@@ -40,11 +40,11 @@ export const card: Card<"utility", { expanded: boolean }> = (self, ctx) => {
     </Display>
   );
   const below = (
-    <col w={2 * theme.size.cell} gap={1}>
+    <col w={2 * theme.size.cell} gap={4}>
       <Cell span={2}><Toggle {...field.toggle("bass_mono", "Bass mono")} /></Cell>
       <row>
         <Knob {...field.number("bass_mono_hz", "Below")} />
-        <Cell text="Invert"><row gap={1}><Toggle {...field.toggle("invert_left", "Invert left")} text="L" /><Toggle {...field.toggle("invert_right", "Invert right")} text="R" /></row></Cell>
+        <Cell text="Invert"><row gap={4}><Toggle {...field.toggle("invert_left", "Invert left")} text="L" /><Toggle {...field.toggle("invert_right", "Invert right")} text="R" /></row></Cell>
       </row>
     </col>
   );
@@ -54,7 +54,7 @@ export const card: Card<"utility", { expanded: boolean }> = (self, ctx) => {
         <Knob {...gain} bipolar />,
         <Knob {...pan} unit="pan" bipolar />,
         <Knob {...field.number("width", "Width")} unit="percent" bipolar />,
-        <Cell><Toggle {...field.toggle("mute", "Mute")} color="peach" /></Cell>,
+        <Cell><Toggle {...field.toggle("mute", "Mute")} /></Cell>,
       ]}
       more={[below]}
       expanded={(ctx.memory.expanded ?? false)} onExpand={() => (ctx.memory.expanded = !ctx.memory.expanded)} />

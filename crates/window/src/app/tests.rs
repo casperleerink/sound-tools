@@ -168,11 +168,11 @@ const STEPS: &str = r#"import { boolean, h, input, list, tool } from "./sdk";
 export const steps = tool({
   name: "steps", title: "Steps", when: "Never", doc: "Sixteen steps.", state: { on: list(boolean({ default: false }), { max: 16 }) }, sound: () => input,
   view: (self, { update }) => (
-    <row gap={1}>
+    <row gap={4}>
       {Array.from({ length: 16 }, (_, i) => {
         const on = self.state.on[i] ?? false;
         const flip = () => update("Change", (draft) => void (draft.state.on = Array.from({ length: 16 }, (_, j) => (j === i ? !on : (self.state.on[j] ?? false)))));
-        return <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={on} w={16} h={24} radius="sm" fill={on ? "text" : "fill"} onPress={flip} actions={{ toggle: flip }} />;
+        return <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={on} w={16} h={24} radius="sm" fill={on ? "text" : "raised"} onPress={flip} actions={{ toggle: flip }} />;
       })}
     </row>
   ),
@@ -219,8 +219,8 @@ export const sequence = tool({
     if (at !== state.at) update("Step", (part) => void (part.state.at = at));
   },
   view: (self) => (
-    <row gap={1}>
-      {Array.from({ length: 16 }, (_, i) => <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={i === self.state.at} w={16} h={24} fill={i === self.state.at ? "text" : "fill"} onPress={() => {}} />)}
+    <row gap={4}>
+      {Array.from({ length: 16 }, (_, i) => <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={i === self.state.at} w={16} h={24} fill={i === self.state.at ? "text" : "raised"} onPress={() => {}} />)}
     </row>
   ),
 });
@@ -533,14 +533,14 @@ fn a_changed_theme_shows_once_the_code_starts_again() {
     let file = state.project().root().join("extensions/theme.json");
     let code = std::fs::read_to_string(&file).unwrap();
     let mut theme: Value = serde_json::from_str(&code).unwrap();
-    theme["color"]["background"] = json!("#123456");
+    theme["color"]["frame"] = json!("#123456");
     std::fs::write(&file, theme.to_string()).unwrap();
     state.tools.as_mut().unwrap().code_changed();
     frame(&mut state, 0.1);
     state.settle();
     frame(&mut state, 0.2);
     assert_eq!(
-        state.theme.color("background"),
+        state.theme.color("frame"),
         rune::color::hex("#123456").unwrap()
     );
 }
@@ -1067,7 +1067,7 @@ fn a_press_plays_an_input_and_the_piece_as_a_control_loop_does() {
 
 /// The window of `state` as Rune lays it out and draws it, with the window's fonts.
 fn laid_out(state: State) -> rune::Runtime<State> {
-    let fonts = rune::text::TextSystem::new(&crate::FONTS, ("Inter Display", "ui-monospace"));
+    let fonts = rune::text::TextSystem::new(&crate::FONTS, crate::FAMILIES);
     let env = rune::Env::new(true, 1.0);
     let mut window = rune::Runtime::with_text(state, view, (1470.0, 920.0), env, fonts);
     // As on a Mac with keyboard navigation off, and the app's Tab that reaches every control.
@@ -1110,7 +1110,7 @@ fn a_live_text_with_no_width_is_as_wide_as_the_widest_it_showed() {
     }
     let shown = shown_texts(&window.state).concat();
     assert!(shown.ends_with("dB"), "{shown}");
-    let measured = rune::text::TextSystem::new(&crate::FONTS, ("Inter Display", "ui-monospace"))
+    let measured = rune::text::TextSystem::new(&crate::FONTS, crate::FAMILIES)
         .measure(&shown, window.state.theme.text("body"), 1.0)
         .0;
     assert!(
@@ -1193,9 +1193,9 @@ const CELLS: &str = r#"import { boolean, h, input, list, tool } from "./sdk";
 export const cells = tool({
   name: "cells", title: "Cells", when: "Never", doc: "Cells.", state: { alive: list(boolean({ default: false }), { max: 8 }) }, sound: () => input,
   view: (self, { update }) => (
-    <row gap={2}>
+    <row gap={8}>
       {Array.from({ length: 8 }, (_, i) => (
-        <box key={`cell-${i}`} label={`Cell ${i + 1}`} w={20} h={20} fill={self.state.alive[i] ? "text" : "fill"}
+        <box key={`cell-${i}`} label={`Cell ${i + 1}`} w={20} h={20} fill={self.state.alive[i] ? "text" : "raised"}
           onEnter={() => update("Paint", (draft) => void (draft.state.alive = Array.from({ length: 8 }, (_, j) => j === i || (draft.state.alive[j] ?? false))))}>
           <box w={10} h={10} />
         </box>
@@ -1373,18 +1373,18 @@ export const kit = tool({
   state: { on: boolean({ default: false }), velocity: number({ min: 0, max: 1, default: 0.5 }), picked: number({ min: 0, max: 2, default: 0 }), name: text({ default: "" }), level: number({ min: 0, max: 10, default: 5 }) },
   sound: () => input,
   view: (self, { update }) => (
-    <row gap={2}>
-      <box key="step" label="Step" w={24} h={48} fill="fill" onPress={() => update("Step", (draft) => void (draft.state.on = !draft.state.on))}
+    <row gap={8}>
+      <box key="step" label="Step" w={24} h={48} fill="text/8" onPress={() => update("Step", (draft) => void (draft.state.on = !draft.state.on))}
         drag={{ y: [-40, 40] }} onDragEnd={({ dy }) => update("Velocity", (draft) => void (draft.state.velocity = 0.5 - dy / 80))} />
-      <box key="open" label="Open" w={24} h={24} fill="fill">
+      <box key="open" label="Open" w={24} h={24} fill="text/8">
         <col overlay={{ open: "press" }} role="menu" group w={80} fill="raised">
           <box key="first" label="First" w={80} h={24} onPress={() => update("Pick", (draft) => void (draft.state.picked = 2))} />
           <box key="pick" label="Pick" w={80} h={24} onPress={() => update("Pick", (draft) => void (draft.state.picked = 1))} />
         </col>
       </box>
-      <box key="pop" label="Pop" w={24} h={24} fill="fill">
+      <box key="pop" label="Pop" w={24} h={24} fill="text/8">
         <col overlay={{ open: "press" }} role="dialog" w={80} h={80} fill="raised">
-          <box key="inner" label="Inner" w={24} h={24} fill="fill">
+          <box key="inner" label="Inner" w={24} h={24} fill="text/8">
             <col overlay={{ open: "press" }} w={80} fill="raised">
               <field key="deep" label="Deep" value="" w={80} onCommit={(name) => update("Name", (draft) => void (draft.state.name = name))} />
             </col>
@@ -1392,14 +1392,14 @@ export const kit = tool({
         </col>
       </box>
       <field key="name" label="Name" value={self.state.name} w={80} onCommit={(name) => update("Name", (draft) => void (draft.state.name = name))} />
-      <row key="item" label="Item" w={48} h={24} fill="fill" onPress={() => update("Item", (draft) => void (draft.state.name = "item"))}>
+      <row key="item" label="Item" w={48} h={24} fill="text/8" onPress={() => update("Item", (draft) => void (draft.state.name = "item"))}>
         <box key="item-menu" label="Item menu" w={24} h={24}>
           <col overlay={{ open: "press" }} role="menu" group w={80} fill="raised">
             <box key="item-pick" label="Item pick" w={80} h={24} onPress={() => {}} />
           </col>
         </box>
       </row>
-      <col key="level" label="Level" w={24} h={48} fill="fill" justify="end" actions={{
+      <col key="level" label="Level" w={24} h={48} fill="text/8" justify="end" actions={{
         increment: (by) => update("Level", (draft) => void (draft.state.level += by)),
         decrement: (by) => update("Level", (draft) => void (draft.state.level -= by)),
         reset: () => update("Level", (draft) => void (draft.state.level = 0)),
@@ -2409,8 +2409,8 @@ fn an_element_is_over_what_it_is_let_go_of_on_but_never_itself() {
     const DRAGS: &str = r#"import { h, input, text, tool } from "./sdk";
 export const drags = tool({ name: "drags", title: "Drags", when: "Never", doc: "A box to drag.", state: { over: text({ default: "" }) }, sound: () => input,
   view: (self, { update }) => (
-    <row key="around" label="Around" w={200} h={60} fill="fill">
-      <box key="moved" label="Moved" w={100} h={40} fill="fill" drag={{ x: true }} onDragEnd={({ over }) => update("Over", (draft) => void (draft.state.over = over ?? "nothing"))} />
+    <row key="around" label="Around" w={200} h={60} fill="text/8">
+      <box key="moved" label="Moved" w={100} h={40} fill="text/8" drag={{ x: true }} onDragEnd={({ over }) => update("Over", (draft) => void (draft.state.over = over ?? "nothing"))} />
     </row>
   ) });
 "#;
