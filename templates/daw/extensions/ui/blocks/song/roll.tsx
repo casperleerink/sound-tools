@@ -5,6 +5,7 @@ import { MenuList, type Item } from "../../menu";
 import { EmptyState } from "../empty-state";
 import { barsOf, BEFORE, END, MOVE, PITCH, playing, SHORTEST, signatureOf, START, ZOOM, type Roll } from "./roll-view";
 import { Playhead } from "../time";
+import { EDGE } from "../../control";
 
 /** The fewest points between two lines of the grid: closer, they do not show. How many ticks wide the ends of a note are that resize it. */
 const [ROOM, HANDLE] = [6, 90];
@@ -32,7 +33,7 @@ export const RollPlane = ({ roll }: { roll: Roll }) => {
             <box>{notes.map(({ note, index }) => noteParts(roll, note, index))}</box>
           )),
         )}
-        <box place={[left, upper, marquee.dx.abs(), marquee.dy.abs()]} radius="sm" fill="focus/15" border="focus" opacity={marquee.active} inert />
+        <box place={[left, upper, marquee.dx.abs(), marquee.dy.abs()]} radius="sm" fill="text/8" border={EDGE} opacity={marquee.active} inert />
         <Playhead plane={key} {...playing(roll)} />
         <MenuList id="note-menu" label="Note menu" items={noteItems(roll)} open="menu" w={220} />
       </box>
@@ -60,13 +61,13 @@ const Grid = ({ roll }: { roll: Roll }) => {
     const area = [-BEFORE, -top, width, 128] as const;
     return (
       <box key={`${key}-grid`}>
-        <shapes place={[...area]} rects={[{ color: "fill/40", rects: Array.from({ length: 128 }, (_, row) => row).filter((row) => BLACK.includes((127 - row) % 12)).flatMap((row) => [0, row, width, 1]) }]} />
+        <shapes place={[...area]} rects={[{ color: "text/4", rects: Array.from({ length: 128 }, (_, row) => row).filter((row) => BLACK.includes((127 - row) % 12)).flatMap((row) => [0, row, width, 1]) }]} />
         {snap > 0 && snap !== BAR && snap !== BEAT && <shapes place={[...area]} opacity={shown(snap).times(0.5)} lines={[{ color: "border", width: 1, points: lines(every(snap).filter((tick) => !beats.includes(tick))) }]} />}
         <shapes place={[...area]} opacity={shown(BEAT)} lines={[{ color: "border", width: 1, points: lines(beats) }]} />
-        <shapes place={[...area]} lines={[{ color: "border-strong", width: 1, points: lines(bars.map((bar) => bar.tick)) }]} />
+        <shapes place={[...area]} lines={[{ color: EDGE, width: 1, points: lines(bars.map((bar) => bar.tick)) }]} />
         {state.loop && <shapes place={[...area]} rects={[{ color: `${colour}/25` as Color, rects: state.notes.flatMap((note) => [note.start + length + BEFORE, 127 - note.pitch, note.length, 1]) }]} />}
-        <box place={[-BEFORE, -top, BEFORE, 128]} fill="background/70" inert />
-        <box place={[length, -top, end - length, 128]} fill="background/70" inert />
+        <box place={[-BEFORE, -top, BEFORE, 128]} fill="frame/70" inert />
+        <box place={[length, -top, end - length, 128]} fill="frame/70" inert />
       </box>
     );
   });

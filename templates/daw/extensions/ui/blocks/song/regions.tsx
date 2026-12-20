@@ -6,6 +6,7 @@ import { GAIN } from "../../../song/regions";
 import { BEAT, secondsBetween, ticksAcross, ticksBefore } from "../../../song/time";
 import { ROW, type Page, type Track } from "../../../song/view";
 import { INSET } from "../time";
+import { EDGE } from "../../control";
 
 /** An audio clip of a track, with its facts. */
 export type Region = Extract<Track["children"][number], { tool: "region" }>;
@@ -36,7 +37,7 @@ export const RegionWave = ({ region, path, x, y, length, colour }: { region: Reg
   ) : (
     <row label={lost} at={[8, 28]} gap={4} align="center">
       <icon name="triangle-alert" size={12} color="danger" />
-      <text style="label" color="danger">{lost}</text>
+      <text style="caption" color="danger">{lost}</text>
     </row>
   );
 };
@@ -90,9 +91,9 @@ export const RegionHandles = ({ page, itemKey: key, region, words, x, y: row, wi
       lines={[{ color: "well/60", width: 0.5, points: shade, fill: "well/60" }, { color: "text", width: 1.5, points: line }]} />
   );
   const pill = (title: string, value: Live, unit: "ms" | "db", held: Live) => (
-    <row at={[8, -30]} h={22} pad={[8, 0]} gap={8} align="center" radius="sm" fill="background" border="border-strong" opacity={held}>
-      <text style="label" color="text-secondary">{title}</text>
-      <text style="number" color="text" w={56} align="end" live={value} unit={unit} />
+    <row at={[8, -30]} h={22} pad={[8, 0]} gap={8} align="center" radius="sm" fill="frame" border={EDGE} opacity={held}>
+      <text style="caption" color="text-secondary">{title}</text>
+      <text style="value" color="text" w={56} align="end" live={value} unit={unit} />
     </row>
   );
   return (

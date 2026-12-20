@@ -19,5 +19,7 @@ export const LABEL: Space = 2;
 export const lit = (ink: ColorToken): Color => `${ink}/${theme.state.hover}`;
 /** The line around what is sunk in: a field, the track of a segmented control, a switch that is off. */
 export const EDGE: Color = `ink/${theme.edge.rest}`;
+/** The line around a field while it takes typing. */
+export const TYPING: Color = `ink/${theme.edge.focus}`;
 /** How faint a control is that takes no change now. */
 export const DISABLED = theme.state.disabled / 100;

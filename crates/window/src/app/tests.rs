@@ -533,14 +533,14 @@ fn a_changed_theme_shows_once_the_code_starts_again() {
     let file = state.project().root().join("extensions/theme.json");
     let code = std::fs::read_to_string(&file).unwrap();
     let mut theme: Value = serde_json::from_str(&code).unwrap();
-    theme["color"]["background"] = json!("#123456");
+    theme["color"]["frame"] = json!("#123456");
     std::fs::write(&file, theme.to_string()).unwrap();
     state.tools.as_mut().unwrap().code_changed();
     frame(&mut state, 0.1);
     state.settle();
     frame(&mut state, 0.2);
     assert_eq!(
-        state.theme.color("background"),
+        state.theme.color("frame"),
         rune::color::hex("#123456").unwrap()
     );
 }
@@ -1374,17 +1374,17 @@ export const kit = tool({
   sound: () => input,
   view: (self, { update }) => (
     <row gap={8}>
-      <box key="step" label="Step" w={24} h={48} fill="fill" onPress={() => update("Step", (draft) => void (draft.state.on = !draft.state.on))}
+      <box key="step" label="Step" w={24} h={48} fill="text/8" onPress={() => update("Step", (draft) => void (draft.state.on = !draft.state.on))}
         drag={{ y: [-40, 40] }} onDragEnd={({ dy }) => update("Velocity", (draft) => void (draft.state.velocity = 0.5 - dy / 80))} />
-      <box key="open" label="Open" w={24} h={24} fill="fill">
+      <box key="open" label="Open" w={24} h={24} fill="text/8">
         <col overlay={{ open: "press" }} role="menu" group w={80} fill="raised">
           <box key="first" label="First" w={80} h={24} onPress={() => update("Pick", (draft) => void (draft.state.picked = 2))} />
           <box key="pick" label="Pick" w={80} h={24} onPress={() => update("Pick", (draft) => void (draft.state.picked = 1))} />
         </col>
       </box>
-      <box key="pop" label="Pop" w={24} h={24} fill="fill">
+      <box key="pop" label="Pop" w={24} h={24} fill="text/8">
         <col overlay={{ open: "press" }} role="dialog" w={80} h={80} fill="raised">
-          <box key="inner" label="Inner" w={24} h={24} fill="fill">
+          <box key="inner" label="Inner" w={24} h={24} fill="text/8">
             <col overlay={{ open: "press" }} w={80} fill="raised">
               <field key="deep" label="Deep" value="" w={80} onCommit={(name) => update("Name", (draft) => void (draft.state.name = name))} />
             </col>
@@ -1392,14 +1392,14 @@ export const kit = tool({
         </col>
       </box>
       <field key="name" label="Name" value={self.state.name} w={80} onCommit={(name) => update("Name", (draft) => void (draft.state.name = name))} />
-      <row key="item" label="Item" w={48} h={24} fill="fill" onPress={() => update("Item", (draft) => void (draft.state.name = "item"))}>
+      <row key="item" label="Item" w={48} h={24} fill="text/8" onPress={() => update("Item", (draft) => void (draft.state.name = "item"))}>
         <box key="item-menu" label="Item menu" w={24} h={24}>
           <col overlay={{ open: "press" }} role="menu" group w={80} fill="raised">
             <box key="item-pick" label="Item pick" w={80} h={24} onPress={() => {}} />
           </col>
         </box>
       </row>
-      <col key="level" label="Level" w={24} h={48} fill="fill" justify="end" actions={{
+      <col key="level" label="Level" w={24} h={48} fill="text/8" justify="end" actions={{
         increment: (by) => update("Level", (draft) => void (draft.state.level += by)),
         decrement: (by) => update("Level", (draft) => void (draft.state.level -= by)),
         reset: () => update("Level", (draft) => void (draft.state.level = 0)),
@@ -2409,8 +2409,8 @@ fn an_element_is_over_what_it_is_let_go_of_on_but_never_itself() {
     const DRAGS: &str = r#"import { h, input, text, tool } from "./sdk";
 export const drags = tool({ name: "drags", title: "Drags", when: "Never", doc: "A box to drag.", state: { over: text({ default: "" }) }, sound: () => input,
   view: (self, { update }) => (
-    <row key="around" label="Around" w={200} h={60} fill="fill">
-      <box key="moved" label="Moved" w={100} h={40} fill="fill" drag={{ x: true }} onDragEnd={({ over }) => update("Over", (draft) => void (draft.state.over = over ?? "nothing"))} />
+    <row key="around" label="Around" w={200} h={60} fill="text/8">
+      <box key="moved" label="Moved" w={100} h={40} fill="text/8" drag={{ x: true }} onDragEnd={({ over }) => update("Over", (draft) => void (draft.state.over = over ?? "nothing"))} />
     </row>
   ) });
 "#;

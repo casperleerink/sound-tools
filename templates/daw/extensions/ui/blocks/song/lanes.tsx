@@ -11,6 +11,7 @@ import { Popover } from "../../popover";
 import { Select } from "../../select";
 import { Tooltip } from "../../tooltip";
 import { LaneTime } from "./lane-time";
+import { lit } from "../../control";
 
 /** The rows of one track's automation: a row for each lane, then the one that adds a lane. */
 export type LanesProps = { page: Page; rows: readonly Extract<Row, { kind: "lane" | "add-lane" }>[] };
@@ -78,8 +79,8 @@ const LaneHead = ({ page, row }: { page: Page; row: LaneRow }) => {
       <row key={`lane-head-${lane.id}`} label={`${lane.name} of ${lane.title}`} place={[0, row.top, HEAD - 1, row.height]} pad={[8, 0]} border="border" borderSides={[0, 0, 1, 0]}>
         <box w={INDENT} />
         <col grow={1} gap={4} justify="center" align="start">
-          <row key={`lane-name-${lane.id}`} label={`Menu of the ${lane.name} lane of ${lane.title}`} role="button" h={20} pad={[4, 0]} gap={4} align="center" radius="sm" hover="fill">
-            <text style="label" color="text-secondary" truncate>{cut}</text>
+          <row key={`lane-name-${lane.id}`} label={`Menu of the ${lane.name} lane of ${lane.title}`} role="button" h={20} pad={[4, 0]} gap={4} align="center" radius="sm" hover={lit("text")}>
+            <text style="caption" color="text-secondary" truncate>{cut}</text>
             <icon name="chevron-down" size={12} color="text-muted" />
             {cut !== lane.name && <Tooltip text={lane.name} />}
             <MenuList id={`lane-menu-${lane.id}`} label={`Menu of the ${lane.name} lane of ${lane.title}`} items={items} />
@@ -119,7 +120,7 @@ const MoverControls = ({ page, row }: { page: Page; row: LaneRow }) => {
     );
   }
   const playing = live.field(path);
-  return <row pad={[4, 0]} h={20} align="center">{unit === undefined ? <text style="number" color="text-muted" w={120} live={playing} digits={2} /> : <text style="number" color="text-muted" w={120} live={playing} unit={unit} />}</row>;
+  return <row pad={[4, 0]} h={20} align="center">{unit === undefined ? <text style="value" color="text-muted" w={120} live={playing} digits={2} /> : <text style="value" color="text-muted" w={120} live={playing} unit={unit} />}</row>;
 };
 
 /** The row under a track's lanes: a menu of every number a new lane of it can move, by device, with a search line. */

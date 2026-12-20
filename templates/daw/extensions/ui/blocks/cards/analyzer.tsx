@@ -17,7 +17,7 @@ const height = (db: number) => (db - LEVELS[1]) / (LEVELS[0] - LEVELS[1]);
 const Heard = ({ id, label, text, span, value, shows, unit }: { id: string; label: string; text: string; span?: number; value: Live; shows: Live; unit?: string }) => (
   <Cell text={text} span={span}>
     <row key={id} label={label} value={value} h={24} gap={4} align="center" opacity={shows}>
-      {unit === undefined ? <text style="number" color="text" live={value} unit="pitch" /> : [<text style="number" color="text" live={value} digits={1} />, <text style="number" color="text-secondary">{unit}</text>]}
+      {unit === undefined ? <text style="value" color="text" live={value} unit="pitch" /> : [<text style="value" color="text" live={value} digits={1} />, <text style="value" color="text-secondary">{unit}</text>]}
     </row>
   </Cell>
 );

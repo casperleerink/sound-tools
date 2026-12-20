@@ -15,13 +15,14 @@ import { LaneTimes } from "./lanes";
 import { lostOf, RegionHandles, RegionWave, trimsOf, type Region } from "./regions";
 import { Shades } from "./shades";
 import { Take } from "./takes";
+import { EDGE } from "../../control";
 
 export type TimelineProps = { page: Page };
 
 /** The drags the chosen clips share: a move of all of them, and a resize of their ends or their starts. */
 const [MOVE, RESIZE, RESIZE_START] = ["move", "resize", "resize-start"];
 /** How wide a clip's edges are to the pointer, in points. */
-const EDGE = 6;
+const GRAB = 6;
 /** What the pointer over a clip that does not play reads. */
 const UNPLAYED = "Not played: the instrument makes its own notes";
 
@@ -65,7 +66,7 @@ export const Timeline = ({ page }: TimelineProps) => {
             holdsClips(row) ? <TrackTime page={page} row={row} chosen={chosen} bounds={bounds} hint={row.kind === "notes" || hinted === row.track.name ? "Double-click to add a clip" : row.track.tool === "tape" ? "Drop an audio file here" : ""} /> : null,
           )}
           {laneGroups(rows).map((lanes) => <LaneTimes page={page} rows={lanes} />)}
-          <box place={[marquee.x.min(marquee.x.plus(marquee.dx)), marquee.y.min(marquee.y.plus(marquee.dy)), marquee.dx.abs(), marquee.dy.abs()]} radius="sm" fill="fill" border="border-strong" opacity={marquee.active} />
+          <box place={[marquee.x.min(marquee.x.plus(marquee.dx)), marquee.y.min(marquee.y.plus(marquee.dy)), marquee.dx.abs(), marquee.dy.abs()]} radius="sm" fill="text/5" border={EDGE} opacity={marquee.active} />
           <MenuList id="timeline-menu" label="Menu of the timeline" items={emptyMenu(page)} open="menu" />
           <Playhead plane={PLANE} />
         </box>
@@ -148,7 +149,7 @@ const TrackTime = ({ page, row, chosen, bounds, hint }: { page: Page; row: Extra
       <box place={[0, row.top, page.end, 1]} border="border" borderSides={[0, 0, 1, 0]} />
       {!quiet && hint !== "" && (
         <box place={[live.plane(PLANE).left.max(0), row.top, 1, 1]}>
-          <text at={[12, ROW / 2 - 8]} style="label" color="text-muted">{hint}</text>
+          <text at={[12, ROW / 2 - 8]} style="caption" color="text-muted">{hint}</text>
         </box>
       )}
       {track.children.flatMap((item) => {
@@ -207,8 +208,8 @@ const Item = ({ page, row, itemKey: key, name, region, start, length, notes, und
   const called = region ? `Audio clip ${words(name)}` : name ? `Clip ${name}` : `Clip at ${placeOf(runs, start).slice(0, 2).join(".")} on ${titleOf(track)}`;
   return (
     <box>
-      {chosen && <box place={[start, top, length, 1]} inset={[0, INSET, 0, INSET]} radius="md" fill="fill" border="border-strong" opacity={moved.alt.times(moved.active).times(dim)} />}
-      {chosen && under > 0 && <box place={[x, moved.dy.plus(top + 1), width, under]} fill="selected" />}
+      {chosen && <box place={[start, top, length, 1]} inset={[0, INSET, 0, INSET]} radius="md" fill="text/5" border={EDGE} opacity={moved.alt.times(moved.active).times(dim)} />}
+      {chosen && under > 0 && <box place={[x, moved.dy.plus(top + 1), width, under]} fill="raised" />}
       <Clip id={`clip-${key}`} label={called} chosen={chosen} place={[x, y, width, 1]} opacity={dim} keys={false} menu={itemMenu(page, key, region !== undefined)}
         drag={{
           x: [-(chosen ? bounds.start : start), null],
@@ -226,18 +227,18 @@ const Item = ({ page, row, itemKey: key, name, region, start, length, notes, und
         {notes.length > 0 && <Miniature itemKey={key} chosen={chosen} notes={notes} start={start} top={top} length={length} titled={name !== ""} colour={colour} />}
         {memory.renamingClip === key ? (
           <box at={[4, 4]}>
-            <TextField id={`clip-name-${key}`} label={`Name of ${called}`} value={name} focus size="sm" w={140}
+            <TextField id={`clip-name-${key}`} label={`Name of ${called}`} value={name} focus w={140}
               onCommit={(text) => (text === null ? (memory.renamingClip = null) : page.edits.clips.rename(key, text))} />
           </box>
         ) : (
-          name !== "" && <text at={[8, 6]} style="label" color="text-secondary" truncate>{name}</text>
+          name !== "" && <text at={[8, 6]} style="caption" color="text-secondary" truncate>{name}</text>
         )}
         {region && <RegionWave region={region} path={key} x={moved.dx.plus(start)} y={y} length={length} colour={colour} />}
         {dim < 1 && !muted(track) && <Tooltip text={UNPLAYED} />}
         {resizes && [
-          <box key={`clip-end-${key}`} label={`End of ${called}`} inset={[null, 0, 0, 0]} w={EDGE}
+          <box key={`clip-end-${key}`} label={`End of ${called}`} inset={[null, 0, 0, 0]} w={GRAB}
             drag={{ x: trims ? trims.end.x : [-(length - shortest), null], ...dragGrid(runs, start + length, memory.snap, [1, top]), id: RESIZE }} onDragEnd={trims ? trims.end.onDragEnd : (p) => page.edits.clips.resizeEnd(p)} />,
-          <box key={`clip-start-${key}`} label={`Start of ${called}`} inset={[0, 0, null, 0]} w={EDGE}
+          <box key={`clip-start-${key}`} label={`Start of ${called}`} inset={[0, 0, null, 0]} w={GRAB}
             drag={{ x: trims ? trims.start.x : [-start, length - shortest], ...dragGrid(runs, start, memory.snap, [1, top]), id: RESIZE_START }} onDragEnd={trims ? trims.start.onDragEnd : (p) => page.edits.clips.resizeStart(p)} />,
         ]}
       </Clip>

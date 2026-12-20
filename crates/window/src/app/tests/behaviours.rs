@@ -231,7 +231,7 @@ const WAVES = ["Saw", "Square", "Sine"];
 export const waves = tool({
   name: "waves", title: "Waves", when: "Never", doc: "Waves.", state: { wave: text({ default: "" }) }, sound: () => input,
   view: (self, { update }) => (
-    <box key="wave" label="Wave" w={80} h={24} fill="fill">
+    <box key="wave" label="Wave" w={80} h={24} fill="text/8">
       <col overlay={{ open: "press" }} role="listbox" group w={120} fill="raised">
         <field key="search" label="Search waves" value="" focus w={120} onCommit={() => {}} />
         {WAVES.map((wave) => <row key={wave.toLowerCase()} label={wave} role="option" w={120} h={24} onPress={() => update("Wave", (draft) => void (draft.state.wave = wave))} />)}
@@ -297,7 +297,7 @@ export const pads = tool({
       <col key="grid" label="Pads" role="grid" group gap={4}>
         {[0, 1].map((r) => (
           <row gap={4}>
-            {[0, 1, 2].map((c) => <box key={`p${r}${c}`} label={`Pad ${r}${c}`} role="gridcell" w={24} h={24} fill="fill" onPress={() => {}} />)}
+            {[0, 1, 2].map((c) => <box key={`p${r}${c}`} label={`Pad ${r}${c}`} role="gridcell" w={24} h={24} fill="text/8" onPress={() => {}} />)}
           </row>
         ))}
       </col>

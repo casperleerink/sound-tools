@@ -243,7 +243,7 @@ const Matrix = ({ field, routes, most, update }: { field: Binder<State>; routes:
             <icon name="arrow-right" size={12} color="text-muted" />
             <Select {...field.choice(`matrix[${at}].destination`, `Route ${at + 1} destination`)} w={128} menuW={200} />
             <Slider {...amount} w={64} />
-            <text style="number" color="text" w={36} align="end">{`${route.amount > 0 ? "+" : ""}${shown(route.amount, "percent")}`}</text>
+            <text style="value" color="text" w={36} align="end">{`${route.amount > 0 ? "+" : ""}${shown(route.amount, "percent")}`}</text>
             <Button id={`route-remove-${at}`} label={`${field.title} remove route ${at + 1}`} icon="x" variant="ghost" size="sm" tip="Remove route" onPress={() => update("Remove route", (draft) => void matrix(draft).splice(at, 1))} />
           </row>
         );

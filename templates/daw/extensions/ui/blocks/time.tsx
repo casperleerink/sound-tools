@@ -2,6 +2,7 @@
 // timeline with these, as the song, the note editor and the lanes do.
 import { h, live, memo, type Child, type Color, type Drag, type Num, type Pointer } from "../../sdk";
 import { MenuList, type Item } from "../menu";
+import { lit, EDGE } from "../control";
 
 /** How far a clip sits in from the top and the bottom of its row, in points. */
 export const INSET = 4;
@@ -76,7 +77,7 @@ export const Clip = ({ id, label, place, chosen = false, drag, onPress, onMove, 
   };
   const arrows = keys && onMove ? { increment: (steps: number) => onMove(pointer(step(steps))), decrement: (steps: number) => onMove(pointer(step(-steps))) } : undefined;
   return (
-    <box key={id} label={label} role="button" value={chosen} place={place} inset={[0, INSET, 0, INSET]} radius="md" fill="fill" hover="fill" border={chosen ? "text" : "border-strong"} opacity={opacity} clip
+    <box key={id} label={label} role="button" value={chosen} place={place} inset={[0, INSET, 0, INSET]} radius="md" fill="raised" hover={lit("text")} border={chosen ? "ink" : EDGE} opacity={opacity} clip
       drag={drag} onPress={onPress} onDragEnd={onMove} actions={arrows}>
       {children}
       {menu && <MenuList id={`menu-${id}`} label={`Menu of ${label}`} items={menu} open="menu" w={260} />}

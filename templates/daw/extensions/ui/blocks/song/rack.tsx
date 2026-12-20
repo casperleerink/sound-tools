@@ -14,6 +14,7 @@ import { Toggle } from "../../toggle";
 import { Tooltip } from "../../tooltip";
 import { CARD_HEIGHT, Frame, HEADER } from "../device-card";
 import { RegionCard } from "./region-card";
+import { lit, EDGE } from "../../control";
 
 /** The track or return `name`, or `"master"`, whose panel it is; it fills the height the page gives it. */
 export type RackProps = { page: Page; name: string };
@@ -37,7 +38,7 @@ export const Rack = ({ page, name }: RackProps) => {
   const each = page.strips.find((strip) => strip.name === name);
   const sends = each && isRow(each) ? sendsOf(each) : [];
   return (
-    <row w="full" h="full" fill="background">
+    <row w="full" h="full" fill="frame">
       <Side page={page} name={name} each={each} />
       <box key="rack" grow={1} h="full" scroll="x">
         <row pad={[12, 8]} gap={8} align="start">
@@ -160,7 +161,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
 const NoClip = () => (
   <Frame id="clip-empty" title="Clip">
     <col w={2 * CELL} h={CARD_HEIGHT - HEADER} pad={[16, 0]}>
-      <text style="label" color="text-secondary">Select audio.</text>
+      <text style="caption" color="text-secondary">Select audio.</text>
     </col>
   </Frame>
 );
@@ -171,10 +172,10 @@ const Sidechain = ({ page, name, effect, title }: { page: Page; name: string; ef
   const keyed = song.state.sidechains.find((each) => each.effect === `${name}/chain/${effect}`);
   const sources = [{ value: "", text: "Off" }, ...page.tracks.map((track) => ({ value: track.name, text: titleOf(track) }))];
   const trigger = (
-    <row key={`slot-${effect}-sidechain`} label={`Sidechain of ${title}`} role="button" w={24} h={24} align="center" justify="center" radius="md" fill={keyed ? "fill-strong" : undefined} hover="fill">
+    <row key={`slot-${effect}-sidechain`} label={`Sidechain of ${title}`} role="button" w={24} h={24} align="center" justify="center" radius="full" fill={keyed ? "raised" : undefined} hover={lit("text")}>
       <icon name="audio-lines" size={14} color={keyed ? "text" : "text-secondary"} />
       <Tooltip text={keyed ? `Sidechain from ${sources.find((each) => each.value === keyed.from)?.text ?? keyed.from}` : "Sidechain"} />
-      <col overlay={{ open: "press", side: "bottom", align: "end", gap: 4 }} role="dialog" label={`Sidechain of ${title}`} pad={12} gap={8} radius="lg" fill="raised" border="border-strong" shadow="md">
+      <col overlay={{ open: "press", side: "bottom", align: "end", gap: 4 }} role="dialog" label={`Sidechain of ${title}`} pad={12} gap={8} radius="lg" fill="raised" border={EDGE} shadow="float">
         <text style="heading" color="text">Sidechain</text>
         <Select id={`sidechain-${effect}`} label={`Sidechain source of ${title}`} options={sources} value={keyed?.from ?? ""} w={160} onChange={(from) => edits.effects(name).sidechain(effect, from === "" ? null : from)} />
         {keyed && keyed.from !== name && (
@@ -242,7 +243,7 @@ const Sends = ({ page, each, sends }: { page: Page; each: Channel; sends: readon
         return (
           <row h={SEND} gap={8} align="center">
             <Knob {...sendOf(page, each.name, back)} id={`send-${each.name}-${back}`} label={`Send to ${title}`} small={{ w: SEND_AMOUNT, beside: true }} />
-            <text style="label" color="text-secondary" w={SEND_NAME} truncate>{title}</text>
+            <text style="caption" color="text-secondary" w={SEND_NAME} truncate>{title}</text>
           </row>
         );
       })}

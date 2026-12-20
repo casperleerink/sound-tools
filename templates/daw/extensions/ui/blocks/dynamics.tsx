@@ -26,10 +26,10 @@ export const TurnedDown = () => {
   const reduction = live.feed("reduction");
   return (
     <box at={[0, 0]} w={w} h={tall} inert>
-      <box at={[w - (ROOM + BAR) / 2, INSET]} fill="fill"><Bar value={reduction} range={[0, MOST_DB]} w={BAR} h={tall - 2 * INSET} down /></box>
+      <box at={[w - (ROOM + BAR) / 2, INSET]}><Bar value={reduction} range={[0, MOST_DB]} w={BAR} h={tall - 2 * INSET} down /></box>
       <row at={[INSET, INSET]} h={18} pad={[4, 0]} gap={4} align="center" radius="sm" fill="well" opacity={reduction.gt(0.05)}>
-        <text style="number" color="text-secondary">Turned down</text>
-        <text style="number" color="text-secondary" live={reduction.times(10).round().over(10)} unit="db" />
+        <text style="value" color="text-secondary">Turned down</text>
+        <text style="value" color="text-secondary" live={reduction.times(10).round().over(10)} unit="db" />
       </row>
     </box>
   );
@@ -51,7 +51,7 @@ export const DynamicsCurve = ({ levels, floor, handles }: { levels: [bottom: num
         <Curve heights={live.feed("transfer")} w={w} h={tall} across={levels} range={[levels[1], levels[0]]} />
         {floor && <box at={[0, tall - 1.5]} w={partOf(floor, levels).clamp(0, 1).times(w)} h={1.5} fill="text" />}
         <box at={[partOf(level, levels).clamp(0, 1).times(w).minus(4), partOf(level.minus(reduction), levels).clamp(0, 1).negate().plus(1).times(tall).minus(4)]}
-          w={8} h={8} radius="full" fill="green" opacity={level.gt(levels[0])} />
+          w={8} h={8} radius="full" fill="sound" opacity={level.gt(levels[0])} />
         {handles}
       </box>
       <TurnedDown />

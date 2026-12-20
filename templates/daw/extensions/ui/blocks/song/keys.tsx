@@ -2,6 +2,7 @@ import { h, live, memo } from "../../../sdk";
 import { pitchName } from "../../../song/notes";
 import { HEAD } from "../../../song/view";
 import { BLACK_KEY, KEYS, type Roll } from "./roll-view";
+import { lit } from "../../control";
 
 /**
  * The keys of a piano beside the roll, down its rows: C to E share 5 rows and F to B 7, so the
@@ -12,18 +13,18 @@ export const PianoKeys = ({ roll }: { roll: Roll }) => {
   const { key, top, track } = roll;
   const keys = memo(`keys-${key}`, [top, track.name], () => {
     const sounding = (pitch: number) => <box inset={[0, 0, 0, 0]} radius="sm" fill="sound/60" opacity={live.feed(`sounding.${pitch}`, track.name)} inert />;
-    const piano = (pitch: number, place: [number, number, number, number], fill: "fill-strong" | "well") => (
-      <box key={`piano-${pitch}`} label={`Play ${pitchName(pitch)}`} role="button" place={place} radius="sm" fill={fill} hover="text-muted" onPress={() => roll.hear(pitch)}>
+    const piano = (pitch: number, place: [number, number, number, number], fill: "raised" | "well") => (
+      <box key={`piano-${pitch}`} label={`Play ${pitchName(pitch)}`} role="button" place={place} radius="sm" fill={fill} hover={lit("text")} onPress={() => roll.hear(pitch)}>
         {sounding(pitch)}
       </box>
     );
     return (
       <box>
-        {WHITE.map(({ pitch, low, high }) => piano(pitch, [HEAD - 1 - KEYS, 128 - high - top + 0.04, KEYS, high - low - 0.08], "fill-strong"))}
+        {WHITE.map(({ pitch, low, high }) => piano(pitch, [HEAD - 1 - KEYS, 128 - high - top + 0.04, KEYS, high - low - 0.08], "raised"))}
         {PITCHES.filter(isBlack).map((pitch) => piano(pitch, [HEAD - 1 - KEYS, 127 - pitch - top + 0.08, BLACK_KEY, 0.84], "well"))}
         {PITCHES.filter((pitch) => pitch % 12 === 0).map((pitch) => (
           <row place={[0, 127 - pitch - top, HEAD - KEYS - 8, 1]} justify="end" align="center">
-            <text style="label" color="text-muted">{pitchName(pitch)}</text>
+            <text style="caption" color="text-muted">{pitchName(pitch)}</text>
           </row>
         ))}
       </box>

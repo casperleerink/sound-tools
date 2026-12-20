@@ -11,6 +11,7 @@ import { Toggle } from "../../toggle";
 import { shown } from "../../value";
 import { Waveform } from "../../waveform";
 import { DeviceCard } from "../device-card";
+import { lit, EDGE } from "../../control";
 
 /** The shortest part of a file a note plays; where full level is up the display, so its handles can be taken; where the trim handles sit. */
 const [SHORTEST, TOP, LOW] = [0.01, 0.88, 0.06];
@@ -89,8 +90,8 @@ export const card: Card<"sampler", { expanded: boolean }> = (self, ctx) => {
   const drawing = plays && (
     <box w={w} h={tall}>
       <Waveform wave={live.feed("wave")} seconds={[0, length]} file={file} w={w} h={tall} />
-      <box at={[0, 0]} w={startX} h={tall} fill="background/60" inert />
-      <box at={[endX, 0]} w={Live.of(w).minus(endX).max(0)} h={tall} fill="background/60" inert />
+      <box at={[0, 0]} w={startX} h={tall} fill="frame/60" inert />
+      <box at={[endX, 0]} w={Live.of(w).minus(endX).max(0)} h={tall} fill="frame/60" inert />
       {state.loop && <box at={[loopX, 0]} w={Live.of(endX).minus(loopX).max(0)} h={tall} fill="text/8" inert />}
       {line(startX, "text-secondary")}
       {line(endX, "text-secondary")}
@@ -119,8 +120,8 @@ export const card: Card<"sampler", { expanded: boolean }> = (self, ctx) => {
   const chooser = <Button id="choose-file" label={`${field.title} choose file`} text="Choose file" size="sm" onPress={() => void chooseFile()} />;
   const says = (lines: [string, string?], button?: Child) => (
     <col at={[0, 0]} w={w} h={tall} gap={8} align="center" justify="center">
-      <text style="label" color="text-secondary" w={w - 16} align="center" truncate>{lines[0]}</text>
-      {lines[1] !== undefined && <text style="label" color="text-muted" w={w - 16} align="center" truncate>{lines[1]}</text>}
+      <text style="caption" color="text-secondary" w={w - 16} align="center" truncate>{lines[0]}</text>
+      {lines[1] !== undefined && <text style="caption" color="text-muted" w={w - 16} align="center" truncate>{lines[1]}</text>}
       {button}
     </col>
   );
@@ -135,7 +136,7 @@ export const card: Card<"sampler", { expanded: boolean }> = (self, ctx) => {
     </box>
   );
   const display = (
-    <box key="sampler-display" label={`${field.title} file`} role="group" hover="fill" onDrop={drop}>
+    <box key="sampler-display" label={`${field.title} file`} role="group" hover={lit("text")} onDrop={drop}>
       <Display columns={6}>{shownInside}</Display>
     </box>
   );
@@ -166,8 +167,8 @@ export const card: Card<"sampler", { expanded: boolean }> = (self, ctx) => {
   const named = instrument?.name ?? (state.sfz ? (facts.sfz ?? state.sfz) : (state.sample ?? "Audio file…"));
   const picker = (
     <Cell span={2} text="Instrument">
-      <row key="instrument" label={`${field.title} instrument`} role="button" value={named} w={2 * CELL - 8} h={24} pad={[8, 0]} gap={4} align="center" justify="between" radius="md" fill="fill" hover="fill">
-        <text style="label" color="text" truncate>{named}</text>
+      <row key="instrument" label={`${field.title} instrument`} role="button" value={named} w={2 * CELL - 8} h={24} pad={[8, 0]} gap={4} align="center" justify="between" radius="md" fill="well" border={EDGE} hover={lit("text")}>
+        <text style="caption" color="text" truncate>{named}</text>
         <icon name="chevron-down" size={14} color="text-muted" />
         <MenuList id="instrument" label={`${field.title} instrument`} items={[...own, ...groups]} w={280} search />
       </row>

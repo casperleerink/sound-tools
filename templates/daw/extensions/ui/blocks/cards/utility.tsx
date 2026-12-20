@@ -54,7 +54,7 @@ export const card: Card<"utility", { expanded: boolean }> = (self, ctx) => {
         <Knob {...gain} bipolar />,
         <Knob {...pan} unit="pan" bipolar />,
         <Knob {...field.number("width", "Width")} unit="percent" bipolar />,
-        <Cell><Toggle {...field.toggle("mute", "Mute")} color="peach" /></Cell>,
+        <Cell><Toggle {...field.toggle("mute", "Mute")} /></Cell>,
       ]}
       more={[below]}
       expanded={(ctx.memory.expanded ?? false)} onExpand={() => (ctx.memory.expanded = !ctx.memory.expanded)} />

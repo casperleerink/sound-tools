@@ -1,5 +1,5 @@
 import { h } from "../../sdk";
-import { tint } from "../control";
+import { lit } from "../control";
 
 const CELL = 24;
 
@@ -12,7 +12,7 @@ export const PaintGrid = ({ id, label, cells, paint = true, onPaint, onToggle }:
     {cells.map((row, r) => (
       <row gap={4}>
         {row.map((on, c) => (
-          <box key={`${id}-${r}-${c}`} label={`${label} ${r + 1}, ${c + 1}`} role="gridcell" value={on} w={CELL} h={CELL} radius="sm" fill={on ? tint("on") : "fill"} hover="fill"
+          <box key={`${id}-${r}-${c}`} label={`${label} ${r + 1}, ${c + 1}`} role="gridcell" value={on} w={CELL} h={CELL} radius="sm" fill={on ? "ink" : "raised"} hover={lit(on ? "on-ink" : "text")}
             onEnter={() => onPaint(r, c, paint)} onPress={() => onToggle(r, c)} actions={{ toggle: () => onToggle(r, c) }} />
         ))}
       </row>

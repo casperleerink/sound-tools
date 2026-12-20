@@ -21,7 +21,7 @@ Every element must earn its keep. Lots of air, colour only where it means someth
 ### One calm instrument
 
 - Every device shows what it does to the sound: a display at the left of its card, whose handles drag, then a few knobs. Every value a handle moves also has a knob, visible or behind expand: the path for the keys.
-- A value is one bright line on dark: the arc of a knob, the thumb on a meter, a curve and its handles. Values are never coloured. Only what the composer drags is bright in a display: a level, a history or a reduction is one soft fill under at most one line.
+- A value is one bright line on dark: the arc of a knob, the mark on a fader, a curve and its handles. Values are never coloured. Only what the composer drags is bright in a display: a level, a history or a reduction is one soft fill under at most one line.
 - One control per value. The tempo is a drag number in the transport; a mark in the ruler or the tempo lane selects and seeks.
 - Every drag control shares one gesture: a press never jumps, shift is ten times finer, double click or backspace sets the default, escape puts a drag back. A click on a value, or enter, types it.
 - A value an automation lane of the track moves is not the composer's to drag: its control shows what the lane plays at the playhead and stays put, and its keys and reset do nothing. It stays a tab stop, and a small dot and a tooltip say why. Taking the lane out gives the control back the record. While Write automation is on and the piece plays, it drags from what plays and writes into the lane (touch).
@@ -30,30 +30,21 @@ Every element must earn its keep. Lots of air, colour only where it means someth
 - Our own look: plain parameter names and our own drawings. We learn from Ableton but copy no graphic, name or text of it.
 - Every built-in device has its own icon in the pickers, a line drawing of what it does to the sound; a plugin shows a plug. Effects are grouped by what they do, plugins last. A plugin in two formats is one row, the CLAP one: its numbers keep their units.
 
-### Colour
+### Colour, type and sizes
 
-Dark only. A view names what a colour is for, a role such as surface, fill, border or muted text, never a grey or an opacity, so the app is coherent and another theme is one table. The palette is our own: a public theme many apps wear is not an identity.
+Sound Tools wears Simple Time, the design system of all our audio tools (`.agents/skills/simple-time-foundations`): its colour roles, Instrument Sans, its text styles, spacing, corners and control sizes are the tokens of `theme.json`. A view names a role, never a grey or an opacity, so another theme is one table.
 
-Each colour has one meaning:
+Decisions on top of it:
 
-- Green: sound is moving. Play, a meter below -6 dBFS, a level inside a display, a sounding drum pad, where the sound plays in a waveform display.
-- Yellow: a meter from -6 to 0 dBFS, and solo.
-- Peach: warning, files not live, and mute.
-- Red: record, the clip light of a meter, errors, an armed track, a take while it records.
-- Lavender: keyboard focus, the agent, and the ring where a drag or a dropped file lands.
-- Track colours: marks only. Dots, notes, velocity bars, the line of a bend, mod wheel, pressure or automation lane, the waveform of an audio clip. No control uses a track colour, because track colours include green, yellow, peach and red.
-
-A meter is the one place colour fills an area, because level is a signal. Otherwise only a toggle that is on is tinted, with its colour at low opacity; off it is hollow.
-
-What is chosen has one look: a row takes the selected fill; on a canvas a box gets a bright outline and a small mark turns bright.
-
-Text must reach 4.5 : 1 contrast on its surface, icons 3 : 1. A test in `crates/window/src/theme.rs` checks the text roles of `theme.json`.
-
-### Type and sizes
-
-- InterDisplay with tabular numbers for every number, so readouts and the transport do not jitter while playing. Five kinds of text and no other size: display 24, title 16 medium, heading 14 medium, body 14, label 12.
-- The target is a 13 to 14 inch MacBook with a trackpad: a 1470 x 920 point window.
-- Corners are 4, 6 or 8 pt, or a pill. A control is 24, 28 or 32 pt high, and controls of one size line up in a row.
+- Ink is the one accent: a toggle that is on (mute, solo, arm, record), keyboard focus, the agent's dot, the ring where a drag lands, a chosen box on a canvas. Rejected: a colour per toggle (peach mute, red arm, lavender focus), which gave colour five meanings.
+- Green: sound is moving. Play, a meter, a level inside a display, a sounding drum pad, where the sound plays in a waveform display.
+- Yellow: a meter from -12 dBFS, a warning, files not live.
+- Red: the clip light of a meter, errors, what deletes.
+- Track colours: fourteen hues of our own, marks only. Dots, notes, velocity bars, the line of a bend, mod wheel, pressure or automation lane, the waveform of an audio clip. No control uses one, because they include green, yellow and red. Simple Time has no track colours yet.
+- A meter is the one place colour fills an area, because level is a signal. A chosen row takes the raised fill.
+- Text must reach 4.5 : 1 contrast on its surface, icons 3 : 1. A test in `crates/window/src/theme.rs` checks the text roles of `theme.json`.
+- Tabular numbers for every number, so readouts and the transport do not jitter while playing.
+- The target is a 13 to 14 inch MacBook with a trackpad: a 1470 x 920 point window. Controls of one size line up in a row; a mixer strip keeps a 24 pt knob Simple Time does not have.
 - One grid for devices: every card is whole columns wide, with two rows of cells: a control, a label line, a value line. A display is two rows tall and four columns wide, or six for a file or an EQ; a control that needs room takes two. Cards grow wider, never taller, so a rack has a straight bottom. Empty cells are fine.
 - A card says each thing once: a switch carries its name and is lit while on, a control that says its value has no value line, and the line at the foot of a display says only what moves, or a pointed handle's value no knob in view says.
 - Only the faint marks of its scale lie over the drawing of a display: its control sits in a strip above. A plugin's card has no display: the button for its window over the list of its parameters, then those picked.
@@ -75,7 +66,7 @@ The DAW template follows these rules; its own gestures and keys are its code, in
 - A song opens on its first track, chosen, with its panel: that shows what a click on a track does. Rejected: a hint in words.
 - Alt-drag copies.
 - Adding something never changes the sound: a new automation lane holds the value its number plays now.
-- A drag shows what it will do before the drop: a lavender ring where it lands.
+- A drag shows what it will do before the drop: an ink ring where it lands.
 - Audio comes from files only. A dropped file is copied into the project.
 - Arming, the metronome and the computer keys are not saved and are no undo step.
 
@@ -92,4 +83,4 @@ The DAW template follows these rules; its own gestures and keys are its code, in
 
 - One message at a time. Everything the agent changes for one message is one point of history.
 - The sidebar keeps its last thread per project, and the agent goes on where it left off.
-- While the sidebar is closed and the agent works or asks, its icon carries a lavender dot.
+- While the sidebar is closed and the agent works or asks, its icon carries an ink dot.

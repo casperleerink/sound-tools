@@ -28,12 +28,12 @@ export const card: Card<"pitch-correction", { expanded: boolean }> = (self, ctx)
       <box at={[sung.min(plays).times(w), (1 - MOVED) * tall]} w={plays.minus(sung).abs().times(w)} h={MOVED * tall} fill="text/16" opacity={moving} />
       <box at={[sung.times(w).minus(0.75), (1 - SUNG) * tall]} w={1.5} h={SUNG * tall} fill="text" opacity={moving} />
       <row at={[6, tall - 22]} h={18} pad={[4, 0]} gap={4} align="center" radius="sm" fill="well" opacity={heard.gt(0)}>
-        <text style="number" color="text-secondary" live={heard} unit="pitch" />
+        <text style="value" color="text-secondary" live={heard} unit="pitch" />
         <row gap={4} opacity={target.gt(0)}>
-          <text style="number" color="text-secondary">→</text>
-          <text style="number" color="text-secondary" live={target} unit="pitch" />
-          <text style="number" color="text-secondary">·</text>
-          <text style="number" color="text-secondary" live={correction.times(100).round()} unit="cents" />
+          <text style="value" color="text-secondary">→</text>
+          <text style="value" color="text-secondary" live={target} unit="pitch" />
+          <text style="value" color="text-secondary">·</text>
+          <text style="value" color="text-secondary" live={correction.times(100).round()} unit="cents" />
         </row>
       </row>
     </Display>

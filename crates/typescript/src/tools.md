@@ -54,7 +54,7 @@ export const quieter = tool({
 
 Use the top layer that fits.
 
-1. Theme, `extensions/theme.json`: props name its tokens (`fill="surface"`, `pad={[8, 4]}`, `"sound/25"` at 25%). `sound` (green) is sound that moves.
+1. Theme, `extensions/theme.json`: props name its tokens (`fill="surface"`, `pad={[8, 4]}`, `"sound/25"` at 25%). `ink` is the one accent, `sound` (green) is sound that moves, a track colour only marks.
 2. Primitives, each prop in `sdk/view.ts`: `box`, `row`, `col`, `text`, `shapes`, `field`, `icon` (`ui/icons/<name>.svg`), `child`; `hoverGroup` and `reveal` (the quiet rule), `overlay`, `group`.
 3. Components, `extensions/ui/`: Button, Toggle, Select, Menu, Popover, Tooltip, Knob (`said`, `disabled`), Slider, Fader, Meter, Pad, TextField, Cell, Handle, Display.
 4. Blocks, `extensions/ui/blocks/`: DeviceCard, cards, Panel, StepGrid, Keyboard, PaintGrid; `time.tsx`: Grid, Playhead and Clip for any timeline.
