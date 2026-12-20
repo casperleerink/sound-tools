@@ -12,6 +12,7 @@ use super::State;
 use super::chrome::Act;
 use crate::controls::{Control, Target};
 use crate::shell::{self, Host, Projects};
+use crate::theme::gap;
 
 impl Host for State {
     fn shell(&self) -> &Projects {
@@ -161,7 +162,7 @@ pub(super) fn empty(state: &State) -> El {
             .build(&theme.kit)
             .key("ask-the-agent")
     });
-    let rows = (!has_tools).then(|| col().w_full().gap(theme.space(2)).children(rows));
+    let rows = (!has_tools).then(|| col().w_full().gap(2.0).children(rows));
     col()
         .key("empty-project")
         .w_full()
@@ -171,21 +172,13 @@ pub(super) fn empty(state: &State) -> El {
         .child(
             col()
                 .w(420.0)
-                .gap(theme.space(4))
+                .padding(gap::LG)
+                .gap(gap::PANEL)
                 .child(
                     col()
-                        .gap(theme.space(1))
-                        .child(
-                            text(title)
-                                .font(theme.text("title"))
-                                .color(theme.color("text")),
-                        )
-                        .child(
-                            text(words)
-                                .font(theme.text("body"))
-                                .color(theme.color("text-secondary"))
-                                .wrap(),
-                        ),
+                        .gap(gap::XS)
+                        .child(theme.words(text(title), "heading"))
+                        .child(theme.words(text(words), "quiet").wrap()),
                 )
                 .children(rows)
                 .children(ask),

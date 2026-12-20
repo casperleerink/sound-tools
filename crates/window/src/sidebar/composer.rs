@@ -10,7 +10,7 @@ use super::thread::press;
 use super::{Act, COMPOSER, Sidebar, control, icons, menus, with_chat};
 use crate::app::State;
 use crate::controls::Control;
-use crate::theme::Theme;
+use crate::theme::{Theme, gap};
 
 const SEND: &str = "agent-send";
 
@@ -35,31 +35,30 @@ pub(super) fn view(state: &State, sidebar: &Sidebar) -> El {
         .on_input_paste(paste);
     let bottom = row()
         .w_full()
-        .gap(theme.space(1))
+        .gap(gap::XS)
         .items_center()
         // The pills sit their wash, not their words, on the box's edge.
         .ml(-6.0)
         .child(menus::model_pill(state, sidebar))
-        .child(el().w(1.0).h(16.0).fill(theme.color("border-strong")))
+        .child(el().w(1.0).h(16.0).fill(theme.edge()))
         .child(menus::access_pill(state, sidebar))
         .child(el().grow(1.0))
         .child(send_button(theme, sidebar));
-    let border = theme.color(if sidebar.dropping {
-        "focus"
-    } else {
-        "border-strong"
-    });
+    let border = match sidebar.dropping {
+        true => theme.color("ink"),
+        false => theme.edge(),
+    };
     let chips = (!sidebar.chat.attachments().is_empty()).then(|| chips(theme, sidebar));
     let composer = col()
         .key("agent-composer-box")
         .w_full()
-        .gap(theme.space(2))
+        .gap(gap::SM)
         .pt(14.0)
         .px(14.0)
         .pb(10.0)
-        .radius(kit.radius.lg)
+        .radius(kit.radius.md)
         .border(1.0, border)
-        .fill(theme.color("surface"))
+        .fill(theme.color("well"))
         .on_drop_files(|s: &mut State, paths: &[std::path::PathBuf], _: &mut Tx| {
             with_chat(s, |sidebar, _| {
                 sidebar.dropping = false;
@@ -80,12 +79,12 @@ pub(super) fn view(state: &State, sidebar: &Sidebar) -> El {
         .child(bottom);
     col()
         .w_full()
-        .gap(theme.space(1))
-        .px(theme.space(3))
-        .pb(theme.space(3))
-        .pt(theme.space(2))
+        .gap(gap::XS)
+        .px(gap::PANEL)
+        .pb(gap::PANEL)
+        .pt(gap::SM)
         .children(went_back)
-        .child(kit.elevate(composer, &kit.elevation.floating))
+        .child(composer)
 }
 
 fn composer_edit(s: &mut State) -> &mut TextEdit {
@@ -150,6 +149,9 @@ fn paste(s: &mut State, content: &ClipboardContent, _: &mut Tx) -> bool {
     taken
 }
 
+/// The send button is the primary button, of the middle size.
+const SEND_SIDE: f32 = 32.0;
+
 /// Not "Stop", which the transport's button is.
 const STOP: &str = "Stop the agent";
 
@@ -158,39 +160,26 @@ fn send_button(theme: &Theme, sidebar: &Sidebar) -> El {
     let chat = &sidebar.chat;
     let working = chat.is_working();
     let ready = chat.can_send(&sidebar.composer.text);
-    let (label, glyph, fill, ink, act) = match working {
-        true => (
-            STOP,
-            &icons::SQUARE,
-            theme.color("text"),
-            theme.color("background"),
-            Act::Stop,
-        ),
-        false => (
-            "Send",
-            &icons::ARROW_UP,
-            theme.color(if ready { "blue" } else { "fill" }),
-            theme.color(if ready { "text-inverse" } else { "text-muted" }),
-            Act::Send,
-        ),
+    let (label, glyph, act) = match working {
+        true => (STOP, &icons::SQUARE, Act::Stop),
+        false => ("Send", &icons::ARROW_UP, Act::Send),
     };
     let enabled = working || ready;
     let button = row()
         .key(SEND)
         .role("button")
         .label(label)
-        .size(28.0, 28.0)
+        .size(SEND_SIDE, SEND_SIDE)
         .center()
-        .radius(14.0)
-        .fill(fill)
+        .radius(SEND_SIDE / 2.0)
+        .fill(theme.color("ink"))
         .disabled(!enabled)
-        .child(icon(glyph, 16.0).color(ink));
+        .child(icon(glyph, 16.0).color(theme.color("on-ink")));
     match enabled {
         true => theme
-            .kit
-            .interactive(button.focusable(true))
+            .pressable(button.focusable(true), "on-ink")
             .on_press(move |s: &mut State, tx: &mut Tx| press(s, act, tx)),
-        false => button,
+        false => button.opacity(theme.state_of("disabled")),
     }
 }
 
@@ -222,7 +211,7 @@ fn chips(theme: &Theme, sidebar: &Sidebar) -> El {
                 .label(format!("Remove {}", attached.name))
                 .size(20.0, 20.0)
                 .center()
-                .radius(theme.kit.radius.sm)
+                .radius(10.0)
                 .focusable(true)
                 .on_press(move |s: &mut State, tx: &mut Tx| press(s, Act::Remove(index), tx))
                 .child(icon(&icons::X, 12.0).color(theme.color("text-secondary")));
@@ -234,17 +223,17 @@ fn chips(theme: &Theme, sidebar: &Sidebar) -> El {
                 .pl(4.0)
                 .pr(2.0)
                 .items_center()
-                .radius(theme.kit.radius.md)
-                .fill(theme.color("fill"))
+                .radius(14.0)
+                .fill(theme.color("raised"))
                 .child(mark)
                 .child(
                     text(attached.name.clone())
-                        .font(theme.text("label"))
+                        .font(theme.text("note"))
                         .color(theme.color("text"))
                         .truncate()
                         .shrink(),
                 )
-                .child(theme.kit.interactive(remove))
+                .child(theme.pressable(remove, "text"))
         });
     row().w_full().flex_wrap().gap(6.0).children(chips)
 }
@@ -263,25 +252,25 @@ fn went_back(theme: &Theme, line: String) -> El {
         .label("Do not tell the agent")
         .size(20.0, 20.0)
         .center()
-        .radius(theme.kit.radius.sm)
+        .radius(10.0)
         .focusable(true)
         .on_press(|s: &mut State, tx: &mut Tx| press(s, Act::DismissWentBack, tx))
         .child(icon(&icons::X, 12.0).color(muted));
     row()
         .key("agent-went-back")
         .w_full()
-        .gap(theme.space(1))
-        .px(theme.space(1))
+        .gap(gap::XS)
+        .px(gap::XS)
         .items_center()
         .child(
             text(line)
-                .font(theme.text("label"))
+                .font(theme.text("note"))
                 .color(muted)
                 .truncate()
                 .grow(1.0)
                 .shrink(),
         )
-        .child(theme.kit.interactive(dismiss))
+        .child(theme.pressable(dismiss, "text"))
 }
 
 pub(super) fn controls(sidebar: &Sidebar) -> Vec<Control> {

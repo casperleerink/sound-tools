@@ -7,7 +7,10 @@ use rune::{Align, El, Icon, ScrollSpec, Side, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use super::State;
+use crate::theme::{gap, pad};
 
+/// The sign is a button of the middle size.
+const SIGN: f32 = 32.0;
 const LIST_WIDTH: f32 = 400.0;
 const LIST_HEIGHT: f32 = 360.0;
 
@@ -55,29 +58,25 @@ pub(super) fn sign(state: &State) -> Option<El> {
         return None;
     }
     let theme = &state.theme;
-    let peach = theme.color("warning");
+    let hot = theme.color("hot");
     let e = row()
         .key("problems")
         .role("button")
         .label(title(files))
         .expanded(state.problems_open)
-        .h(28.0)
-        .px(theme.space(2))
-        .gap(theme.space(1))
+        .h(SIGN)
+        .px(10.0)
+        .gap(gap::XS)
         .items_center()
-        .radius(theme.kit.radius.md)
+        .radius(SIGN / 2.0)
         .focusable(true)
         .on_press(|s: &mut State| {
             s.toggle_problems();
             s.handled();
         })
-        .child(icon(&TRIANGLE_ALERT, 16.0).color(peach))
-        .child(
-            text(files.to_string())
-                .font(theme.text("label"))
-                .color(peach),
-        );
-    Some(theme.kit.interactive(e))
+        .child(icon(&TRIANGLE_ALERT, 16.0).color(hot))
+        .child(text(files.to_string()).font(theme.text("value")).color(hot));
+    Some(theme.pressable(e, "hot"))
 }
 
 /// The list under the sign while it is open: a press outside or Escape closes it.
@@ -99,20 +98,14 @@ pub(super) fn list(state: &State) -> Option<El> {
             })
             .build(kit)
             .key("problems-ask"),
-        false => text(ask_words(files))
-            .font(theme.text("label"))
-            .color(muted),
+        false => theme.words(text(ask_words(files)), "note"),
     };
     let header = row()
         .items_center()
         .justify_between()
-        .gap(theme.space(2))
-        .pb(theme.space(1))
-        .child(
-            text(title(files))
-                .font(theme.text("body"))
-                .color(theme.color("text")),
-        )
+        .gap(gap::SM)
+        .pb(gap::XS)
+        .child(theme.words(text(title(files)), "heading"))
         .child(ask);
     let problems = state.project().problems();
     let rows = problems.iter().map(|problem| {
@@ -120,7 +113,7 @@ pub(super) fn list(state: &State) -> Option<El> {
             .py(6.0)
             .child(
                 text(sound_agent::file_name(state.project(), &problem.path))
-                    .font(theme.text("label"))
+                    .font(theme.text("caption"))
                     .color(muted),
             )
             .child(
@@ -136,10 +129,7 @@ pub(super) fn list(state: &State) -> Option<El> {
         .label(title(files))
         .w(LIST_WIDTH)
         .max_h(LIST_HEIGHT)
-        .padding(theme.space(3))
-        .radius(kit.radius.lg)
-        .fill(theme.color("raised"))
-        .border(1.0, theme.color("border-strong"))
+        .padding(pad::POPOVER)
         .child(header)
         .child(
             col()
@@ -151,7 +141,7 @@ pub(super) fn list(state: &State) -> Option<El> {
                 .children(rows),
         );
     Some(
-        kit.elevate(list, &kit.elevation.floating)
+        (theme.float(list))
             .anchored("problems", Side::Bottom, Align::Start, 4.0)
             .modal(true, |s: &mut State| s.problems_open = false)
             .focus_return("problems"),

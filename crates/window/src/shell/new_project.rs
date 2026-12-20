@@ -10,7 +10,7 @@ use runtime::templates::{Choice, Saved};
 
 use super::dialog::{Dialog, Note, button};
 use super::{Act, Dialog as Open, Host, Pressable, Projects, saved_of};
-use crate::theme::Theme;
+use crate::theme::{Theme, gap};
 
 /// The list scrolls past this, so many saved templates never push the name out of the dialog.
 const LIST_HEIGHT: f32 = 264.0;
@@ -169,7 +169,7 @@ impl NewProject {
             .label("Template")
             .w_full()
             .max_h(LIST_HEIGHT)
-            .gap(theme.space(1))
+            .gap(2.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
@@ -184,12 +184,12 @@ impl NewProject {
             .key("project-name");
         let place = row()
             .w_full()
-            .gap(theme.space(2))
+            .gap(gap::SM)
             .items_center()
             .child(
                 text(format!("In {}", super::short_path(&self.place)))
                     .key("project-place-words")
-                    .font(theme.text("label"))
+                    .font(theme.text("note"))
                     .color(theme.color("text-secondary"))
                     .grow(1.0)
                     .shrink()
@@ -259,16 +259,10 @@ pub(crate) fn template_row<S: 'static>(
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .gap(2.0)
+        .child(theme.words(text(choice.name().to_string()), "body"))
         .child(
-            text(choice.name().to_string())
-                .font(theme.text("heading"))
-                .color(theme.color("text")),
-        )
-        .child(
-            text(choice.description().to_string())
-                .font(theme.text("label"))
-                .color(theme.color("text-secondary"))
+            theme
+                .words(text(choice.description().to_string()), "note")
                 .wrap(),
         );
     let e = row()
@@ -277,18 +271,18 @@ pub(crate) fn template_row<S: 'static>(
         .label(choice.name().to_string())
         .focusable(true)
         .w_full()
-        .padding(theme.space(3))
-        .gap(theme.space(2))
+        .px(gap::SM)
+        .py(6.0)
+        .gap(gap::SM)
         .items_start()
-        .radius(theme.kit.radius.md)
-        .border(1.0, theme.color("border-strong"))
+        .radius(theme.kit.radius.sm)
         .on_press(press)
         .child(words)
         .children(trailing);
     match picked {
-        Some(true) => e.checked(true).fill(theme.color("selected")),
-        Some(false) => theme.kit.interactive(e.checked(false)),
-        None => theme.kit.interactive(e),
+        Some(true) => e.checked(true).fill(theme.color("raised")),
+        Some(false) => theme.lit(e.checked(false), "text"),
+        None => theme.lit(e, "text"),
     }
 }
 

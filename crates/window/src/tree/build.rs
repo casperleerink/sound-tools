@@ -361,12 +361,13 @@ fn boxed(scope: &Scope, mut e: El, b: &BoxNode) -> El {
     }
     if let Some(colour) = &b.hover {
         let hover = theme.color(colour);
-        e = e.hover(hover);
-        if b.press {
+        e = if b.press {
             // Held, it shows more of the same, and gives way a little.
-            let held = hover.a * theme.state_of("pressed") / theme.state_of("hover");
-            e = e.press(hover.alpha(held.min(1.0))).press_scale(PRESSED_SCALE);
-        }
+            let held = hover.alpha((hover.a * theme.state_of("pressed") / theme.state_of("hover")).min(1.0));
+            theme.kit.interactive_with(e, hover, held).press_scale(crate::theme::PRESSED_SCALE)
+        } else {
+            e.hover(hover)
+        };
         e = super::drop::over(scope, e, b);
     }
     if b.hover_group {
@@ -436,8 +437,6 @@ pub(crate) fn scrolled(e: El, axes: Scroll) -> El {
 const FADE: f32 = 24.0;
 /// How thick a scroll bar's thumb is, and how far from the edge.
 pub(super) const THUMB: f32 = 4.0;
-/// How small a control is drawn while it is held.
-const PRESSED_SCALE: f32 = 0.97;
 pub(super) const THUMB_EDGE: f32 = 2.0;
 
 /// `bar`, the thumb along axis `i` of the scroll `key`, scrolling it as it drags: the whole

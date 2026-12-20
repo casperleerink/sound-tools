@@ -15,6 +15,7 @@ use super::chrome::Act;
 use super::keys::app_key_of;
 use super::projects::AppAction;
 use crate::controls::{Control, Target};
+use crate::theme::gap;
 
 const KEY: &str = "project-menu";
 const WIDTH: f32 = 280.0;
@@ -207,13 +208,13 @@ pub(super) fn view(state: &State) -> (El, Vec<El>) {
         .label(state.name.clone())
         .description("Project menu")
         .h(32.0)
-        .pl(theme.space(2))
-        .pr(theme.space(1))
-        .gap(theme.space(1))
+        .pl(12.0)
+        .pr(10.0)
+        .gap(gap::XS)
         .items_center()
-        .radius(kit.radius.md)
+        .radius(16.0)
         .fill(match open {
-            true => kit.c.hover,
+            true => theme.color("text").alpha(theme.state_of("hover")),
             false => rune::Color::TRANSPARENT,
         })
         .focusable(true)
@@ -228,12 +229,12 @@ pub(super) fn view(state: &State) -> (El, Vec<El>) {
                 .a11y_hidden(),
         )
         .child(
-            icon(kit.glyph.chevron_down, 14.0)
-                .color(theme.color("text-muted"))
+            icon(kit.glyph.chevron_down, 16.0)
+                .color(theme.color("text-secondary"))
                 .a11y_hidden(),
         );
     let mut menu = KitMenu::new(KEY)
-        .trigger(kit.interactive(trigger))
+        .trigger(theme.pressable(trigger, "text"))
         .min_width(WIDTH)
         .open(open)
         .on_close(|s: &mut State| s.project_menu.close());
@@ -408,12 +409,7 @@ pub(super) fn installed_dialog(state: &State) -> Vec<El> {
         key: "installed",
         title: title.clone(),
         description: None,
-        body: vec![
-            text(words.clone())
-                .font(theme.text("body"))
-                .color(theme.color("text-secondary"))
-                .wrap(),
-        ],
+        body: vec![theme.words(text(words.clone()), "quiet").wrap()],
         note: None,
         buttons: vec![ok],
         close: |s: &mut State| s.project_menu.installed = None,

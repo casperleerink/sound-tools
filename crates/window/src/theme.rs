@@ -6,7 +6,7 @@ use std::path::Path;
 
 use rune::{Color, El, Shadow, TextStyle, col};
 use rune_kit::{
-    BySize, ButtonMetrics, FieldMetrics, FocusRingMetrics, IconButtonMetrics, Kit, PaletteFocus,
+    ButtonMetrics, BySize, FieldMetrics, FocusRingMetrics, IconButtonMetrics, Kit, PaletteFocus,
     PaletteSeed, Radius, SegmentedMetrics, StateColors, SwitchLook, SwitchMetrics, Type,
 };
 use serde::Deserialize;
@@ -15,12 +15,16 @@ use serde::Deserialize;
 /// does not name.
 const TEMPLATE_THEME: &str = include_str!("../../../templates/daw/extensions/theme.json");
 
+pub(crate) const PRESSED_SCALE: f32 = 0.97;
+
 /// Distances between things the window lays out itself, in points.
 pub(crate) mod gap {
     /// Between the parts of one thing, like an icon and its name.
     pub(crate) const XS: f32 = 4.0;
     /// Between things that act together, like the buttons of a row.
     pub(crate) const SM: f32 = 8.0;
+    /// Between the parts of a card or a popover.
+    pub(crate) const PANEL: f32 = 12.0;
     /// Between things that stand on their own, like fields or knobs.
     pub(crate) const MD: f32 = 16.0;
     /// Between groups of them.
@@ -165,16 +169,22 @@ impl Theme {
         (palette.layer_01, palette.layer_02, palette.bg_deep) =
             (c("surface"), c("raised"), c("well"));
         (palette.bg_button_neutral, palette.surface_raised) = (c("raised"), c("surface"));
-        (palette.bg_contrast, palette.bg_icon_button_contrast, palette.bg_accent) =
-            (c("ink"), c("ink"), c("ink"));
-        (palette.text_contrast, palette.submit_fg, palette.submit_icon) =
-            (c("on-ink"), c("on-ink"), c("on-ink"));
+        (
+            palette.bg_contrast,
+            palette.bg_icon_button_contrast,
+            palette.bg_accent,
+        ) = (c("ink"), c("ink"), c("ink"));
+        (
+            palette.text_contrast,
+            palette.submit_fg,
+            palette.submit_icon,
+        ) = (c("on-ink"), c("on-ink"), c("on-ink"));
         (palette.text_inverse, palette.icon_inverse) = (c("on-ink"), c("on-ink"));
         (palette.text_base, palette.icon_base) = (c("text"), c("text"));
         (palette.text_muted, palette.text_faint) = (c("text-secondary"), c("text-muted"));
         (palette.icon_muted, palette.icon_faint) = (c("text-secondary"), c("text-muted"));
         (palette.border_muted, palette.border_base) = (c("border"), c("border"));
-        palette.border_strong = c("ink").alpha(self.edge_of("rest"));
+        palette.border_strong = self.edge();
         palette.border_focus = self.focus_line();
         (palette.hover, palette.pressed) = (c("text").alpha(hover), c("text").alpha(pressed));
         (palette.contrast_hover, palette.contrast_pressed) =
@@ -204,7 +214,7 @@ impl Theme {
         let edge = Shadow {
             spread: 1.0,
             inset: true,
-            color: c("ink").alpha(self.edge_of("rest")),
+            color: self.edge(),
             ..Shadow::default()
         };
         kit.elevation = kit.elevation.with_input([edge]);
@@ -286,7 +296,7 @@ impl Theme {
         metrics.switch = Some(sized(switch, switch, switch));
         metrics.switch_look = Some(SwitchLook {
             track_border: 1.0,
-            track_border_off: c("ink").alpha(self.edge_of("rest")),
+            track_border_off: self.edge(),
             track_border_on: Color::TRANSPARENT,
             ..flat_switch
         });
@@ -354,6 +364,23 @@ impl Theme {
         self.edge.get(name).copied().unwrap_or(0.0) / 100.0
     }
 
+    /// The line around a control at rest.
+    pub(crate) fn edge(&self) -> Color {
+        self.color("ink").alpha(self.edge_of("rest"))
+    }
+
+    /// `e` lit in `tone` under the pointer, and more while held.
+    pub(crate) fn lit(&self, e: El, tone: &str) -> El {
+        let tone = self.color(tone);
+        let lit = |state: &str| tone.alpha(tone.a * self.state_of(state));
+        self.kit.interactive_with(e, lit("hover"), lit("pressed"))
+    }
+
+    /// A button: [`Theme::lit`], and giving way a little while held.
+    pub(crate) fn pressable(&self, e: El, tone: &str) -> El {
+        self.lit(e, tone).press_scale(PRESSED_SCALE)
+    }
+
     /// The line on the edge of a control under keyboard focus.
     pub(crate) fn focus_line(&self) -> Color {
         self.color("ink").alpha(self.edge_of("focus"))
@@ -380,6 +407,19 @@ impl Theme {
             });
         }
         lined
+    }
+
+    /// `e` as a card: a part of the page with a name of its own, on the frame.
+    pub(crate) fn card(&self, e: El) -> El {
+        e.radius(self.kit.radius.lg).fill(self.color("surface"))
+    }
+
+    /// `e` as a float over the page: a surface with a line around it and a shadow under it.
+    pub(crate) fn float(&self, e: El) -> El {
+        let e = (e.radius(self.kit.radius.lg))
+            .fill(self.color("surface"))
+            .border(1.0, self.edge());
+        (self.shadow("float").into_iter()).fold(e, El::box_shadow)
     }
 
     /// The layers of the shadow `name`, as Rune draws them.

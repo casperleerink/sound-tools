@@ -9,10 +9,15 @@ use rune::{Color, El, Icon, KeyEvent, Tx, col, el, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 
 use super::State;
+use crate::theme::gap;
 
 /// One width, so the main view keeps the width it was designed for.
 const WIDTH: f32 = 400.0;
 const HEADER: f32 = 56.0;
+/// A tab is a control of the middle size; tabs stand 2 apart, and the line of the open one is 2 thick.
+const TAB: f32 = 32.0;
+const TAB_GAP: f32 = 2.0;
+const MARK: f32 = 2.0;
 /// What a key focuses in the panel when its tab names nothing.
 const BODY: &str = "left-panel-body";
 /// What the icon that opens and closes the panel is called.
@@ -218,7 +223,7 @@ impl State {
     }
 }
 
-/// The icon that opens and closes the panel. While the agent works, a lavender dot breathes.
+/// The icon that opens and closes the panel. While the agent works, a dot breathes.
 pub(super) fn icon_button(state: &State) -> El {
     let kit = &state.theme.kit;
     let button = IconButton::new(&PANEL_LEFT)
@@ -234,7 +239,7 @@ pub(super) fn icon_button(state: &State) -> El {
         .key("left-panel-icon")
         .expanded(state.panel.open);
     let busy = (state.panel.busy() && !state.panel.open).then(|| {
-        dot(state.theme.color("focus"))
+        dot(state.theme.color("ink"))
             .key("left-panel-busy")
             .cycle(crate::sidebar::pulse())
             .absolute(20.0, 4.0)
@@ -261,9 +266,10 @@ pub(super) fn view(state: &State) -> Option<El> {
         .key("left-panel-tabs")
         .role("tablist")
         .h(HEADER)
-        .px(theme.space(4))
-        .gap(theme.space(1))
+        .px(gap::MD)
+        .gap(TAB_GAP)
         .items_center()
+        .border_sides([0.0, 0.0, 1.0, 0.0], theme.color("border"))
         .children(panel.tabs().map(|tab| tab_button(state, tab)))
         .child(el().grow(1.0))
         .children(header);
@@ -293,37 +299,37 @@ pub(super) fn view(state: &State) -> Option<El> {
     )
 }
 
+/// A tab: quiet until it is open, when a line of ink marks it on the rule under the tabs.
 fn tab_button(state: &State, tab: Tab) -> El {
-    let kit = &state.theme.kit;
+    let theme = &state.theme;
     let chosen = state.panel.tab == tab;
-    let ink = if chosen {
-        kit.c.text_base
-    } else {
-        kit.c.text_muted
-    };
+    let ink = theme.color(if chosen { "text" } else { "text-secondary" });
     let busy = (tab == Tab::Agent && state.panel.busy())
-        .then(|| dot(state.theme.color("focus")).key("left-panel-agent-busy"));
+        .then(|| dot(theme.color("ink")).key("left-panel-agent-busy"));
+    let mark = chosen.then(|| {
+        el().pin(Some(0.0), None, Some(0.0), Some(-(HEADER - TAB) / 2.0))
+            .h(MARK)
+            .fill(theme.color("ink"))
+            .inert()
+            .a11y_hidden()
+    });
     let e = row()
         .key(tab.key())
         .role("tab")
         .label(tab.label())
         .checked(chosen)
-        .h(28.0)
-        .px(state.theme.space(3))
-        .gap(state.theme.space(2))
+        .h(TAB)
+        .px(gap::SM)
+        .gap(gap::SM)
         .items_center()
-        .radius(kit.radius.md)
-        .fill(if chosen {
-            kit.c.hover
-        } else {
-            Color::TRANSPARENT
-        })
+        .radius(theme.kit.radius.sm)
         .focusable(true)
         .on_press(move |s: &mut State| {
             s.show_tab(tab);
             s.handled();
         })
-        .child(text(tab.label()).font(kit.ty.ui_medium).color(ink))
-        .children(busy);
-    kit.interactive(e)
+        .child(text(tab.label()).font(theme.text("heading")).color(ink))
+        .children(busy)
+        .children(mark);
+    theme.lit(e, "text")
 }

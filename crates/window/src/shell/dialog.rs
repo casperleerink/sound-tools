@@ -6,7 +6,7 @@
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
-use crate::theme::Theme;
+use crate::theme::{Theme, gap, pad};
 
 pub(crate) struct Dialog<S: 'static> {
     /// Keys `<key>-dialog` and its parts, as `--tree` lists them.
@@ -25,7 +25,7 @@ pub(crate) enum Note {
     Wrong(String),
 }
 
-const WIDTH: f32 = 480.0;
+const WIDTH: f32 = 440.0;
 
 impl<S: 'static> Dialog<S> {
     /// The layers of the open dialog, over the window.
@@ -37,21 +37,20 @@ impl<S: 'static> Dialog<S> {
             };
             text(words)
                 .key(format!("{}-note", self.key))
-                .font(theme.text("label"))
+                .font(theme.text("note"))
                 .color(color)
                 .wrap()
         });
         let foot = row()
             .w_full()
-            .gap(theme.space(2))
+            .gap(gap::SM)
             .justify_end()
-            .pt(theme.space(1))
             .children(self.buttons);
         let body = col()
             .w_full()
-            .gap(theme.space(3))
-            .px(theme.space(4))
-            .pb(theme.space(4))
+            .gap(gap::MD)
+            .px(pad::DIALOG)
+            .pb(pad::DIALOG)
             .children(self.body)
             .children(note)
             .child(foot);
