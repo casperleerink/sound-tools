@@ -36,14 +36,9 @@ Sound Tools wears Simple Time, the design system of all our audio tools (`.agent
 
 Decisions on top of it:
 
-- Ink is the one accent: a toggle that is on (mute, solo, arm, record), keyboard focus, the agent's dot, the ring where a drag lands, a chosen box on a canvas. Rejected: a colour per toggle (peach mute, red arm, lavender focus), which gave colour five meanings.
-- Green: sound is moving. Play, a meter, a level inside a display, a sounding drum pad, where the sound plays in a waveform display.
-- Yellow: a meter from -12 dBFS, a warning, files not live.
-- Red: the clip light of a meter, errors, what deletes.
+- Every toggle is ink while on: mute, solo, arm, record. Rejected: a colour per toggle (peach mute, red arm, lavender focus), which gave colour five meanings.
 - Track colours: fourteen hues of our own, marks only. Dots, notes, velocity bars, the line of a bend, mod wheel, pressure or automation lane, the waveform of an audio clip. No control uses one, because they include green, yellow and red. Simple Time has no track colours yet.
 - A meter is the one place colour fills an area, because level is a signal. A chosen row takes the raised fill.
-- Text must reach 4.5 : 1 contrast on its surface, icons 3 : 1. A test in `crates/window/src/theme.rs` checks the text roles of `theme.json`.
-- Tabular numbers for every number, so readouts and the transport do not jitter while playing.
 - The target is a 13 to 14 inch MacBook with a trackpad: a 1470 x 920 point window. Controls of one size line up in a row; a mixer strip keeps a 24 pt knob Simple Time does not have.
 - One grid for devices: every card is whole columns wide, with two rows of cells: a control, a label line, a value line. A display is two rows tall and four columns wide, or six for a file or an EQ; a control that needs room takes two. Cards grow wider, never taller, so a rack has a straight bottom. Empty cells are fine.
 - A card says each thing once: a switch carries its name and is lit while on, a control that says its value has no value line, and the line at the foot of a display says only what moves, or a pointed handle's value no knob in view says.
