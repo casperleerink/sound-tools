@@ -3,14 +3,14 @@ import { Editor } from "./ui/blocks/song/editor";
 import { PITCH } from "./ui/blocks/song/roll-view";
 import { Heads } from "./ui/blocks/song/heads";
 import { Mixer } from "./ui/blocks/song/mixer";
-import { Rack } from "./ui/blocks/song/rack";
+import { Rack, RACK } from "./ui/blocks/song/rack";
 import { Ruler } from "./ui/blocks/song/ruler";
 import { Timeline } from "./ui/blocks/song/timeline";
 import { publish } from "./song/clips";
 import { actions } from "./song/keys";
 import { EDITOR, fields, itemAt, memory, parts } from "./song/model";
 import { notesTrackOf, trackEdits } from "./song/tracks";
-import { DIVIDER, MIXER, pageOf, RACK, ROW, SHORTEST, type Page } from "./song/view";
+import { DIVIDER, MIXER, pageOf, ROW, SHORTEST, type Page } from "./song/view";
 
 // A song: tracks of clips in time, and under them the devices of the chosen track, the notes of a
 // clip or the mixer. What it does is in `song/`; its blocks, in `ui/blocks/song/`, draw it.

@@ -20,6 +20,9 @@ import { lit, EDGE } from "../../control";
 export type RackProps = { page: Page; name: string };
 
 const [FADER, CELL] = [SHORTEST_FADER, theme.size.cell];
+const ROOM = 8;
+/** The panel is as tall as a card and the room above and below it. */
+export const RACK = CARD_HEIGHT + 2 * ROOM;
 /** A send's row, its name and its amount, and how many rows show before they scroll. */
 const [SEND, SEND_NAME, SEND_AMOUNT, SENDS] = [32, 64, 52, 5];
 /** The tools that take a sidechain: the rack offers what keys them. */
@@ -41,7 +44,7 @@ export const Rack = ({ page, name }: RackProps) => {
     <row w="full" h="full" fill="frame">
       <Side page={page} name={name} each={each} />
       <box key="rack" grow={1} h="full" scroll="x">
-        <row pad={[12, 8]} gap={8} align="start">
+        <row pad={[12, ROOM]} gap={8} align="start">
           {name === "master" ? <Limiter page={page} /> : each && <Devices page={page} each={each} />}
         </row>
       </box>
