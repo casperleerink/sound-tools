@@ -202,11 +202,16 @@ impl Server {
                                 plugin.send(change);
                             }
                         }
+                        let takes_notes = plugin.takes_notes();
                         self.plugin = Some(plugin);
                         let audio = Box::new(Player::new(started, self.laned()));
                         let latency = audio.latency();
                         self.give_to_audio(audio, sample_rate);
-                        Answer::Loaded { latency, notes }
+                        Answer::Loaded {
+                            latency,
+                            takes_notes,
+                            notes,
+                        }
                     }
                     Err(problem) => Answer::DidNotLoad(problem),
                 }
@@ -273,9 +278,9 @@ impl Server {
                                 for change in &pins {
                                     plugin.send(*change);
                                 }
-                                let latency = audio.latency();
+                                let ports = (audio.latency(), plugin.takes_notes());
                                 self.give_to_audio(audio, sample_rate);
-                                Some(Ok(latency))
+                                Some(Ok(ports))
                             }
                         };
                         Answer::Restarted(restarted)

@@ -9,7 +9,7 @@ import type { track } from "../track";
 import { control, type Bound } from "../ui/field";
 import { VOLUME } from "../ui/value";
 import { trackBelow } from "./clips";
-import { isRow, isStrip, lanesOf, ordered, repeatOf, rowOfKey, words, type fields, type Memory, type parts, type Song } from "./model";
+import { clipRows, isRow, isStrip, lanesOf, ordered, repeatOf, rowOfKey, words, type ClipRow, type fields, type Memory, type parts, type Song } from "./model";
 import { BAR } from "./time";
 
 /** The plane the ruler, the timeline and the lanes share across, and the heads down. */
@@ -35,22 +35,23 @@ export type Track = Extract<Seen, { tool: typeof track | typeof tape }>;
 export type Strip = Extract<Seen, { tool: typeof track | typeof tape | typeof bus }>;
 
 /** A row of the plane, from `top` and `height` tall, in rows of a track. */
-export type Row = { top: number; height: number; track: Track } & (
-  | { kind: "track" }
-  | { kind: "lane"; lane: string; target: string }
-  | { kind: "add-lane" }
+export type Row = { top: number; height: number; index: number } & (
+  | ClipRow<Track>
+  | { kind: "lane"; track: Track; lane: string; target: string }
+  | { kind: "add-lane"; track: Track }
 );
 
-/** The rows of the plane in order: each track, and under one whose lanes show, a row for each lane and one to add a lane. */
-export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes">): Row[] {
+export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes" | "noteLanes">): Row[] {
   const rows: Row[] = [];
+  const clips = clipRows(tracks, memory);
   let top = 0;
-  const add = (row: Row) => (rows.push(row), (top += row.height));
-  for (const track of tracks) {
-    add({ kind: "track", track, top, height: 1 });
-    if (!memory.lanes.includes(track.name)) continue;
-    for (const { lane, target } of lanesOf(track)) add({ kind: "lane", track, lane, target, top, height: 1 });
-    add({ kind: "add-lane", track, top, height: ADD_LANE / ROW });
+  for (const [index, row] of clips.entries()) {
+    rows.push({ ...row, index, top: top++, height: 1 });
+    const { track } = row;
+    if (clips[index + 1]?.track === track || !memory.lanes.includes(track.name)) continue;
+    for (const { lane, target } of lanesOf(track)) rows.push({ kind: "lane", track, lane, target, index, top: top++, height: 1 });
+    rows.push({ kind: "add-lane", track, index, top, height: ADD_LANE / ROW });
+    top += ADD_LANE / ROW;
   }
   return rows;
 }
@@ -58,7 +59,7 @@ export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes">):
 /** The lane rows of each track whose lanes show, a list a track. */
 export function laneGroups(rows: readonly Row[]) {
   const groups = new Map<string, Extract<Row, { kind: "lane" | "add-lane" }>[]>();
-  for (const row of rows) if (row.kind !== "track") groups.set(row.track.name, [...(groups.get(row.track.name) ?? []), row]);
+  for (const row of rows) if (row.kind === "lane" || row.kind === "add-lane") groups.set(row.track.name, [...(groups.get(row.track.name) ?? []), row]);
   return [...groups.values()];
 }
 
@@ -78,18 +79,13 @@ export function endOf(tracks: readonly Track[], repeat: { to: number } | null): 
   return Math.max(SHOWN, ...ends, repeat?.to ?? 0) + AFTER;
 }
 
-/** The track at `y` of the plane, as its index among the tracks: what the edits take as a row. -1 past the last. */
-export function trackAt(rows: readonly Row[], tracks: readonly Track[], y: number): number {
-  const row = rows.find((each) => y >= each.top && y < each.top + each.height);
-  return row ? tracks.indexOf(row.track) : y < 0 ? 0 : -1;
-}
+export const holdsClips = (row: Row) => "tool" in row;
+export const rowAt = (rows: readonly Row[], y: number) => rows.find((row) => y < row.top + row.height);
 
-/** `y` of the plane where the edits take rows: a track's row is its index on, and its lanes are the edge under it. */
-export function trackY(rows: readonly Row[], tracks: readonly Track[], y: number): number {
-  const row = rows.find((each) => y < each.top + each.height) ?? rows.at(-1);
-  if (!row) return 0;
-  const index = tracks.indexOf(row.track);
-  return row.kind === "track" ? index + Math.min(Math.max(y - row.top, 0), 1) : index + 1;
+export function trackY(rows: readonly Row[], y: number): number {
+  const row = rowAt(rows, y);
+  if (!row) return (rows.at(-1)?.index ?? -1) + 1;
+  return row.index + (holdsClips(row) ? Math.max(y - row.top, 0) : 1);
 }
 
 /** The one chosen track or return, which its head shows: of what shows below, else of the chosen clips, else beside the mixer the one the keyboard plays. */
@@ -121,8 +117,9 @@ export function pageOf(self: Drawn<ValuesOf<typeof fields>, typeof parts>, song:
 /** What every block of the song's page gets. */
 export type Page = ReturnType<typeof pageOf>;
 
-/** What a device is called, as the window offers it: a plugin by the name it was offered under (`format:id`), else its tool in words. */
-export function deviceName(catalog: readonly Offer[], { tool, state }: { tool: unknown; state: unknown }): string {
+/** The plugin's own name, even when the picker offers its other format. */
+export function deviceName(catalog: readonly Offer[], { tool, state, facts }: { tool: unknown; state: unknown; facts?: object }): string {
+  if (tool === "plugin" && facts && "name" in facts && typeof facts.name === "string") return facts.name;
   const [key, plugin] = [String(tool), (state as { plugin_id?: unknown } | undefined)?.plugin_id];
   return catalog.find((offer) => offer.key === key || (typeof plugin === "string" && offer.key.endsWith(`:${plugin}`)))?.name ?? words(key.slice(key.lastIndexOf(".") + 1));
 }

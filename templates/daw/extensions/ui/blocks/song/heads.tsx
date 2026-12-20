@@ -28,6 +28,13 @@ export const Heads = ({ page }: HeadsProps) => {
     <col w={HEAD} h="full" border="border" borderSides={[0, 1, 0, 0]}>
       <box key="heads" label="Tracks" grow={1} w="full" plane={{ y: PLANE }}>
         {rows.map((row) => (row.kind === "track" ? <Head page={page} row={row} /> : null))}
+        {rows.map((row) => row.kind === "notes" && (
+          <row key={`note-head-${row.track.name}`} label={`Notes on ${titleOf(row.track)}`} role="button" place={[0, row.top, HEAD - 1, 1]} align="center" gap={2} pad={[6, 0]} hover="fill"
+            border="border" borderSides={[0, 0, 1, 0]} onPress={() => page.edits.tracks.openPanel(row.track.name)}>
+            <icon name="piano" size={16} color={colourOf(row.track)} />
+            <text style="label" color="text-secondary">Notes</text>
+          </row>
+        ))}
         {laneGroups(rows).map((lanes) => <LaneHeads page={page} rows={lanes} />)}
         {tracks.length > 0 && (
           <row place={[0, height, HEAD - 1, 1]} pad={[1, 0]} align="center">
@@ -67,10 +74,8 @@ const kinds = (page: Page): Item[] => [
   { text: "Return track", icon: "send", onPress: () => page.edits.tracks.add("return") },
 ];
 
-/** What plays a track, as its head says under its name: its instrument, or that it plays audio. */
-function kindOf(each: Strip, catalog: readonly Offer[]): string {
-  if (each.tool === "tape") return "Audio";
-  if (each.tool === "bus") return "Return";
+function kindOf(each: Track, catalog: readonly Offer[]): string {
+  if (each.tool === "tape") return "";
   const synth = each.children.find((child) => child.name === "synth");
   return synth ? deviceName(catalog, synth) : "";
 }
@@ -89,6 +94,8 @@ const pressHead = (page: Page, name: string) => (p: Pointer) => {
 function trackMenu(page: Page, each: Strip): Item[] {
   const { song } = page;
   const items: Item[] = [{ text: "Rename", icon: "pencil", keys: song.shortcut("rename_track"), onPress: () => (page.song.memory.renaming = each.name) }];
+  const locked = song.memory.keyboard === each.name;
+  items.push({ text: locked ? "Unlock keyboard" : "Lock keyboard to this track", icon: "keyboard-music", onPress: () => page.edits.tracks.lockKeyboard(each.name) });
   if (each.tool !== "bus") {
     const shown = song.memory.lanes.includes(each.name);
     items.push({ text: shown ? "Hide automation" : "Show automation", icon: "automation", onPress: () => page.edits.lanes.show(each.name, !shown) });
@@ -133,27 +140,45 @@ const Head = ({ page, row }: { page: Page; row: Row }) => {
   const title = titleOf(each);
   const kind = kindOf(each, song.catalog);
   const chosen = chosenTrack(memory) === each.name;
+  const rec = each.tool === "tape" ? each.children.find((child) => child.tool === "recorder") : undefined;
+  const mic = rec?.tool === "recorder" && rec.state.channels.length > 0;
+  const monitoring = mic && rec.facts.monitoring;
+  const locked = memory.keyboard === each.name;
+  const notes = page.rows.some((row) => row.kind === "notes" && row.track === each);
   const [isMuted, soloed, armed, colour] = [muted(each), song.state.solo.includes(each.name), memory.armed.includes(each.name), colourOf(each)];
   const [lanes, shown, renaming] = [lanesOf(each).length, memory.lanes.includes(each.name), memory.renaming === each.name];
   const keys = [song.shortcut("rename_track"), song.shortcut("delete_track")];
   const order = tracks.map((track) => track.name).join(" ");
   const key = `track-${each.name}`;
-  return memo(`head-${each.name}`, [title, kind, chosen, isMuted, soloed, armed, colour, row.top, lanes, shown, renaming, order, ...keys, each.children], () => (
+  return memo(`head-${each.name}`, [title, kind, chosen, isMuted, soloed, armed, monitoring, locked, notes, colour, row.top, lanes, shown, renaming, order, ...keys, each.children], () => (
     <row key={key} label={`Choose ${title}`} role="tab" value={chosen} hoverGroup place={[0, live.drag(key).dy.plus(row.top), HEAD - 1, 1]} opacity={live.drag(key).active.times(-0.4).plus(1)}
       pad={[2, 0]} gap={2} align="center" fill={chosen ? "selected" : undefined} hover="fill" border="border" borderSides={[0, 0, 1, 0]}
       drag={{ y: true }} onDragEnd={(p) => { const before = trackUnder(page, p.over); if (before) page.edits.tracks.moveBefore(each.name, before); }}
       onPress={pressHead(page, each.name)}>
       <row key={`colour-${each.name}`} label={`Colour of ${title}`} role="button" w={12} h={ROW - 16} align="center" justify="center" radius="sm" hover="fill">
-        <box w={4} h={ROW - 16} radius="full" fill={colour} opacity={isMuted ? DIM : 1} />
+        <col align="center" gap={1}>
+          {monitoring && <icon name="mic" size={12} color="sound" />}
+          <box w={4} h={ROW - (monitoring ? 32 : 16)} radius="full" fill={colour} opacity={isMuted ? DIM : 1} />
+        </col>
         <MenuList id={`colour-${each.name}`} label={`Colour of ${title}`} items={colours(page, each)} w={180} />
       </row>
       <col grow={1} gap={1}>
-        <row h={24} gap={2} align="center">
-          <row grow={1} gap={2} align="center"><Name page={page} each={each} title={title} />{armed && <InputLevel path={`${each.name}/rec`} title={title} />}</row>
+        <row h={24} gap={1} align="center">
+          <row grow={1} gap={1} align="center"><Name page={page} each={each} title={title} />{(armed || monitoring) && mic && <InputLevel path={`${each.name}/rec`} title={title} />}</row>
+          <Quiet shown={locked || chosen}><Toggle id={`keyboard-${each.name}`} label={`Lock keyboard to ${title}`} icon="keyboard-music" on={locked} color="sound"
+            tip={locked ? "Unlock keyboard" : "Lock keyboard to this track"} onToggle={() => page.edits.tracks.lockKeyboard(each.name)} /></Quiet>
           {each.tool === "tape" && <Quiet shown={armed || chosen}><Toggle id={`arm-${each.name}`} label={`Arm ${title}`} on={armed} color="danger" dot tip="Arm for recording" onToggle={() => page.edits.tracks.arm(each.name)} /></Quiet>}
         </row>
         <row h={24} gap={1} align="center">
-          <row grow={1}><text style="label" color="text-muted" opacity={isMuted ? DIM : 1} truncate>{kind}</text></row>
+          {each.tool === "tape" ? (
+            <row key={`notes-${each.name}`} label={`Notes lane of ${title}`} role="switch" value={notes} grow={1} h={24} align="center" radius="md" hover="fill"
+              onPress={() => page.edits.tracks.showNotes(each.name, !notes)} actions={{ toggle: () => page.edits.tracks.showNotes(each.name, !notes) }}>
+              <icon name={notes ? "chevron-down" : "chevron-right"} size={12} color={notes ? colour : "text-muted"} />
+              <text style="label" color={notes ? "text" : "text-secondary"}>Notes</text>
+            </row>
+          ) : (
+            <row grow={1} align="center"><text style="label" color="text-muted" opacity={isMuted ? DIM : 1} truncate>{kind}</text></row>
+          )}
           <Quiet shown={shown || chosen}><Toggle id={`lanes-${each.name}`} label={`Automation of ${title}`} icon="automation" on={shown} tip={lanes > 0 ? `Automation: ${lanes}` : "Automation"} onToggle={() => page.edits.lanes.show(each.name, !shown)} /></Quiet>
           <Quiet shown={isMuted || chosen}><Toggle id={`mute-${each.name}`} label={`Mute ${title}`} text="M" on={isMuted} color="warning" tip="Mute" onToggle={() => page.edits.tracks.mute(each.name)} /></Quiet>
           <Quiet shown={soloed || chosen}><Toggle id={`solo-${each.name}`} label={`Solo ${title}`} text="S" on={soloed} color="hot" tip="Solo" onToggle={() => page.edits.tracks.solo(each.name)} /></Quiet>

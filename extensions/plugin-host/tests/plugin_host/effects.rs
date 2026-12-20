@@ -168,6 +168,9 @@ fn an_audio_only_effect_reports_nothing_about_the_pedal() {
             render.left().iter().all(|sample| *sample == DRY * 0.5),
             "{format:?}"
         );
+        let mut keys = Harness::new();
+        keys.add_track(record(format, "ignore"), played());
+        assert_eq!(peak(keys.play(BLOCK * 4).samples()), 0.0, "{format:?}");
         tell_the_plugin_to_be_audio_only(false);
     }
 }

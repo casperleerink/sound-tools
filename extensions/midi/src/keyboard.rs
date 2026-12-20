@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use sound_core::{EngineControl, GraphError, InputEndpoint, Node, OutputEndpoint, StreamTiming};
 
-use sound_notes::{Expression, Pedal};
-
-use crate::keys::{Input, Keys, Played, Report};
+use crate::keys::{Held, Input, Keys, Report};
 
 /// The name of the processor in the engine graph. Instance processors are named
 /// `<instance id>#<name>`, so a name without `#` can never collide with one.
@@ -90,13 +88,7 @@ pub struct Keyboard {
     /// the release of what was held is out of the processor before the connections go.
     wanted: Option<Vec<InputEndpoint>>,
     latency: Latency,
-    /// Where the pedal stands, as the reports have it.
-    live_pedal: Pedal,
-    /// The pitches the live input holds, one bit each, as the reports have it. It is what the
-    /// processor holds, so this side can tell whether a release is needed at all.
-    live_notes: u128,
-    /// Where the wheels stand, as the reports have it. Away from rest is held like a key.
-    live_expression: Expression,
+    held: Held,
     /// Reports that were lost. Then this side does not know what is held, and a release is
     /// sent whether the mirror says so or not.
     seen_lost_reports: u64,
@@ -117,9 +109,7 @@ impl Keyboard {
             destinations: Vec::new(),
             wanted: None,
             latency: Latency::default(),
-            live_pedal: Pedal::UP,
-            live_notes: 0,
-            live_expression: Expression::REST,
+            held: Held::default(),
             seen_lost_reports: 0,
         })
     }
@@ -160,9 +150,7 @@ impl Keyboard {
     /// Whether the live input may be holding a note, the pedal or a wheel. It is what the
     /// reports say, and "yes" whenever a report was lost, because then this side does not know.
     fn holds_anything(&self) -> bool {
-        self.live_notes != 0
-            || self.live_pedal.is_down()
-            || !self.live_expression.is_at_rest()
+        self.held != Held::default()
             || self.lost_reports.load(Ordering::Relaxed) != self.seen_lost_reports
     }
 
@@ -227,9 +215,7 @@ impl Keyboard {
             let sounded = match report {
                 Report::Sounded(sounded) => sounded,
                 Report::Released => {
-                    self.live_notes = 0;
-                    self.live_pedal = Pedal::UP;
-                    self.live_expression = Expression::REST;
+                    self.held = Held::default();
                     continue;
                 }
             };
@@ -239,17 +225,7 @@ impl Keyboard {
                 self.latency
                     .add(sound_nanos.saturating_sub(sounded.arrived.at_nanos));
             }
-            match sounded.arrived.played {
-                Played::On { pitch, .. } => self.live_notes |= 1 << pitch.number(),
-                Played::Off { pitch, .. } => self.live_notes &= !(1 << pitch.number()),
-                Played::Pedal(value) => self.live_pedal = value,
-                Played::Bend(_)
-                | Played::ModWheel(_)
-                | Played::Pressure(_)
-                | Played::Control { .. } => {
-                    self.live_expression.follow(sounded.arrived.played.event());
-                }
-            }
+            self.held.follow(sounded.arrived.played);
         }
     }
 

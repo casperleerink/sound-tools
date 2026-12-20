@@ -126,3 +126,22 @@ test("a clip without a title is called by where it plays and its track, an audio
   expect(find("clip-t00/clip")).toMatchObject({ label: "Clip at 2.2 on Track 1" });
   expect(find("clip-audio-1/voice-2")).toMatchObject({ label: "Audio clip Voice 2" });
 });
+
+test("the vocal and notes have separate selection and editing on the same track", () => {
+  const self = songOf([tapeOf("audio-1", [regionOf("voice", 0, 2), clipOf("notes-chords", 0, BAR, notes)])]);
+  opened(self);
+  const key = "clip-audio-1/notes-chords";
+  press("notes-audio-1");
+  expect(find(key)).toBeUndefined();
+  expect(find("clip-audio-1/voice")).toBeDefined();
+  press("notes-audio-1");
+  act("song", "drag", { x: 0, y: 1.2, dx: BEAT, dy: 0.6 });
+  expect(find(key)).toMatchObject({ value: true });
+  expect(find("clip-audio-1/voice")).toMatchObject({ value: false });
+  act(key, "press", { clicks: 2 });
+  press("note-0");
+  const changed = apply(self, act("song.notes_up"));
+  const children = changed.children[0]!.children;
+  expect(children.find((item) => item.tool === "timeline")?.state).toMatchObject({ notes: [{ pitch: 61 }] });
+  expect(children.find((item) => item.tool === "region")?.state).toMatchObject({ asset: "voice.wav", start: 0 });
+});

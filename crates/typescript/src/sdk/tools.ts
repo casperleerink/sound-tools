@@ -526,10 +526,10 @@ export interface Context<State, I extends Inputs = Inputs, M = unknown, K extend
   /**
    * Tells the window what the composer works on: the child at `path`, such as `"bass"` or
    * `"bass/verse"`, or nothing with `null`. The MIDI keyboard and the computer keys play the
-   * `notes` of the nearest of it and its parents that has them; `span`, in ticks, is what Export
-   * selection exports. Nothing is saved.
+   * nearest `notes` input on that path unless `keyboard` names a fixed child. `span`, in ticks,
+   * is what Export selection exports. Nothing is saved.
    */
-  select(path: string | null, options?: { span?: { from: number; to: number } }): void;
+  select(path: string | null, options?: { span?: { from: number; to: number }; keyboard?: string }): void;
   /**
    * Asks the composer `message` with the system's question, its buttons `confirm` and Cancel,
    * such as before what a stray key should not do: whether they said `confirm`.

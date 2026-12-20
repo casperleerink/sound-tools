@@ -12,6 +12,7 @@ export const bus = tool({
   children: parts,
   behaviour: (): Declaration<typeof parts> => ({
     connections: [
+      { from: { notes: "notes" }, to: { notes: "keyboard" } },
       { from: { port: "audio" }, to: { child: "chain" } },
       { from: { child: "chain" }, to: { child: "mix" } },
       { from: { child: "mix" }, to: { port: "audio" } },

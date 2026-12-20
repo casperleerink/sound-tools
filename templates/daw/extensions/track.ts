@@ -54,6 +54,7 @@ export const track = tool({
       connections: [
         ...clips,
         ...laneConnections<typeof parts>(state.automation, children),
+        { from: { notes: "notes" }, to: { notes: "keyboard" } },
         { from: { notes: "notes" }, to: { child: "rec", notes: "notes" } },
         // What the track hears, such as the keyboard while it is selected, plays its synth too.
         { from: { notes: "notes" }, to: { child: "synth", notes: "notes" } },

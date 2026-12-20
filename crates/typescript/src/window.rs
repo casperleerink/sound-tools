@@ -39,7 +39,9 @@ use crate::preferences::{Declared, Preferences, PreferencesError};
 use crate::project::{
     changes_of, control_update, every_instance, find, played, told_to_bun, watch,
 };
-use crate::recorder::{ARM, PROCESSOR as RECORDING, RECORD, RECORDER, Recorder, RecorderUpdate};
+use crate::recorder::{
+    ARM, MONITOR, PROCESSOR as RECORDING, RECORD, RECORDER, Recorder, RecorderUpdate,
+};
 use crate::timeline::{self, Timeline, TimelineUpdate};
 use crate::tools::{Choice, Field, NOTES_TAP, SOUNDING_TAP, ToolInfo, feed_child, feed_processor};
 use crate::{Extensions, FOLDER, Launched, NoteMessage, path};
@@ -161,6 +163,7 @@ pub enum Want {
     /// What the composer works on: an instance, or nothing, and a stretch of ticks.
     Select {
         instance: Option<InstanceId>,
+        keyboard: Option<InstanceId>,
         span: Option<Range<Ticks>>,
     },
     /// Show a range of the plane `key` of the view of `instance`, across and down.
@@ -1354,18 +1357,20 @@ impl Tools {
             Event::Select {
                 instance,
                 path,
+                keyboard,
                 span,
             } => {
-                let selected = match path {
-                    None => Ok(None),
-                    Some(path) => self.child_of(project, &instance, &path).map(Some),
+                let resolve = |path: Option<String>| {
+                    path.map(|path| self.child_of(project, &instance, &path))
+                        .transpose()
                 };
-                match selected {
-                    Ok(instance) => self.wants.push(Want::Select {
+                match (resolve(path), resolve(keyboard)) {
+                    (Ok(instance), Ok(keyboard)) => self.wants.push(Want::Select {
                         instance,
+                        keyboard,
                         span: span.map(|[from, to]| Ticks(from)..Ticks(to)),
                     }),
-                    Err(error) => {
+                    (Err(error), _) | (_, Err(error)) => {
                         self.tool_problem(project, &instance, &format!("it selects {error}"))
                     }
                 }
@@ -2217,8 +2222,7 @@ fn launch_on(
     (project.send::<Timeline>(id, timeline::PROCESSOR, update)).map_err(|error| error.to_string())
 }
 
-/// Turns the input `record` or `arm` of the recorder `id` on or off as `value` says, as a
-/// performer does: nothing is saved.
+/// Performs a recorder control without saving it.
 fn record_on(
     project: &mut Project,
     id: &InstanceId,
@@ -2232,14 +2236,15 @@ fn record_on(
             RecorderUpdate::Record(value > 0.0, at)
         }
         (ARM, Some(value), None) => RecorderUpdate::Arm(value > 0.0),
-        (ARM, Some(_), Some(_)) => {
-            return Err(
-                "is a recorder armed with an `at`: arming opens the input at once, so send `arm` without one".to_string(),
-            );
+        (MONITOR, Some(value), None) => RecorderUpdate::Monitor(value > 0.0),
+        (ARM | MONITOR, Some(_), Some(_)) => {
+            return Err(format!(
+                "opens the input at once, so send `{name}` without an `at`"
+            ));
         }
         _ => {
             return Err(format!(
-                "is a recorder: it takes only the number inputs `record` and `arm`, not {name:?}"
+                "is a recorder: it takes only the number inputs `record`, `arm` and `monitor`, not {name:?}"
             ));
         }
     };

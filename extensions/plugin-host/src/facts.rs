@@ -15,6 +15,7 @@ pub(crate) struct Facts {
     /// The plugin's own name; null when this computer does not have it.
     name: Option<String>,
     status: Status,
+    takes_notes: bool,
     window: Window,
     /// Its parameters in the order of their ids; empty while it does not play.
     parameters: Vec<ParameterFacts>,
@@ -119,6 +120,7 @@ impl Facts {
         Self {
             name,
             status,
+            takes_notes: plugins.takes_notes(instance),
             window,
             parameters,
             texts,

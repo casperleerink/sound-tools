@@ -125,7 +125,12 @@ impl State {
         for want in wants {
             let session = &mut self.session;
             match want {
-                Want::Select { instance, span } => {
+                Want::Select {
+                    instance,
+                    keyboard,
+                    span,
+                } => {
+                    self.incoming.keyboard = keyboard;
                     session.select(instance, span.map(|span| (span.start, span.end)));
                 }
                 Want::Show {
@@ -329,9 +334,10 @@ fn plugin_offers(plugins: &Plugins) -> Vec<Offer> {
     let found = plugin_host::one_per_plugin(scanned)
         .into_iter()
         .map(|found| {
-            let takes = match found.is_instrument() {
-                true => Takes::Notes,
-                false => Takes::Audio,
+            let takes = match (found.is_instrument(), found.is_effect()) {
+                (true, true) => Takes::Both,
+                (true, false) => Takes::Notes,
+                (false, _) => Takes::Audio,
             };
             let (id, name, format) = (found.id.clone(), found.name.clone(), found.format);
             let write: devices::Write =

@@ -1240,9 +1240,9 @@ function doers(instance: string, spec: Spec) {
 
 /** `select`: what the composer works on, a child by its path, which the window plays live notes into. */
 function selector(instance: string) {
-  return (path: string | null, { span }: { span?: { from: number; to: number } } = {}) => {
+  return (path: string | null, { span, keyboard }: { span?: { from: number; to: number }; keyboard?: string } = {}) => {
     const range = span && [wholeTick(span.from, "span from"), wholeTick(span.to, "span to")];
-    say({ type: "select", instance, path, span: range ?? null });
+    say({ type: "select", instance, path, keyboard, span: range ?? null });
   };
 }
 

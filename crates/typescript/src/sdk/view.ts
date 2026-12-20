@@ -308,8 +308,8 @@ export type Card<T extends keyof Tools | undefined = undefined, M extends object
   ctx: Context<CardState<T>, T extends keyof Tools ? InputsOfTool<T> : Inputs, Partial<M>, {}>,
 ) => Node;
 
-/** A device the window offers to put in a child, with what it takes: notes it plays, or sound it changes. */
-export type Offer = Offered & { takes: "notes" | "audio" };
+/** A device offered as an instrument, an effect, or both. */
+export type Offer = Offered & { takes: "notes" | "audio" | "both" };
 
 /** What all code of an instance gets of the view. */
 export interface ViewContext<_State, _I extends Inputs, M> {

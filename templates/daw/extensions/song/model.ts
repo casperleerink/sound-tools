@@ -12,6 +12,7 @@ export const parts = { master: "fader", limit: "limiter", quiet: "lane", "audio-
 export const fields = {
   order: list(text(), { max: 128 }),
   solo: list(text(), { max: 64 }),
+  note_sources: list({ effect: text(), from: text() }),
   sidechains: list({ effect: text(), from: text(), tap: choice({ options: ["pre_fx", "post_fx", "post_fader"], default: "post_fader" }) }, { max: 64 }),
   limit_off: boolean({ default: false }),
   sections: list({ bar: number({ min: 1, max: 100_000, integer: true }), name: text() }, { max: 256, content: true }),
@@ -27,8 +28,9 @@ export type Memory = {
   /** The chosen clips and regions, `row/name`: one selection, which the panel and the editor follow. */
   selected: string[];
   below: Below;
-  /** The track the keyboard plays and records on, and the one a key for "the track" means beside the mixer. */
   track: string | null;
+  keyboard: string | null;
+  noteLanes: Record<string, boolean>;
   /** What the window was last told the composer works on, as `publish` says it. */
   published: string | null;
   /** The tracks whose recorder has its input open. */
@@ -79,7 +81,7 @@ export type Memory = {
 export const EDITOR = 352;
 
 export const memory = (): Memory => ({
-  selected: [], below: null, track: null, published: null, armed: [], recording: null, clipboard: null, renaming: null, renamingClip: null, renamingSection: null,
+  selected: [], below: null, track: null, keyboard: null, noteLanes: {}, published: null, armed: [], recording: null, clipboard: null, renaming: null, renamingClip: null, renamingSection: null,
   mark: null, point: null, effect: null, lanes: [], tempoLane: false, returnsOpen: false, rulerMenu: { x: 0, mark: null }, repeatRange: null, snap: SNAP, editor: EDITOR, editorLarge: false, opened: false, regionMore: false,
   notes: [], rolls: {}, lane: "velocity", length: BEAT / 2, copied: null, strength: 1, swing: 0, humanized: 0,
 });
@@ -96,6 +98,7 @@ export type Child = Song["children"][number];
 
 type Rows = { tool: typeof track | typeof tape };
 type Strips = { tool: typeof track | typeof tape | typeof bus };
+export const isTape = <C extends { tool: unknown }>(child: C): child is Extract<C, { tool: typeof tape }> => child.tool === "tape";
 export const isRow = <C extends { tool: unknown }>(child: C): child is Extract<C, Rows> => child.tool === "track" || child.tool === "tape";
 export const isStrip = <C extends { tool: unknown }>(child: C): child is Extract<C, Strips> => isRow(child) || child.tool === "bus";
 
@@ -109,8 +112,16 @@ export type RowKind = { name: string; tool: "track" | "tape" };
 /** The rows of the timeline, tracks and audio tracks, in `order`. */
 export const rowsOf = (children: readonly { name: string; tool: unknown }[], order: readonly string[]): RowKind[] =>
   ordered(children.flatMap(({ name, tool }) => (tool === "track" || tool === "tape" ? [{ name, tool }] : [])), order);
-/** The tool of what a row holds: a track's clips, an audio track's regions. */
-export const itemsOf = (row: { tool: unknown }): "timeline" | "region" => (row.tool === "tape" ? "region" : "timeline");
+type Track = Extract<Child, Rows>;
+export type ClipRow<T = Track> = { track: T; kind: "track" | "notes"; tool: "region" | "timeline" };
+
+export function clipRows<T extends Track>(tracks: readonly T[], memory: Pick<Memory, "noteLanes">): ClipRow<T>[] {
+  return tracks.flatMap<ClipRow<T>>((track) => {
+    const main: ClipRow<T> = { track, kind: "track", tool: track.tool === "tape" ? "region" : "timeline" };
+    const notes = track.tool === "tape" && (memory.noteLanes[track.name] ?? track.children.some((child) => child.tool === "timeline"));
+    return notes ? [main, { track, kind: "notes", tool: "timeline" }] : [main];
+  });
+}
 
 /** The colours a track can have, in the order new tracks take them; the theme names each. */
 export const PALETTE = [

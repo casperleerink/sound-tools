@@ -9,12 +9,14 @@
 //! never used twice, and the file is created and never opened again, so nothing this program
 //! does can write over a performance.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use sound_core::{AssetError, AssetName, Assets, InvalidAssetName, Ticks};
 
 use crate::{
-    Amount, Bend, Clip, ExpressionValue, Length, Note, Pedal, PedalChange, Pitch, Point, Velocity,
-    thinned,
+    Amount, Bend, Clip, Controller, ExpressionValue, Length, Note, Pedal, PedalChange, Pitch,
+    Point, Velocity, thinned,
 };
 
 /// Where raw takes live under `assets/`.
@@ -95,6 +97,12 @@ pub enum RawEvent {
         sounded_us: u64,
         value: u8,
     },
+    Control {
+        time_us: u64,
+        sounded_us: u64,
+        controller: Controller,
+        value: u8,
+    },
     /// The key pressure, 0 to 127.
     Pressure {
         time_us: u64,
@@ -112,6 +120,7 @@ impl RawEvent {
             | Self::Pedal { time_us, .. }
             | Self::Bend { time_us, .. }
             | Self::ModWheel { time_us, .. }
+            | Self::Control { time_us, .. }
             | Self::Pressure { time_us, .. } => time_us,
         }
     }
@@ -125,6 +134,7 @@ impl RawEvent {
             | Self::Pedal { sounded_us, .. }
             | Self::Bend { sounded_us, .. }
             | Self::ModWheel { sounded_us, .. }
+            | Self::Control { sounded_us, .. }
             | Self::Pressure { sounded_us, .. } => sounded_us,
         }
     }
@@ -294,6 +304,7 @@ impl RawTake {
         let mut bend = Recorded::default();
         let mut mod_wheel = Recorded::default();
         let mut pressure = Recorded::default();
+        let mut controllers = BTreeMap::<Controller, Recorded<Amount>>::new();
         let mut pedal_value = Pedal::UP;
         if Pedal::nearest(i64::from(self.pedal_at_start)).is_down() {
             pedal_value = Pedal::nearest(i64::from(self.pedal_at_start));
@@ -345,6 +356,17 @@ impl RawTake {
                         Amount::nearest(i64::from(value)),
                     );
                 }
+                RawEvent::Control {
+                    controller, value, ..
+                } => {
+                    let lane = controllers.entry(controller).or_default();
+                    let amount = Amount::nearest(i64::from(value));
+                    if controller == Controller::SOSTENUTO {
+                        lane.push(in_clip, amount, true);
+                    } else {
+                        lane.moved(in_clip, event.sounded_us(), amount);
+                    }
+                }
                 RawEvent::Pressure { value, .. } => {
                     pressure.moved(
                         in_clip,
@@ -377,6 +399,10 @@ impl RawTake {
         clip.bend = thinned(&bend.points);
         clip.mod_wheel = thinned(&mod_wheel.points);
         clip.pressure = thinned(&pressure.points);
+        clip.controllers = controllers
+            .into_iter()
+            .map(|(controller, lane)| (controller, thinned(&lane.points)))
+            .collect();
         Some(clip)
     }
 
@@ -416,6 +442,10 @@ impl<V: ExpressionValue> Recorded<V> {
     fn moved(&mut self, tick: Ticks, sounded_us: u64, value: V) {
         let still = sounded_us.saturating_sub(self.moved_us) > STILL_US;
         self.moved_us = sounded_us;
+        self.push(tick, value, still);
+    }
+
+    fn push(&mut self, tick: Ticks, value: V, still: bool) {
         let points = &mut self.points;
         let before = points.partition_point(|point| point.tick < tick);
         points.truncate(before);

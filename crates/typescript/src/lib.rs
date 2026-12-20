@@ -46,7 +46,7 @@ use sound_core::{AgentDoc, JsonTool, Problem, Project, Registry, ToolSchema};
 use sound_notes::{Amount, Bend, Controller, NoteEvent, Pitch, Velocity};
 
 pub use behaviours::{take_declared, wait_for_behaviours};
-pub use recorder::{ARMED, HEARD, Heard, RECORDER, RecorderState};
+pub use recorder::{ARMED, HEARD, Heard, MONITOR, RECORDER, RecorderState};
 pub use timeline::timeline_state;
 pub use tools::forget_gone;
 
