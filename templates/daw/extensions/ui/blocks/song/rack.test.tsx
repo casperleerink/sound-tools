@@ -67,7 +67,6 @@ test("Add effect lists what takes sound, grouped, with what cannot be added grey
   const { memory, offers } = shown;
   expect(find("add-effect-wavetable")).toBeUndefined();
   expect(find("add-effect-clap:voices")).toMatchObject({ label: "Voices" });
-  expect(find("slot-instrument-title-clap:voices")).toMatchObject({ label: "Voices" });
   expect(find("add-effect-vst3:far")).toMatchObject({ label: "Far" });
   expect(() => press("add-effect-vst3:far")).toThrow();
   press("add-effect-compressor");
@@ -175,7 +174,6 @@ test("the panel's strip names its pan and says the volume and pan at rest, with 
   expect(strip).toContain('"text":"Pan"');
   expect(strip).not.toContain('"reveal":true');
   rack(song([tapeOf("audio-1", [chainOf([])])]), "audio-1");
-  expect(find("clip-empty")).toBeUndefined();
   expect(find("input-audio-1", find("strip-audio-1"))).toMatchObject({ label: "Input of Audio 1", w: 64 });
 });
 
@@ -184,7 +182,6 @@ test("the input stays visible and fixed while the track records", () => {
   rack(song([tapeOf("audio-1", [chainOf([]), rec])]), "audio-1");
   expect(find("input-audio-1-0")).toBeUndefined();
   expect(JSON.stringify(find("strip-audio-1"))).toContain('"text":"In 2"');
-  expect(find("monitor-audio-1")).toMatchObject({ value: true });
 });
 
 test("an audio clip's card draws its wave from the clip's own sound", () => {

@@ -90,7 +90,7 @@ impl Opened {
 
     /// The engine plays for about `frames`, the input brings what it captured meanwhile, and
     /// the window polls.
-    fn record_for(&mut self, input: &SimulatedInput, frames: u64) {
+    pub(super) fn record_for(&mut self, input: &SimulatedInput, frames: u64) {
         for _ in 0..frames.div_ceil(2_048) {
             self.render(2_048);
             input.write_until(self.engine.frames(), tone);
@@ -422,9 +422,8 @@ fn a_recorder_deleted_keeps_what_it_heard_since_the_last_poll() {
     assert_eq!(timeline["notes"][0]["pitch"], 64, "{timeline}");
 }
 
-/// A take keeps how the keys were played, not only which: the bend and the mod wheel.
 #[test]
-fn a_take_keeps_the_bend_and_the_mod_wheel() {
+fn a_take_keeps_the_wheels_and_pedals() {
     let (mut studio, input) = open_studio(false);
     studio.press("studio", "arm");
     studio.start_playing();
@@ -432,6 +431,9 @@ fn a_take_keeps_the_bend_and_the_mod_wheel() {
     studio.play_midi(60);
     studio.send_midi(Played::Bend(Bend::new(4_000).unwrap()));
     studio.send_midi(Played::ModWheel(Amount::new(64).unwrap()));
+    let midi = studio.input.midi_input().unwrap();
+    assert!(midi.read(&[0xb0, 64, 127]));
+    assert!(midi.read(&[0xb0, 66, 127]));
     studio.record_for(&input, 24_000);
     studio.press("studio", "done");
     studio.until("the notes kept", |studio| {
@@ -439,14 +441,17 @@ fn a_take_keeps_the_bend_and_the_mod_wheel() {
         !studio.made("timeline").is_empty()
     });
     let (_, timeline) = &studio.made("timeline")[0];
-    assert!(
-        !timeline["bend"].as_array().unwrap().is_empty(),
-        "{timeline}"
-    );
-    assert!(
-        !timeline["mod_wheel"].as_array().unwrap().is_empty(),
-        "{timeline}"
-    );
+    for (lane, value) in [
+        (&timeline["bend"], 4_000),
+        (&timeline["mod_wheel"], 64),
+        (&timeline["pedal"], 127),
+        (&timeline["controllers"]["66"], 127),
+    ] {
+        assert!(
+            lane.as_array().unwrap().iter().any(|p| p["value"] == value),
+            "{timeline}"
+        );
+    }
 }
 
 /// While it records, a take shows the notes it heard so far, a key still held with no end, and

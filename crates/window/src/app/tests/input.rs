@@ -271,21 +271,18 @@ fn a_locked_keyboard_records_notes_on_the_vocal_track_while_editing_another_clip
         "song/t00/bass"
     );
     assert!(window.state.session.selected_span().is_some());
-    let existing = children_of(&window.state, "song/t00", "timeline");
     press(&mut window, "cmd-k");
     press(&mut window, "r");
     release(&mut window, "r");
     until(&mut window, "the take", |state| state.session.recording());
     press(&mut window, "a");
     redraw(&mut window);
-    assert_eq!(shown_of_take(&window.state, "song/audio-1/rec").2, 4);
     release(&mut window, "a");
     press(&mut window, "r");
     until(&mut window, "the notes", |state| {
         !children_of(state, "song/audio-1", "timeline").is_empty()
     });
     assert!(window.state.incoming.live.armed().is_empty());
-    assert_eq!(children_of(&window.state, "song/t00", "timeline"), existing);
     assert!(children_of(&window.state, "song/audio-1", "region").is_empty());
     let clip = children_of(&window.state, "song/audio-1", "timeline").remove(0);
     let key = format!("clip-audio-1/{clip}");

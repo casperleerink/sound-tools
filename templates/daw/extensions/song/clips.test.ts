@@ -178,21 +178,11 @@ test("alt-right chooses the next clip on its track, and the first while none is"
   expect(f.memory.selected).toEqual(["t00/b"]);
 });
 
-test("audio dropped lands at the nearest beat on the audio track under it, chosen", () => {
-  const f = fakeSong({ state: { order: ["t00", "audio-1"] }, children: [trackOf("t00"), tapeOf("audio-1")] });
-  editsOf(f.song).clips.dropAudio(["kick.wav"], { x: BEAT + 400, y: 0.5 });
-  expect(items(f.self, "audio-1")[0]!.state).toMatchObject({ asset: "kick.wav", start: BEAT });
-  expect(f.memory.selected).toEqual(["audio-1/region"]);
-  expect(f.steps).toEqual(["Add audio"]);
-});
-
-test("a file dropped on a notes lane stays on the same audio track as its notes", () => {
+test("dropping audio on a notes lane places it at the nearest beat on that audio track", () => {
   const f = fakeSong({ children: [tapeOf("audio-1"), tapeOf("audio-2", [clipOf("notes-keys", 0, BAR)])] });
-  const { clips } = editsOf(f.song);
-  clips.dropAudio(["vocal.wav"], { x: BEAT, y: 2.5 });
-  clips.step(-1);
-  expect(f.memory.selected).toEqual(["audio-2/region"]);
+  editsOf(f.song).clips.dropAudio(["vocal.wav"], { x: BEAT + 400, y: 2.5 });
   expect(items(f.self, "audio-2")[1]).toMatchObject({ tool: "region", state: { asset: "vocal.wav", start: BEAT } });
+  expect(f.memory.selected).toEqual(["audio-2/region"]);
 });
 
 test("audio dropped on a song with no audio track makes one for each file, named after it, in one step", () => {

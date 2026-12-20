@@ -118,11 +118,16 @@ impl Opened {
                 }
             }
         }
+        let clock = self.clock();
+        self.tools.run_loops(&self.project, clock, 0.016);
+    }
+
+    pub(crate) fn clock(&mut self) -> Clock {
         let status = self.project.engine().poll().unwrap();
         let tick = status.playhead_tick;
         let tempo_map = &self.project.project_file().tempo_map;
         let at = tempo_map.time_signatures().bar_beat_of(tick);
-        let clock = Clock {
+        Clock {
             time: status.frames as f64 / f64::from(OFFLINE.sample_rate),
             transport: Transport {
                 playing: status.playing,
@@ -132,8 +137,7 @@ impl Opened {
                 bpm: tempo_map.change_at(tick).bpm.bpm(),
                 ..Transport::default()
             },
-        };
-        (self.tools).run_loops(&self.project, clock, 0.016);
+        }
     }
 
     /// Polls, and waits until Bun did all it was told. The engine plays a little first, as a
@@ -255,12 +259,12 @@ pub(crate) struct SimulatedInput {
 impl SimulatedInput {
     pub(crate) fn devices(&self) -> Devices {
         Devices {
-            open_input: Some(self.opener()),
+            open_input: Some(self.opener(48_000, 2)),
             ..Devices::default()
         }
     }
 
-    fn opener(&self) -> OpenInput {
+    pub(crate) fn opener(&self, rate: u32, channels: usize) -> OpenInput {
         let input = self.clone();
         Arc::new(move || {
             let number = input.started.fetch_add(1, Ordering::Relaxed);
@@ -272,8 +276,8 @@ impl SimulatedInput {
             if input.fails.load(Ordering::Relaxed) {
                 return Err(sound_core::DeviceError::NoInputDevice);
             }
-            let (writer, reader) = sound_core::capture(48_000, 2);
-            let (live_writer, live) = sound_core::live_input(48_000, 2);
+            let (writer, reader) = sound_core::capture(rate, channels);
+            let (live_writer, live) = sound_core::live_input(rate, channels);
             *input.writer.lock().unwrap() = Some(writer);
             *input.live.lock().unwrap() = Some(live_writer);
             input.written.store(0, Ordering::Relaxed);

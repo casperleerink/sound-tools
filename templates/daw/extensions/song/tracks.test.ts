@@ -51,17 +51,6 @@ test("a track is coloured, and deleted with the sends into it, its solo, its sid
   expect(f.steps).toEqual(["Colour a track", "Delete a track"]);
 });
 
-test("deleting a keyboard source releases the lock and leaves its listeners off even if the track name is reused", () => {
-  const effect = "audio-1/chain/fx";
-  const f = fakeSong({ state: { note_sources: [{ effect, from: "track" }, { effect: "track/chain/fx", from: "audio-1" }] }, children: [trackOf("track"), tapeOf("audio-1")] });
-  const { tracks } = editsOf(f.song);
-  tracks.lockKeyboard("track");
-  tracks.remove("track");
-  tracks.add("instrument");
-  expect(f.memory.keyboard).toBe(null);
-  expect(f.self.state.note_sources).toEqual([{ effect, from: "" }]);
-});
-
 test("a return deleted takes the lanes of the sends into it with it", () => {
   const send = { name: "send-ret-a", tool: "fader", state: { gain_db: 0 } };
   const f = fakeSong({ state: { order: ["t00"] }, children: [trackOf("t00", [send, laneOf("lane-send", [{ tick: 0, value: 0 }])], [{ lane: "lane-send", target: "send-ret-a.gain_db" }]), back("ret-a")] });
@@ -69,13 +58,18 @@ test("a return deleted takes the lanes of the sends into it with it", () => {
   expect([names(f, "t00"), named(f, "t00").state.automation]).toEqual([["mix"], []]);
 });
 
-test("delete asks first, and Cancel keeps the track", async () => {
+test("deleting a track can be cancelled and disconnects its keyboard and listeners when confirmed", async () => {
   const kept = fakeSong({ children: [trackOf("t00")] }, { answers: { confirm: false } });
   await editsOf(kept.song).tracks.askToRemove("t00");
   expect(named(kept, "t00")).toBeDefined();
-  const gone = fakeSong({ children: [trackOf("t00")] }, { answers: { confirm: true } });
-  await editsOf(gone.song).tracks.askToRemove("t00");
+  const effect = "audio-1/chain/fx";
+  const gone = fakeSong({ state: { note_sources: [{ effect, from: "t00" }] }, children: [trackOf("t00"), tapeOf("audio-1")] }, { answers: { confirm: true } });
+  const { tracks } = editsOf(gone.song);
+  tracks.lockKeyboard("t00");
+  await tracks.askToRemove("t00");
   expect(named(gone, "t00")).toBeUndefined();
+  expect(gone.memory.keyboard).toBe(null);
+  expect(gone.self.state.note_sources).toEqual([{ effect, from: "" }]);
 });
 
 test("a head dragged onto another goes before it; the keys choose the track above and move it", () => {

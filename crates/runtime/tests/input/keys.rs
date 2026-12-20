@@ -115,6 +115,8 @@ fn a_tool_the_keyboard_leaves_hears_the_end_of_the_note_it_held() {
         opened.play_on();
         opened.held("one") == 1
     });
+    assert!(opened.input.midi_input().unwrap().read(&[0x91, 60, 92]));
+    opened.play_on();
     opened.selected = Some(id("two"));
     opened.until("the end of the note in the first", |opened| {
         opened.play_on();
