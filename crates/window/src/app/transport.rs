@@ -18,12 +18,13 @@ use super::State;
 use super::keys::app_key_of;
 use crate::controls::{Control, Target};
 use crate::theme::gap;
+use crate::tree::moves_by;
 
 const TEMPO_STEP: &str = "Change the tempo";
 const SIGNATURE_STEP: &str = "Change the time signature";
 /// The action of the main tool that the Record button runs.
 const RECORD_ACTION: &str = "record";
-/// Points of a drag up per beat a minute faster; Shift is ten times finer.
+/// Points of a drag up per beat a minute faster.
 const POINTS_PER_BPM: f64 = 2.0;
 const SLOWEST: f64 = 10.0;
 const FASTEST: f64 = 1000.0;
@@ -229,12 +230,12 @@ impl State {
                 let Some(dragging) = &mut self.transport.dragging else {
                     return;
                 };
-                let fine = tx.mods().shift;
-                let per = POINTS_PER_BPM * if fine { 10.0 } else { 1.0 };
+                let by = f64::from(moves_by(tx.mods()));
+                let per = POINTS_PER_BPM / by;
                 dragging.bpm -= f64::from(d.dy - dragging.dy) / per;
                 dragging.bpm = dragging.bpm.clamp(SLOWEST, FASTEST);
                 (dragging.dy, dragging.moved) = (d.dy, true);
-                let step = if fine { 10.0 } else { 1.0 };
+                let step = if by < 1.0 { 10.0 } else { 1.0 };
                 let (at, bpm) = (dragging.at, (dragging.bpm * step).round() / step);
                 self.session.publish(&mut dragging.drag, |project, edit| {
                     project.publish(edit, tempo_changed(project, at, bpm))
@@ -580,14 +581,14 @@ fn word(state: &State, words: &'static str) -> El {
         .a11y_hidden()
 }
 
-/// The tempo: a drag up or down, finer with Shift, or a click or Enter to type it.
+/// The tempo: a drag up or down, or a click or Enter to type it.
 fn tempo(state: &State) -> El {
     let (_, bpm) = state.tempo_now();
     readout(state, "tempo", &state.transport.tempo, TEMPO_W, "text")
         .role("spinbutton")
         .label("Tempo")
         .a11y_value(bpm_text(bpm))
-        .help("Tempo: drag up or down, Shift for finer, or click to type")
+        .help("Tempo: drag up or down, Shift for faster, Alt for finer, or click to type")
         .focusable(true)
         .cursor(Cursor::ResizeRow)
         .on_drag(|s: &mut State, d: &mut rune::Drag, tx: &mut Tx| {

@@ -35,7 +35,7 @@ const moves = (axis: HandleAxis | Num): axis is HandleAxis => typeof axis === "o
 
 /**
  * A dot at a place in a display that drags one number sideways and one up, or one alone, with the
- * gesture of a knob: the sound and the curve follow the hand, Shift is finer, a double click sets
+ * gesture of a knob: the sound and the curve follow the hand, a double click sets
  * the defaults, arrows nudge its first number, and the end of a drag is one step. A number a lane
  * holds does not drag; the handle still hears a press. It shows where its numbers play, so it
  * follows its knob, a lane and an undo.
@@ -50,7 +50,7 @@ export const Handle = ({ id, label, w, h: tall, x, y, number, chosen = true, dim
   };
   const plays = Object.fromEntries([across, up].flatMap((each) => (each.plays ? [each.plays] : [])));
   const dragged = across.along || up.along
-    ? ({ ...(across.along ? { x: across.along } : {}), ...(up.along ? { y: up.along.map((d) => -d).reverse() } : {}), ...(Object.keys(plays).length > 0 ? { plays } : {}) } as Drag)
+    ? ({ ...(across.along ? { x: across.along } : {}), ...(up.along ? { y: up.along.map((d) => -d).reverse() } : {}), value: true, ...(Object.keys(plays).length > 0 ? { plays } : {}) } as Drag)
     : undefined;
   const dragEnd = ({ dx, dy }: Pointer) => set(across.end?.(dx), up.end?.(-dy));
   // The keys and an agent move its first number that drags.

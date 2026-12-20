@@ -101,15 +101,15 @@ export const RegionHandles = ({ page, itemKey: key, region, words, x, y: row, wi
       {fade(x, inX.minus(x), [0, 1, 1, k, 1, k, 1, 0], [0, 1, 0, k, 0, k, 1, k, 1, k, 0, 1], state.fade_in_ms, fadingIn.active)}
       {fade(outX, x.plus(width).minus(outX), [0, 0, 0, k, 0, k, 1, 1], [0, k, 1, k, 1, k, 1, 1, 1, 1, 0, k], state.fade_out_ms, fadingOut.active)}
       <box key={fadeIn} label={`Fade in of ${words}`} role="slider" value={state.fade_in_ms} place={[inX, y]} w={11} h={11} radius="full" fill="text" border="well"
-        drag={{ x: [-into, mostIn / msPerTick - into], plays: { [`${key}.fade_in_ms`]: inMs } }} onDragEnd={(p) => page.edits.regions.fadeIn(key, p, seconds)}>
+        drag={{ x: [-into, mostIn / msPerTick - into], value: true, plays: { [`${key}.fade_in_ms`]: inMs } }} onDragEnd={(p) => page.edits.regions.fadeIn(key, p, seconds)}>
         {pill("Fade in", inMs, "ms", fadingIn.active)}
       </box>
       <box key={fadeOut} label={`Fade out of ${words}`} role="slider" value={state.fade_out_ms} place={[outX, y]} w={11} h={11} radius="full" fill="text" border="well"
-        drag={{ x: [-(mostOut / msPerTickOut - out), out], plays: { [`${key}.fade_out_ms`]: outMs } }} onDragEnd={(p) => page.edits.regions.fadeOut(key, p, seconds)}>
+        drag={{ x: [-(mostOut / msPerTickOut - out), out], value: true, plays: { [`${key}.fade_out_ms`]: outMs } }} onDragEnd={(p) => page.edits.regions.fadeOut(key, p, seconds)}>
         {pill("Fade out", outMs, "ms", fadingOut.active)}
       </box>
       <box key={gain} label={`Gain of ${words}`} role="slider" value={state.gain_db} place={[x.plus(width.times(0.5)), y]} w={11} h={11} radius="full" fill="well" border="text" borderSides={[2, 2, 2, 2]}
-        drag={{ y: [-(GAIN[1] - state.gain_db) / DB_PER_ROW, (Math.max(state.gain_db, GAIN[0]) - GAIN[0]) / DB_PER_ROW], plays: { [`${key}.gain_db`]: db } }}
+        drag={{ y: [-(GAIN[1] - state.gain_db) / DB_PER_ROW, (Math.max(state.gain_db, GAIN[0]) - GAIN[0]) / DB_PER_ROW], value: true, plays: { [`${key}.gain_db`]: db } }}
         onDragEnd={(p) => page.edits.regions.gain(key, { dy: p.dy * DB_PER_ROW })}>
         {pill("Gain", db, "db", gaining.active)}
       </box>

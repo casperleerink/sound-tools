@@ -72,7 +72,7 @@ export const TempoLane = ({ page }: { page: Page }) => {
           const set = (by: number) => edits.marks.moveMark(mark, 0, change.bpm + by);
           return (
             <box key={key} label={first ? "Tempo at the start" : `Tempo at bar ${bar}`} role="slider" value={change.bpm} hoverGroup place={[moved.dx.plus(change.tick), moved.dy.plus(yOf(change.bpm))]} w={15} h={15}
-              drag={first ? { y: true } : { x: [1 - change.tick, null], y: true, ...dragGrid(clock.tempo_map.time_signatures, change.tick, memory.snap) }}
+              drag={first ? { y: true, value: true } : { x: [1 - change.tick, null], y: true, value: true, ...dragGrid(clock.tempo_map.time_signatures, change.tick, memory.snap) }}
               onPress={(p) => (p.right ? pointed(page, p.x, first ? null : mark) : first ? edits.marks.press({ x: 0, clicks: 1 }) : p.alt ? edits.marks.remove(mark) : edits.marks.pressMark(mark, p))}
               onDragEnd={(p) => edits.marks.moveMark(mark, first ? 0 : p.dx, p.dy === 0 ? undefined : Math.round(change.bpm - p.dy * perPoint))}
               actions={{ increment: set, decrement: (by) => set(-by) }}>

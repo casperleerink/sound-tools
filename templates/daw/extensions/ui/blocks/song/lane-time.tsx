@@ -83,7 +83,7 @@ export const LaneTime = ({ page, row }: { page: Page; row: LaneRow }) => {
 
 /**
  * The points of a lane and the line through them. In the open lane a point drags in time on the
- * snap and in value (finer with Shift), with the others chosen with it. A sloped line beside a chosen point has a
+ * snap and in value, with the others chosen with it. A sloped line beside a chosen point has a
  * handle in its middle that bends it, and a double click on it straightens it.
  */
 const Points = ({ page, row, points, open, chosen, say }: { page: Page; row: LaneRow; points: readonly AutomationPoint[]; open: boolean; chosen: readonly number[]; say: (tick: number) => string }) => {
@@ -115,7 +115,7 @@ const Points = ({ page, row, points, open, chosen, say }: { page: Page; row: Lan
         // Faint at rest, whole under the pointer. A drag stays in its bounds, so its place needs no clamp.
         return (
           <box key={key} label={`Bend the line after the point at ${say(point.tick)}`} role="slider" value={point.curve ?? 0} place={[(point.tick + next.tick) / 2, live.drag(key).dy.plus(at.y(down))]} w={DOT} h={DOT} radius="full" fill={`${colour}/35` as Color} hover={colour}
-            drag={{ y: [-down * at.tall, (1 - down) * at.tall] }} onDragEnd={(p) => lanes.bend(track, name, point.tick, at.inLane(p))} onPress={(p) => p.clicks === 2 && lanes.straighten(track, name, point.tick)} />
+            drag={{ y: [-down * at.tall, (1 - down) * at.tall], value: true }} onDragEnd={(p) => lanes.bend(track, name, point.tick, at.inLane(p))} onPress={(p) => p.clicks === 2 && lanes.straighten(track, name, point.tick)} />
         );
       })}
       {open && points.map((point) => {
@@ -190,7 +190,7 @@ const Band = ({ page, row }: { page: Page; row: LaneRow }) => {
     const step = (by: number) => page.edits.lanes.band(row.track.name, row.lane, end, { dy: -by * 0.01 });
     return (
       <box key={keys[end]} label={`${end === "low" ? "Low" : "High"} of the ${mover.tool === "lfo" ? "LFO" : "envelope"} of ${name}`} role="slider" value={mover.state[end]}
-        place={[0, end === "low" ? low : high, page.end, 0]} inset={[0, -GRAB / 2, 0, -GRAB / 2]} drag={{ y: [-down * at.tall, (1 - down) * at.tall] }} hover={`${colour}/15` as Color}
+        place={[0, end === "low" ? low : high, page.end, 0]} inset={[0, -GRAB / 2, 0, -GRAB / 2]} drag={{ y: [-down * at.tall, (1 - down) * at.tall], value: true }} hover={`${colour}/15` as Color}
         onDragEnd={(p) => page.edits.lanes.band(row.track.name, row.lane, end, at.inLane(p))} actions={{ increment: step, decrement: (by) => step(-by) }}>
         <box at={[0, GRAB / 2 - 0.75]} w="full" h={1.5} fill={colour} opacity={wave.length > 0 ? 0.5 : 1} />
       </box>
