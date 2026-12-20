@@ -5,7 +5,7 @@ import { Float, Search, Row } from "./menu";
 import type { Option } from "./segmented";
 
 /** Narrower, a select shows its value alone: the arrow would leave the value no room. */
-const ARROW = 72;
+const ARROW = 80;
 /** The narrowest list of options, so a chosen one keeps room beside its tick. */
 const MENU = 120;
 

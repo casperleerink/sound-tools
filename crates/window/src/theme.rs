@@ -47,6 +47,7 @@ pub(crate) struct Theme {
     text: HashMap<String, TextToken>,
     space: HashMap<String, f32>,
     radius: HashMap<String, f32>,
+    #[serde(deserialize_with = "layers")]
     shadow: HashMap<String, Vec<ShadowToken>>,
     /// Percents of a control's own colour laid over it under the pointer and while held.
     state: HashMap<String, f32>,
@@ -107,6 +108,25 @@ pub(crate) struct ShadowToken {
     pub(crate) y: f32,
     pub(crate) blur: f32,
     pub(crate) color: String,
+}
+
+/// A shadow's layers. A theme saved before Simple Time gave one layer alone.
+fn layers<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<HashMap<String, Vec<ShadowToken>>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Layers {
+        One(ShadowToken),
+        Many(Vec<ShadowToken>),
+    }
+    let shadows = HashMap::<String, Layers>::deserialize(from)?;
+    Ok((shadows.into_iter())
+        .map(|(name, layers)| match layers {
+            Layers::One(one) => (name, vec![one]),
+            Layers::Many(many) => (name, many),
+        })
+        .collect())
 }
 
 /// What a name no token has draws as: loud, so a wrong name shows.
@@ -309,12 +329,18 @@ impl Theme {
             Some((token, percent)) => (token, percent.parse::<f32>().ok()),
             None => (name, None),
         };
-        let hex = match token.starts_with('#') {
-            true => Some(token),
-            false => (self.color.get(token))
-                .or_else(|| self.track.get(token))
-                .map(String::as_str),
-        };
+        // A colour may name another, as a theme saved before Simple Time does: `sound` is `green`.
+        let mut hex = Some(token);
+        for _ in 0..4 {
+            match hex {
+                Some(name) if !name.starts_with('#') => {
+                    hex = (self.color.get(name))
+                        .or_else(|| self.track.get(name))
+                        .map(String::as_str)
+                }
+                _ => break,
+            }
+        }
         let colour = hex.and_then(rune::color::hex).unwrap_or(MISSING);
         percent.map_or(colour, |percent| colour.alpha(colour.a * percent / 100.0))
     }
@@ -466,5 +492,23 @@ mod tests {
         // An icon needs 3 : 1 (WCAG 1.4.11).
         let muted_on_card = contrast(c("text-muted"), card);
         assert!(muted_on_card >= 3., "{muted_on_card:.2} : 1");
+    }
+
+    /// A template saved before Simple Time keeps its own theme: it still reads, so its views
+    /// keep the tokens they name.
+    #[test]
+    fn a_theme_from_before_simple_time_still_reads() {
+        let folder = tempfile::tempdir().unwrap();
+        let extensions = folder.path().join(sound_typescript::FOLDER);
+        std::fs::create_dir_all(&extensions).unwrap();
+        std::fs::write(
+            extensions.join(sound_typescript::window::THEME),
+            include_str!("theme-before-simple-time.json"),
+        )
+        .unwrap();
+        let (theme, problem) = Theme::of(folder.path());
+        assert_eq!(problem, None);
+        assert_eq!(theme.color("sound"), rune::color::hex("#7ee0a0").unwrap());
+        assert_eq!(theme.shadow("md").len(), 1);
     }
 }
