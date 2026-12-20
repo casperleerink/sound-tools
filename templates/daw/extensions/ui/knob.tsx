@@ -121,13 +121,16 @@ const Dial = ({ at, bipolar, mark = false, size = DIAL }: { at: Live; bipolar: b
   const [scale, middle] = [size / GRID, size / 2];
   const grip = GRIP * scale;
   const angle = at.times((SWEEP * Math.PI) / 180).plus((135 * Math.PI) / 180);
-  const along = (out: number) => [angle.cos().times(out * scale).plus(middle), angle.sin().times(out * scale).plus(middle)];
+  const stroke = POINTER.stroke * scale;
+  // Round dots a point apart along the radius draw the pointer: a line of live ends would build the view again as it turns.
+  const dot = (out: number): [Live, Live] => [angle.cos().times(out * scale).plus(middle - stroke / 2), angle.sin().times(out * scale).plus(middle - stroke / 2)];
+  const dots = Array.from({ length: POINTER.to - POINTER.from + 1 }, (_, i) => POINTER.from + i);
   return (
     <box w={size} h={size}>
       <box at={[middle - grip, middle - grip]} w={2 * grip} h={2 * grip} radius="full" fill="raised" />
       <shapes at={[0, 0]} w={size} h={size} lines={[{ color: "border", width: ARC.stroke * scale, points: ARCS[size]! }]} />
       <shapes at={[0, 0]} w={size} h={size} lines={[{ color: "ink", width: ARC.stroke * scale, points: ARCS[size]! }]} trim={bipolar ? [at.min(0.5), at.max(0.5)] : [0, at]} />
-      <shapes at={[0, 0]} w={size} h={size} lines={[{ color: "ink", width: POINTER.stroke * scale, points: [...along(POINTER.from), ...along(POINTER.to)] }]} />
+      {dots.map((out) => <box at={dot(out)} w={stroke} h={stroke} radius="full" fill="ink" />)}
       {mark && <box at={[size - 5, 1]} w={4} h={4} radius="full" fill="text-secondary" />}
     </box>
   );

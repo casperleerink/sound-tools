@@ -359,7 +359,7 @@ impl Theme {
         self.state.get(name).copied().unwrap_or(0.0) / 100.0
     }
 
-    /// `edge.rest`, `edge.focus` or `edge.halo`, 0 to 1.
+    /// `edge.rest`, `edge.hover` or `edge.focus`, 0 to 1.
     pub(crate) fn edge_of(&self, name: &str) -> f32 {
         self.edge.get(name).copied().unwrap_or(0.0) / 100.0
     }
@@ -384,11 +384,6 @@ impl Theme {
     /// The line on the edge of a control under keyboard focus.
     pub(crate) fn focus_line(&self) -> Color {
         self.color("ink").alpha(self.edge_of("focus"))
-    }
-
-    /// The soft ring around that line.
-    pub(crate) fn focus_halo(&self) -> Color {
-        self.color("ink").alpha(self.edge_of("halo"))
     }
 
     /// `rows` with a quiet line between each two. The line takes a point of its own under its

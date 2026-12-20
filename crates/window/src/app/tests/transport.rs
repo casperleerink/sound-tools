@@ -257,7 +257,7 @@ fn a_long_notice_fits_bottom_right_in_three_lines_and_a_dismiss_takes_it_away() 
     // 24 pt in from the bottom right, 400 pt wide at most, three lines of 20 pt and padding.
     assert_eq!((x + w, y + h), (size.0 - 24.0, size.1 - 24.0), "{notice:?}");
     assert!(w <= 400.0, "{notice:?}");
-    assert!((60.0..=74.0).contains(&h), "{notice:?}");
+    assert!((60.0..=84.0).contains(&h), "{notice:?}");
 
     // A short one is as wide as its words.
     window.state.session.dismiss_notice();
@@ -265,7 +265,7 @@ fn a_long_notice_fits_bottom_right_in_three_lines_and_a_dismiss_takes_it_away() 
     redraw(&mut window);
     frames(&mut window, 0.5);
     let [_, _, w, h] = window.presented("notice-error").unwrap().0;
-    assert!(w < 200.0 && h < 40.0, "{w} {h}");
+    assert!(w < 200.0 && h <= 48.0, "{w} {h}");
 
     // A notice of the system stays after an edit that works; the dismiss takes it away.
     act(

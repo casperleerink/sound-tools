@@ -49,6 +49,6 @@
     ]
   },
   "state": { "hover": 8, "pressed": 14, "disabled": 40 },
-  "edge": { "rest": 12, "hover": 20, "focus": 40, "halo": 5 },
+  "edge": { "rest": 12, "hover": 20, "focus": 40 },
   "size": { "sm": 24, "md": 32, "lg": 40, "cell": 64, "row": 80, "knob": 40 }
 }

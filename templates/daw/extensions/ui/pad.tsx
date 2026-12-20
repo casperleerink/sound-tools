@@ -1,6 +1,6 @@
 import { h, live, type Dropped, type Live } from "../sdk";
 import theme from "../theme.json";
-import { EDGE, lit } from "./control";
+import { lit } from "./control";
 
 export type PadProps = {
   id: string;
@@ -29,7 +29,7 @@ export type PadProps = {
  * `chosen` is the pad whose sound the card shows.
  */
 export const Pad = ({ id, label, text, detail, pitch, path, level, sample = false, missing = false, chosen = false, w = theme.size.cell, h: tall = theme.size.cell, onPress, onDrop }: PadProps) => (
-  <box key={id} label={label} role="button" w={w} h={tall} radius="sm" fill={chosen ? "raised" : "well"} border={chosen ? undefined : EDGE} hover={lit("text")} clip onPress={onPress} {...(onDrop ? { onDrop } : {})}>
+  <box key={id} label={label} role="button" w={w} h={tall} radius="sm" fill={chosen ? "raised" : "well"} hover={lit("text")} clip onPress={onPress} {...(onDrop ? { onDrop } : {})}>
     <box at={[0, 0]} w={w} h={tall} fill="sound/24" opacity={level ?? live.feed(`sounding.${pitch}`, path)} inert />
     <text at={[8, detail === undefined ? (tall - 16) / 2 : 6]} w={w - (missing || sample ? 28 : 16)} style="value" truncate>{text ?? label}</text>
     {detail !== undefined && <text at={[8, tall - 22]} w={w - (missing || sample ? 28 : 16)} style="note" truncate>{detail}</text>}

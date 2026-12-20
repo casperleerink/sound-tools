@@ -122,7 +122,7 @@ export const Frame = ({ id, title, menu, on = true, onPower, onRemove, end, chos
     <box h={HEADER} />
     {/* One point inside the card's line, which lies under what the card holds; after its room, so a pointer finds it. */}
     <row key={`${id}-header`} label={`Choose ${title}`} role="toolbar" group inset={[1, 1, 1, null]} h={HEADER - 1} pad={[4, 0]} gap={4} align="center" justify="between"
-      {...(drag ? { drag: { ...drag, id }, onDragEnd, radius: "md", hover: lit("text") } : {})} {...(onChoose ? { onPress: onChoose } : {})}>
+      {...(drag ? { drag: { ...drag, id }, onDragEnd, radius: "lg", hover: lit("text") } : {})} {...(onChoose ? { onPress: onChoose } : {})}>
       {menu ? (
         <row key={`${id}-title`} label={menu.label} role="button" shrink h={height("sm")} pad={[8, 0]} gap={4} align="center" radius="sm" hover={lit("text")}>
           <text style="heading" color={on ? "text" : "text-muted"} truncate>{title}</text>
@@ -140,7 +140,8 @@ export const Frame = ({ id, title, menu, on = true, onPower, onRemove, end, chos
       {menu && <MenuList id={`${id}-menu`} label={menu.label} items={menu.items} notes={menu.notes} w={280} open="menu" />}
     </row>
     {/* A card taller than the rest, such as a project's own view, scrolls inside its frame. */}
-    <box h={BODY} scroll="y" opacity={on ? 1 : 0.4}>{children}</box>
+    <box h={BODY - PAD} scroll="y" opacity={on ? 1 : 0.4}>{children}</box>
+    <box h={PAD} />
   </col>
 );
 

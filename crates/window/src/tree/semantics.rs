@@ -1,11 +1,10 @@
 //! What an element is for an agent and a screen reader, and what a press, a key or a step does.
 
-use rune::{El, Key, KeyEvent, el};
+use rune::{El, Key, KeyEvent};
 use serde_json::json;
 use sound_core::InstanceId;
 
 use crate::app::State;
-use crate::theme::Theme;
 
 use super::build::is_overlay;
 use super::gesture::pointer;
@@ -32,7 +31,6 @@ pub(super) fn semantics(scope: &Scope, mut e: El, b: &BoxNode, key: Option<&str>
         return e;
     };
     e = tracked(scope, e, key);
-    e = focused(&scope.state.theme, e, b);
     let (instance, element, key) = (scope.instance.clone(), element.clone(), key.to_string());
     // What a tip says is for the keys too.
     if b.overlay_of(Opens::Hover).is_some() {
@@ -62,6 +60,7 @@ pub(super) fn semantics(scope: &Scope, mut e: El, b: &BoxNode, key: Option<&str>
             e = e.focusable(false);
         }
     }
+    e = focused(scope, e, b);
     let has = |name: &str| b.actions.iter().any(|action| action == name);
     if steps(b) {
         let (stepped, by) = (instance.clone(), element.clone());
@@ -175,22 +174,18 @@ fn role(name: &str) -> Option<&'static str> {
     .find(|known| *known == name)
 }
 
-/// Keyboard focus: a line on the control's edge and a soft ring around it. The line stands off
-/// a bright fill. Rune leaves the ring off the controls of a list, a grid or a menu; ours keep it.
-fn focused(theme: &Theme, e: El, b: &BoxNode) -> El {
-    const LINE: f32 = 1.0;
-    const RING: f32 = 3.0;
-    const GAP: f32 = 2.0;
+/// Keyboard focus: a line on the control's edge that stands off a bright fill. Rune leaves the
+/// ring off the controls of a list, a grid or a menu; ours keep it.
+fn focused(scope: &Scope, e: El, b: &BoxNode) -> El {
+    let opens = b.overlay_of(Opens::Press).is_some();
+    let pressed = (b.press || opens) && !(opens && scope.in_control);
+    let tip = b.overlay_of(Opens::Hover).is_some();
+    if !(tip || pressed || b.drag.is_some() || !b.actions.is_empty()) {
+        return e;
+    }
     let off = match b.fill.as_deref() {
-        Some("ink") => GAP,
+        Some("ink") => 2.0,
         _ => 0.0,
     };
-    let corner = (b.radius.as_deref()).and_then(|name| theme.radius(name)).unwrap_or(0.0);
-    let halo = el()
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .radius(corner)
-        .inert()
-        .a11y_hidden()
-        .focus_ring(off + LINE + RING, 0.0, theme.focus_halo());
-    e.focus_ring(LINE, off, theme.focus_line()).child(halo)
+    e.focus_ring(1.0, off, scope.state.theme.focus_line())
 }

@@ -77,10 +77,10 @@ fn an_effect_dragged_by_its_header_onto_another_goes_before_it_as_one_step() {
             .elements()
             .into_iter()
             .find(|element| element.key.as_deref() == Some(key));
-        element.map(|element| element.fill)
+        element.map(|element| element.fill.hex())
     };
-    let hover = window.state.theme.color("fill");
-    assert_eq!(fill(&window, "slot-comp-header"), Some(hover));
+    let hover = window.state.theme.color("text/8").hex();
+    assert_eq!(fill(&window, "slot-comp-header"), Some(hover.clone()));
     window.pointer_up(end.0, end.1);
     redraw(&mut window);
     assert_ne!(fill(&window, "slot-comp-header"), Some(hover));

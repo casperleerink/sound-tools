@@ -362,9 +362,14 @@ fn boxed(scope: &Scope, mut e: El, b: &BoxNode) -> El {
     if let Some(colour) = &b.hover {
         let hover = theme.color(colour);
         e = if b.press {
-            // Held, it shows more of the same, and gives way a little.
-            let held = hover.alpha((hover.a * theme.state_of("pressed") / theme.state_of("hover")).min(1.0));
-            theme.kit.interactive_with(e, hover, held).press_scale(crate::theme::PRESSED_SCALE)
+            // Held, it shows more of the same; a button, not what drags, gives way a little.
+            let held = hover
+                .alpha((hover.a * theme.state_of("pressed") / theme.state_of("hover")).min(1.0));
+            let e = theme.kit.interactive_with(e, hover, held);
+            match b.drag {
+                None => e.press_scale(crate::theme::PRESSED_SCALE),
+                Some(_) => e,
+            }
         } else {
             e.hover(hover)
         };
@@ -388,7 +393,10 @@ fn boxed(scope: &Scope, mut e: El, b: &BoxNode) -> El {
     if let Some(radius) = b.radius.as_deref().and_then(|name| theme.radius(name)) {
         e = e.radius(radius);
     }
-    for layer in (b.shadow.as_deref()).map(|name| theme.shadow(name)).unwrap_or_default() {
+    for layer in (b.shadow.as_deref())
+        .map(|name| theme.shadow(name))
+        .unwrap_or_default()
+    {
         e = e.box_shadow(layer);
     }
     let plane = b.plane.as_ref().zip(key.as_deref());
@@ -491,9 +499,9 @@ fn label(scope: &Scope, t: &TextNode) -> El {
         _ => t.text.clone(),
     };
     let style = t.style.as_deref().unwrap_or("body");
-    let mut e = text(words).font(theme.text(style)).color(
-        (t.color.as_deref()).map_or_else(|| theme.text_color(style), |c| theme.color(c)),
-    );
+    let mut e = text(words)
+        .font(theme.text(style))
+        .color((t.color.as_deref()).map_or_else(|| theme.text_color(style), |c| theme.color(c)));
     if let Some(key) = &t.key {
         e = e.key(scope.key(key));
     }

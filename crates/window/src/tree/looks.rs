@@ -537,6 +537,10 @@ fn covered(laid: &Laid) -> Vec<String> {
             }
             if paint.clips || paint.scrolls.contains(&true) {
                 rect = meet(rect, seen[frame].rect);
+                // Clipped away: nothing of it shows over the lines further out.
+                if rect[2] <= 0.0 || rect[3] <= 0.0 {
+                    break;
+                }
             }
             // Inside a plane or a placed box, where it sits is the song's, not the layout's.
             if paint.placed || paint.plane {
