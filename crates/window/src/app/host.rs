@@ -125,7 +125,12 @@ impl State {
         for want in wants {
             let session = &mut self.session;
             match want {
-                Want::Select { instance, span } => {
+                Want::Select {
+                    instance,
+                    keyboard,
+                    span,
+                } => {
+                    self.incoming.keyboard = keyboard;
                     session.select(instance, span.map(|span| (span.start, span.end)));
                 }
                 Want::Show {

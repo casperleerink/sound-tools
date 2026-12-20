@@ -12,18 +12,19 @@ import { tint } from "./regions";
  * The take that runs on `track`, from where it began to the playhead, in the row at `top`: a red border, its sound so far on an audio track, else its notes, at
  * the pitches of the track's clips.
  */
-export const Take = ({ page, track, top }: { page: Page; track: Track; top: number }) => {
+export const Take = ({ page, track, top, notes = false }: { page: Page; track: Track; top: number; notes?: boolean }) => {
   const recorder = track.children.find((child) => child.tool === "recorder");
   const from = recorder?.tool === "recorder" ? recorder.facts.taking?.from : null;
   if (from === null || from === undefined) return null;
+  if (!notes && track.tool === "tape" && recorder?.tool === "recorder" && !recorder.state.channels.length) return null;
   const path = `${track.name}/rec`;
   const colour = colourOf(track);
   // What it draws into is as long as the song: the take box shows as much as has been recorded.
   const span = Math.max(page.end - from, BAR);
   return (
-    <box key={`take-${track.name}`} label={`Recording on ${titleOf(track)}`} place={[from, top, live.playhead.minus(from).max(1), 1]} inset={[0, INSET, 0, INSET]} radius="md" fill="surface" border="danger" clip inert>
+    <box key={notes ? `note-take-${track.name}` : `take-${track.name}`} label={`Recording on ${titleOf(track)}`} place={[from, top, live.playhead.minus(from).max(1), 1]} inset={[0, INSET, 0, INSET]} radius="md" fill="surface" border="danger" clip inert>
       <text at={[8, 4]} style="label" color="danger">Recording</text>
-      {track.tool === "tape" ? (
+      {track.tool === "tape" && !notes ? (
         <shapes place={[from, top, span, 1]} inset={[0, INSET + 22, 0, INSET + 1]} units={[span, 1]} rects={[{ color: tint(colour, 60), rects: live.feed("take", path) }]} />
       ) : (
         <shapes place={[from, top, span, 1]} inset={[0, INSET + 22, 0, INSET + 1]} units={[span, pitchesOf(track)]} rects={[{ color: colour, rects: live.feed("notes", path) }]} />

@@ -70,9 +70,6 @@ const faderIn = (draft: Draft, name: string, fader: string) => {
   return mix?.tool === "fader" ? mix : undefined;
 };
 
-/**
- * The instrument track that records the keys. An audio track plays them through its effects only.
- */
 export function notesTrackOf(children: readonly { name: string; tool: unknown }[], order: readonly string[], chosen: string | null): string | null {
   const tracks = rowsOf(children, order).filter((each) => each.tool === "track");
   if (chosen !== null && children.some((child) => child.name === chosen)) return tracks.some((each) => each.name === chosen) ? chosen : null;
@@ -163,7 +160,7 @@ export const trackEdits = (song: Song) => {
       }
       return true;
     },
-    /** Shows the panel of the track or return `name` under the timeline, and gives it the keyboard. */
+    /** Shows the panel of the track or return `name` under the timeline. */
     openPanel(name: string) {
       choose(song, [], name);
       if (memory.below?.kind !== "track" || memory.below.name !== name) memory.below = { kind: "track", name };
@@ -180,6 +177,8 @@ export const trackEdits = (song: Song) => {
       update("Delete a track", (draft) => {
         draft.state.order = draft.state.order.filter((each) => each !== name);
         draft.state.solo = draft.state.solo.filter((each) => each !== name);
+        draft.state.note_sources = draft.state.note_sources.filter(({ effect }) => !effect.startsWith(`${name}/`))
+          .map((source) => source.from === name ? { ...source, from: "" } : source);
         draft.state.sidechains = draft.state.sidechains.filter(({ effect, from }) => from !== name && !effect.startsWith(`${name}/`));
         for (const each of draft.children) {
           if (each.tool !== "track" && each.tool !== "tape") continue;
@@ -191,6 +190,8 @@ export const trackEdits = (song: Song) => {
         if (at >= 0) draft.children.splice(at, 1);
       });
       if (memory.track === name) memory.track = null;
+      if (memory.keyboard === name) memory.keyboard = null;
+      delete memory.noteLanes[name];
       const below = memory.below;
       if ((below?.kind === "track" && below.name === name) || (below?.kind === "editor" && rowOfKey(below.clip) === name)) memory.below = null;
       memory.selected = memory.selected.filter((key) => rowOfKey(key) !== name);
@@ -252,11 +253,24 @@ export const trackEdits = (song: Song) => {
     limiter() {
       update(song.state.limit_off ? "Turn the limiter on" : "Turn the limiter off", (draft) => (draft.state.limit_off = !draft.state.limit_off));
     },
+    showNotes(name: string, show: boolean) {
+      memory.noteLanes[name] = show;
+      if (show) return;
+      const editing = memory.below?.kind === "editor" && rowOfKey(memory.below.clip) === name;
+      if (editing || memory.selected.some((key) => rowOfKey(key) === name && itemAt(song.children, key)?.tool === "timeline")) edits.openPanel(name);
+    },
+    lockKeyboard(name: string) {
+      memory.keyboard = memory.keyboard === name ? null : name;
+    },
     monitor(name: string, on: boolean) {
       song.send({ child: `${name}/rec` as const, number: "monitor" }, on ? 1 : 0);
     },
     /** The channels an audio track monitors and records. */
     input(name: string, channels: readonly number[]) {
+      if (channels.length === 0) {
+        edits.monitor(name, false);
+        edits.showNotes(name, true);
+      }
       update("Change input", (draft) => {
         const owner = draft.children.find((child) => child.name === name);
         const rec = owner?.tool === "tape" ? owner.children.find((child) => child.name === "rec") : undefined;
@@ -280,9 +294,11 @@ export const trackEdits = (song: Song) => {
         memory.recording = null;
         return;
       }
-      const chosen = strip(memory.track ?? "");
+      const keyboard = memory.keyboard ?? memory.track;
+      const chosen = strip(keyboard ?? "");
       if (memory.armed.length === 0 && chosen?.tool === "tape" && all.includes(chosen.name)) edits.arm(chosen.name);
-      const notes = notesTrackOf(song.children, song.state.order, memory.track);
+      if (chosen?.tool === "tape" && memory.armed.includes(chosen.name)) edits.showNotes(chosen.name, true);
+      const notes = notesTrackOf(song.children, song.state.order, keyboard);
       memory.recording = song.clock.playing ? "rolling" : { from: song.clock.tick, asked: now };
       for (const name of new Set([...memory.armed, ...(notes ? [notes] : [])])) if (all.includes(name)) record(name, true);
       song.clock.play();

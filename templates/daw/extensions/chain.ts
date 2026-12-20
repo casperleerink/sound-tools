@@ -13,7 +13,6 @@ export const chain = tool({
       const device = children.find((child) => child.name === name);
       if (!device || off.includes(name)) continue;
       connections.push({ from, to: { child: name } });
-      if (device.tool === "plugin") connections.push({ from: { notes: "notes" }, to: { child: name, notes: "notes" } });
       from = { child: name };
     }
     connections.push({ from, to: { port: "audio" } });

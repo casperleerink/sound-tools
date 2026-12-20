@@ -24,7 +24,7 @@ const [SEND, SEND_NAME, SEND_AMOUNT, SENDS] = [32, 64, 52, 5];
 /** The tools that take a sidechain: the rack offers what keys them. */
 const KEYED = new Set(["compressor", "gate", "vocoder"]);
 /** The audio track's input, each channel alone and then the pair. */
-const INPUTS = [{ text: "In 1", channels: [0] }, { text: "In 2", channels: [1] }, { text: "Both", channels: [0, 1] }];
+const INPUTS = [{ text: "In 1", channels: [0] }, { text: "In 2", channels: [1] }, { text: "Both", channels: [0, 1] }, { text: "Notes only", channels: [] }];
 
 /**
  * The panel of a track, a return or the master: its strip at the left, then its devices in their
@@ -62,6 +62,30 @@ const offered = (catalog: readonly Offer[], takes: "notes" | "audio", here: stri
     heading,
     items: offers.map((offer) => ({ key: offer.key, text: offer.name, detail: offer.detail, icon: offer.icon, ...(here === null ? {} : { checked: offer.key === here }), disabled: offer.unavailable, onPress: () => pick(offer.key) })),
   }));
+};
+
+const acceptsNotes = (device: { tool: unknown; facts?: object }) =>
+  device.tool === "plugin" && device.facts && "takes_notes" in device.facts && device.facts.takes_notes === true;
+
+const NotesFrom = ({ page, each, effect, title }: { page: Page; each: Channel; effect: string; title: string }) => {
+  const name = each.name;
+  const { song, edits } = page;
+  const from = song.state.note_sources.find((source) => source.effect === `${name}/chain/${effect}`)?.from ?? name;
+  const sources = [
+    { value: name, text: "Keyboard", detail: "Live and recorded notes on this track" },
+    ...page.tracks.filter((track) => track.name !== name).map((track) => ({ value: track.name, text: titleOf(track) })),
+    { value: "", text: "Off" },
+  ];
+  const locked = song.memory.keyboard === name;
+  return (
+    <col pad={[4, 2]} gap={2} border="border" borderSides={[0, 1, 0, 0]}>
+      <text style="label" color="text-secondary">Notes from</text>
+      <Select id={`notes-from-${effect}`} label={`Notes from (${title})`} options={sources} w={2 * CELL} menuW={248}
+        value={sources.some((source) => source.value === from) ? from : ""} onChange={(value) => edits.effects(name).notesFrom(effect, value === name ? null : value)} />
+      {from === name && <Toggle id={`lock-${effect}`} label={`Lock keyboard to ${titleOf(each)}`}
+        text={locked ? "Keyboard locked" : "Lock keyboard"} on={locked} tip="Keep playing this track when you select another" onToggle={() => edits.tracks.lockKeyboard(name)} />}
+    </col>
+  );
 };
 
 /** The instrument and the effects of a track, an audio track or a return, and Add effect. */
@@ -102,6 +126,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
         const device = chain?.children.find((child) => child.name === effect);
         const tool = String(device?.tool ?? "");
         const title = device ? deviceName(song.catalog, device) : "Effect";
+        const card = <child path={`${name}/chain/${effect}`} />;
         const moves: Item[] = order.length < 2 ? [] : [
           { key: "earlier", text: "Move earlier", icon: "arrow-left", keys: song.shortcut("effect_earlier"), disabled: at === 0 ? "" : null, onPress: () => (effects.choose(effect), effects.step(effect, -1)) },
           { key: "later", text: "Move later", icon: "arrow-right", keys: song.shortcut("effect_later"), disabled: at === order.length - 1 ? "" : null, onPress: () => (effects.choose(effect), effects.step(effect, 1)) },
@@ -112,7 +137,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
             onPower={() => effects.toggle(effect)} onRemove={() => effects.remove(effect)} onChoose={() => effects.choose(effect)}
             end={KEYED.has(tool) && <Sidechain page={page} name={name} effect={effect} title={title} />}
             drag={{ x: true }} onDragEnd={dropped(effect)}>
-            <child path={`${name}/chain/${effect}`} />
+            {device && acceptsNotes(device) ? <row><NotesFrom page={page} each={each} effect={effect} title={title} />{card}</row> : card}
           </Frame>
         );
       })}
@@ -135,7 +160,7 @@ const Devices = ({ page, each }: { page: Page; each: Channel }) => {
 const NoClip = () => (
   <Frame id="clip-empty" title="Clip">
     <col w={2 * CELL} h={CARD_HEIGHT - HEADER} pad={[4, 0]}>
-      <text style="label" color="text-secondary">Select a clip.</text>
+      <text style="label" color="text-secondary">Select audio.</text>
     </col>
   </Frame>
 );
@@ -176,7 +201,7 @@ const Side = ({ page, name, each }: { page: Page; name: string; each: Channel | 
   const { edits } = page;
   const title = each ? titleOf(each) : "Master";
   const rec = each?.tool === "tape" ? each.children.find((child) => child.name === "rec") : undefined;
-  const channels = rec?.tool === "recorder" ? rec.state.channels.join() : "";
+  const channels = rec?.tool === "recorder" ? rec.state.channels.join() : "0";
   const input = Math.max(INPUTS.findIndex((choice) => choice.channels.join() === channels), 0);
   return (
     <col key={`side-${name}`} w={HEAD} h="full" pad={[3, 2]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
@@ -185,7 +210,7 @@ const Side = ({ page, name, each }: { page: Page; name: string; each: Channel | 
           <Dot color={each && colourOf(each)} />
           <text style="heading" color="text" truncate>{title}</text>
         </row>
-        {rec?.tool === "recorder" && (
+        {rec?.tool === "recorder" && rec.state.channels.length > 0 && (
           <Toggle id={`monitor-${name}`} label={`Monitor ${title}`} text="Monitor" color="sound" on={rec.facts.monitoring}
             tip="Hear the input through the effects. Use headphones to avoid feedback." onToggle={() => edits.tracks.monitor(name, !rec.facts.monitoring)} />
         )}
@@ -194,7 +219,7 @@ const Side = ({ page, name, each }: { page: Page; name: string; each: Channel | 
         {each?.tool === "tape" && (rec?.tool === "recorder" && rec.facts.taking ? (
           <text style="label" color="text-secondary">{INPUTS[input]!.text}</text>
         ) : (
-          <Select id={`input-${name}`} label={`Input of ${title}`} options={INPUTS.map(({ text }, at) => ({ value: at, text }))} w={CELL}
+          <Select id={`input-${name}`} label={`Input of ${title}`} options={INPUTS.map(({ text }, at) => ({ value: at, text }))} w={channels ? CELL : CELL + 30} menuW={120}
             value={input} onChange={(at) => edits.tracks.input(name, INPUTS[at]!.channels)} />
         ))}
         {each?.tool === "bus" && (

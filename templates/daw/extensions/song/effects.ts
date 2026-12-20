@@ -35,6 +35,7 @@ export const effectEdits = (song: Song, name: string) => {
     });
   /** Takes the sidechain off the device `child` of the track (`synth`, `chain/eq`) and the lanes of its numbers: it goes, or another device takes its place. */
   const forget = (draft: Draft, child: string) => {
+    draft.state.note_sources = draft.state.note_sources.filter((each) => each.effect !== `${name}/${child}`);
     draft.state.sidechains = draft.state.sidechains.filter((each) => each.effect !== `${name}/${child}`);
     const row = draft.children.find((each) => each.name === name);
     if (row && isRow(row)) dropLanesOf(row, child);
@@ -42,7 +43,7 @@ export const effectEdits = (song: Song, name: string) => {
   /** Whether the device `child` has a sidechain or lanes that `forget` takes. */
   const remembered = (child: string) => {
     const row = song.children.find((each) => each.name === name);
-    return song.state.sidechains.some((each) => each.effect === `${name}/${child}`) || (row !== undefined && isRow(row) && lanesInto(row, child).length > 0);
+    return song.state.note_sources.some((each) => each.effect === `${name}/${child}`) || song.state.sidechains.some((each) => each.effect === `${name}/${child}`) || (row !== undefined && isRow(row) && lanesInto(row, child).length > 0);
   };
   const edits = {
     /** Chooses `effect`: enter on its card, its title's menu or adding it; the keys then move it. */
@@ -95,6 +96,13 @@ export const effectEdits = (song: Song, name: string) => {
       const off = chainOf(song.children, name)?.state.off.includes(effect) ?? false;
       editChain(off ? "Turn an effect on" : "Turn an effect off", (effects) => {
         effects.state.off = off ? effects.state.off.filter((each) => each !== effect) : [...effects.state.off, effect];
+      });
+    },
+    notesFrom(effect: string, from: string | null) {
+      const path = `${name}/chain/${effect}`;
+      update("Change note input", ({ state }) => {
+        const rest = state.note_sources.filter((each) => each.effect !== path);
+        state.note_sources = from === null ? rest : [...rest, { effect: path, from }];
       });
     },
     /** Keys `effect` with what the track `from` plays, or nothing: its own track before its effects, another where it was, or after its effects. */

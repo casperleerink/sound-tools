@@ -78,7 +78,7 @@ test("the chevron of Add track offers an instrument track, an audio track and a 
   const self = three();
   opened(self);
   expect(["Instrument", "Audio", "Return"].map((kind) => find(`add-track-kind-${kind} track`))).toMatchObject([{ role: "menuitem" }, { role: "menuitem" }, { role: "menuitem" }]);
-  expect(JSON.stringify(find("track-audio-1"))).toContain('"text":"Audio"');
+  expect(find("Notes lane of Audio 1")).toMatchObject({ role: "switch", value: false });
 });
 
 test("mute, solo and arm show while on or chosen; only an audio track arms", () => {

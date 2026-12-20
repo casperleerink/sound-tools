@@ -173,6 +173,7 @@ impl PluginAudio for BridgeAudio {
 
 /// The table's side.
 pub(crate) struct Bridged {
+    takes_notes: bool,
     link: Arc<Link>,
     control: UnixStream,
     child: Option<Child>,
@@ -318,6 +319,10 @@ fn waiting<'a>(
 }
 
 impl LoadedPlugin for Bridged {
+    fn takes_notes(&self) -> bool {
+        self.takes_notes
+    }
+
     fn poll(&mut self) -> Requests {
         match self.call(Request::Poll) {
             Some(Answer::Polled(requests)) => requests,
@@ -417,7 +422,8 @@ impl LoadedPlugin for Bridged {
         match self.call(request)? {
             Answer::Restarted(None) => None,
             Answer::Restarted(Some(Err(problem))) => Some(Err(problem)),
-            Answer::Restarted(Some(Ok(latency))) => {
+            Answer::Restarted(Some(Ok((latency, takes_notes)))) => {
+                self.takes_notes = takes_notes;
                 self.audio_released = false;
                 self.held = Arc::new(());
                 Some(Ok(Box::new(BridgeAudio {
@@ -586,6 +592,7 @@ pub(crate) fn open(
         block_timeout: isolation.block_timeout,
     });
     let mut bridged = Bridged {
+        takes_notes: false,
         link: link.clone(),
         control,
         child: Some(child),
@@ -618,7 +625,12 @@ pub(crate) fn open(
         return Err(crashed());
     }
     match bridged.answer(bridged.hung_loading_after) {
-        Some(Answer::Loaded { latency, notes }) => {
+        Some(Answer::Loaded {
+            latency,
+            takes_notes,
+            notes,
+        }) => {
+            bridged.takes_notes = takes_notes;
             let audio = Box::new(BridgeAudio {
                 link,
                 _held: bridged.held.clone(),

@@ -73,6 +73,7 @@ impl Request {
 pub(crate) enum Answer {
     Loaded {
         latency: u32,
+        takes_notes: bool,
         notes: Vec<PluginProblem>,
     },
     DidNotLoad(PluginProblem),
@@ -87,7 +88,7 @@ pub(crate) enum Answer {
     Shown(bool),
     /// Followed by the state as bytes when it is `Ok`.
     State(Result<(), String>),
-    Restarted(Option<Result<u32, PluginProblem>>),
+    Restarted(Option<Result<(u32, bool), PluginProblem>>),
     Released(bool),
     Quit,
     /// A request for a plugin this process does not have.

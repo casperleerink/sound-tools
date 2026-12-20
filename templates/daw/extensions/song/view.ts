@@ -9,7 +9,7 @@ import type { track } from "../track";
 import { control, type Bound } from "../ui/field";
 import { VOLUME } from "../ui/value";
 import { trackBelow } from "./clips";
-import { isRow, isStrip, lanesOf, ordered, repeatOf, rowOfKey, words, type fields, type Memory, type parts, type Song } from "./model";
+import { isRow, isStrip, lanesOf, ordered, repeatOf, rowOfKey, showsNotes, words, type fields, type Memory, type parts, type Song } from "./model";
 import { BAR } from "./time";
 
 /** The plane the ruler, the timeline and the lanes share across, and the heads down. */
@@ -37,17 +37,21 @@ export type Strip = Extract<Seen, { tool: typeof track | typeof tape | typeof bu
 /** A row of the plane, from `top` and `height` tall, in rows of a track. */
 export type Row = { top: number; height: number; track: Track } & (
   | { kind: "track" }
+  | { kind: "notes" }
   | { kind: "lane"; lane: string; target: string }
   | { kind: "add-lane" }
 );
 
 /** The rows of the plane in order: each track, and under one whose lanes show, a row for each lane and one to add a lane. */
-export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes">): Row[] {
+export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes" | "noteLanes">): Row[] {
   const rows: Row[] = [];
   let top = 0;
   const add = (row: Row) => (rows.push(row), (top += row.height));
   for (const track of tracks) {
     add({ kind: "track", track, top, height: 1 });
+    if (showsNotes(track, memory)) {
+      add({ kind: "notes", track, top, height: 1 });
+    }
     if (!memory.lanes.includes(track.name)) continue;
     for (const { lane, target } of lanesOf(track)) add({ kind: "lane", track, lane, target, top, height: 1 });
     add({ kind: "add-lane", track, top, height: ADD_LANE / ROW });
@@ -58,7 +62,7 @@ export function rowsOf(tracks: readonly Track[], memory: Pick<Memory, "lanes">):
 /** The lane rows of each track whose lanes show, a list a track. */
 export function laneGroups(rows: readonly Row[]) {
   const groups = new Map<string, Extract<Row, { kind: "lane" | "add-lane" }>[]>();
-  for (const row of rows) if (row.kind !== "track") groups.set(row.track.name, [...(groups.get(row.track.name) ?? []), row]);
+  for (const row of rows) if (row.kind === "lane" || row.kind === "add-lane") groups.set(row.track.name, [...(groups.get(row.track.name) ?? []), row]);
   return [...groups.values()];
 }
 
@@ -78,18 +82,25 @@ export function endOf(tracks: readonly Track[], repeat: { to: number } | null): 
   return Math.max(SHOWN, ...ends, repeat?.to ?? 0) + AFTER;
 }
 
-/** The track at `y` of the plane, as its index among the tracks: what the edits take as a row. -1 past the last. */
-export function trackAt(rows: readonly Row[], tracks: readonly Track[], y: number): number {
-  const row = rows.find((each) => y >= each.top && y < each.top + each.height);
-  return row ? tracks.indexOf(row.track) : y < 0 ? 0 : -1;
+export const holdsClips = (row: Row) => row.kind === "track" || row.kind === "notes";
+export const clipsOf = (row: Row) => row.kind === "track" && row.track.tool === "tape" ? "region" : "timeline";
+
+export function trackY(rows: readonly Row[], y: number): number {
+  let index = 0;
+  for (const row of rows) {
+    if (y < row.top + row.height) return holdsClips(row) ? index + Math.max(y - row.top, 0) : index;
+    if (holdsClips(row)) index++;
+  }
+  return index;
 }
 
-/** `y` of the plane where the edits take rows: a track's row is its index on, and its lanes are the edge under it. */
-export function trackY(rows: readonly Row[], tracks: readonly Track[], y: number): number {
-  const row = rows.find((each) => y < each.top + each.height) ?? rows.at(-1);
-  if (!row) return 0;
-  const index = tracks.indexOf(row.track);
-  return row.kind === "track" ? index + Math.min(Math.max(y - row.top, 0), 1) : index + 1;
+export function trackAt(rows: readonly Row[], y: number): number {
+  let index = -1;
+  for (const row of rows) {
+    if (holdsClips(row)) index++;
+    if (y < row.top + row.height) return index;
+  }
+  return -1;
 }
 
 /** The one chosen track or return, which its head shows: of what shows below, else of the chosen clips, else beside the mixer the one the keyboard plays. */

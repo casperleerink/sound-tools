@@ -8,7 +8,7 @@ type TempoMap = { time_signatures: { signature: string; bars: number }[]; tempo_
 type Piece = { tempo_map: TempoMap; sections: readonly { readonly bar: number; readonly name: string }[] };
 
 export function fakeSong(records: Records, { tick = 0, piece = {}, answers = {} }: { tick?: number; piece?: Partial<Piece>; answers?: { confirm?: boolean; render?: string | null } } = {}) {
-  let self = { state: { order: [], solo: [], sidechains: [], limit_off: false, sections: piece.sections ?? [], ...records.state }, children: structuredClone(records.children) };
+  let self = { state: { order: [], solo: [], note_sources: [], sidechains: [], limit_off: false, sections: piece.sections ?? [], ...records.state }, children: structuredClone(records.children) };
   let map: TempoMap = piece.tempo_map ?? { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 120 }] };
   const steps: string[] = [];
   const sent: [unknown, number][] = [];

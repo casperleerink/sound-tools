@@ -5,13 +5,14 @@
 use rune::Tx;
 use runtime::input::{self, Devices, Happened, Input, KeyDown, OtherApps};
 use runtime::update::{Action, Ready, Update};
-use sound_core::{OutputStream, Project, ProjectEvent};
+use sound_core::{InstanceId, OutputStream, Project, ProjectEvent};
 use sound_typescript::window::Waker;
 
 use super::State;
 
 pub(crate) struct Incoming {
     pub(crate) live: Input,
+    pub(super) keyboard: Option<InstanceId>,
     /// macOS only: elsewhere a connection from an app is a problem that says so.
     apps: Option<OtherApps>,
     /// None in a run without a window, which checks for nothing.
@@ -32,6 +33,7 @@ impl Incoming {
         let Some(output) = output else {
             return Self {
                 live: Input::new(project, Devices::default(), waker),
+                keyboard: None,
                 apps: None,
                 update: None,
                 ready: None,
@@ -48,6 +50,7 @@ impl Incoming {
             .map(|support| Update::start(&support, waker.clone()));
         Self {
             live: Input::new(project, devices, waker),
+            keyboard: None,
             apps,
             update,
             ready: None,
@@ -59,7 +62,13 @@ impl State {
     /// Takes what came in since the last frame: a finished take goes to its tool's code, what
     /// went wrong to the notice. `events` are the project's since. Whether what shows changed.
     pub(super) fn take_in(&mut self, events: &[ProjectEvent]) -> bool {
-        let selected = self.session.selected().cloned();
+        let selected = self
+            .incoming
+            .keyboard
+            .as_ref()
+            .filter(|id| self.project().tool_of(id).is_some())
+            .or_else(|| self.session.selected())
+            .cloned();
         let incoming = &mut self.incoming;
         let happened = self.session.background(|project| {
             if let Some(apps) = &mut incoming.apps {

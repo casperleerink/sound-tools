@@ -410,6 +410,7 @@ pub(crate) enum Event {
     Select {
         instance: InstanceId,
         path: Option<String>,
+        keyboard: Option<String>,
         span: Option<[u64; 2]>,
     },
     /// Code played, stopped or moved the clock.

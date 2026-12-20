@@ -371,6 +371,7 @@ pub(crate) fn load(
             plugin_id: plugin_id.clone(),
             instance,
             created_window: false,
+            takes_notes: ports.dialect.is_some(),
             values,
             waiting: BTreeMap::new(),
         }),
@@ -452,6 +453,7 @@ pub(crate) struct ClapPlugin {
     instance: PluginInstance<SoundToolsHost>,
     /// So that `create` is never called twice, which CLAP forbids.
     created_window: bool,
+    takes_notes: bool,
     values: ValuesIn,
     /// The newest value of each parameter that found the ring full. It goes at the next poll.
     waiting: BTreeMap<u32, f64>,
@@ -473,6 +475,10 @@ impl ClapPlugin {
 }
 
 impl LoadedPlugin for ClapPlugin {
+    fn takes_notes(&self) -> bool {
+        self.takes_notes
+    }
+
     fn poll(&mut self) -> Requests {
         let requested = self.instance.access_shared_handler(|shared| {
             shared.callback_requested.swap(false, Ordering::AcqRel)
@@ -587,7 +593,8 @@ impl LoadedPlugin for ClapPlugin {
                 plugin_id: self.plugin_id.clone(),
                 message,
             });
-        Some(activated.map(|(started, values, _)| {
+        Some(activated.map(|(started, values, ports)| {
+            self.takes_notes = ports.dialect.is_some();
             // `pins` was every pin as the record has it now, so nothing older is kept.
             self.values = values;
             self.waiting.clear();

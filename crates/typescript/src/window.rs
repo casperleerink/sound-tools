@@ -163,6 +163,7 @@ pub enum Want {
     /// What the composer works on: an instance, or nothing, and a stretch of ticks.
     Select {
         instance: Option<InstanceId>,
+        keyboard: Option<InstanceId>,
         span: Option<Range<Ticks>>,
     },
     /// Show a range of the plane `key` of the view of `instance`, across and down.
@@ -1356,18 +1357,20 @@ impl Tools {
             Event::Select {
                 instance,
                 path,
+                keyboard,
                 span,
             } => {
-                let selected = match path {
-                    None => Ok(None),
-                    Some(path) => self.child_of(project, &instance, &path).map(Some),
+                let resolve = |path: Option<String>| {
+                    path.map(|path| self.child_of(project, &instance, &path))
+                        .transpose()
                 };
-                match selected {
-                    Ok(instance) => self.wants.push(Want::Select {
+                match (resolve(path), resolve(keyboard)) {
+                    (Ok(instance), Ok(keyboard)) => self.wants.push(Want::Select {
                         instance,
+                        keyboard,
                         span: span.map(|[from, to]| Ticks(from)..Ticks(to)),
                     }),
-                    Err(error) => {
+                    (Err(error), _) | (_, Err(error)) => {
                         self.tool_problem(project, &instance, &format!("it selects {error}"))
                     }
                 }

@@ -12,6 +12,8 @@ use crate::window::{KeyDirection, Keystroke, WindowSize};
 
 /// One loaded plugin, seen from the main thread.
 pub(crate) trait LoadedPlugin {
+    fn takes_notes(&self) -> bool;
+
     fn poll(&mut self) -> Requests;
 
     fn save_state(&mut self) -> Result<Vec<u8>, String>;

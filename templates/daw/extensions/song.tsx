@@ -18,7 +18,7 @@ export const song = tool({
   name: "song",
   title: "Song",
   when: "You change the song page: its tracks, clips, panel or mixer",
-  doc: "Tracks of clips in time, the devices of the chosen track under them, and a mixer. Each `track` child and each audio track `audio-*` plays into the fader `master`, then its limiter `limit` unless `limit_off`; `order` is the order of the tracks, `solo` names the tracks that play alone. Each return `ret-*` plays what the sends `send-<return>` of the tracks bring into the master too. R records armed tracks and the keyboard on the chosen instrument track. On a chosen audio track the keyboard plays its effects. Each of `sidechains` keys an effect, by its path such as `t00/chain/comp`, with what a track `from` plays at `tap`. `sections` are the named parts of the piece, sorted by bar: each runs from the start of its `bar`, counted from 1, up to the next. When you move, repeat or remove the music of a section, move the later sections by as many bars. Its keys are its `actions`, in `song/keys.ts`; what they and the view change, in `song/edits.ts`.",
+  doc: "Tracks of clips in time, the devices of the chosen track under them, and a mixer. Each `track` child and each audio track `audio-*` plays into the fader `master`, then its limiter `limit` unless `limit_off`; `order` is the order of the tracks, `solo` names the tracks that play alone. Each return `ret-*` plays what the sends `send-<return>` of the tracks bring into the master too. R records armed tracks and the keyboard. Each plug-in effect hears its track's keyboard and clips unless `note_sources` names another track for it or turns notes off with an empty `from`. Each of `sidechains` keys an effect, by its path such as `t00/chain/comp`, with what a track `from` plays at `tap`. `sections` are the named parts of the piece, sorted by bar: each runs from the start of its `bar`, counted from 1, up to the next. When you move, repeat or remove the music of a section, move the later sections by as many bars. Its keys are its `actions`, in `song/keys.ts`; what they and the view change, in `song/edits.ts`.",
   state: fields,
   children: parts,
   behaviour: ({ state, children }): Declaration<typeof parts> => {
@@ -52,12 +52,28 @@ export const song = tool({
         if (back.state.pre_fader && silent) connections.push({ from: { child: "quiet", number: "value" }, to: { child: send, number: "mute" } });
       }
     }
+    for (const row of [...tracks, ...returns]) {
+      const chain = row.children.find((child) => child.tool === "chain");
+      if (chain?.tool !== "chain") continue;
+      for (const device of chain.children) {
+        if (device.tool !== "plugin" || !chain.state.order.includes(device.name) || chain.state.off.includes(device.name)) continue;
+        const effect = `${row.name}/chain/${device.name}` as const;
+        const source = state.note_sources.find((each) => each.effect === effect);
+        const from = source ? tracks.find((track) => track.name === source.from) : row;
+        if (!from) continue;
+        const to = { child: effect, notes: "notes" } as const;
+        connections.push({ from: { child: from.name, notes: "keyboard" }, to });
+        for (const clip of from.children) {
+          if (clip.tool === "timeline") connections.push({ from: { child: `${from.name}/${clip.name}` as const, notes: "notes" }, to });
+        }
+      }
+    }
     // A sidechain keys an effect with a track: what plays into its effects, what comes out of them, or what comes out of its fader.
     for (const { effect, from, tap } of state.sidechains) {
       const source = tracks.find((each) => each.name === from);
       if (!source) continue;
       const before = source.children
-        .filter((child) => source.tool === "tape" ? child.tool === "region" || child.tool === "recorder" : child.name === "synth")
+        .filter((child) => source.tool === "tape" ? child.tool === "region" || (child.tool === "recorder" && child.state.channels.length > 0) : child.name === "synth")
         .map((child) => child.name);
       for (const key of tap === "pre_fx" ? before : [tap === "post_fx" ? "chain" : "mix"]) {
         connections.push({ from: { child: `${from}/${key}` as `${string}/${string}` }, to: { child: effect as `${string}/${string}`, port: "sidechain" } });
@@ -77,6 +93,7 @@ export const song = tool({
       const first = page.tracks[0];
       if (first && memory.below === null) [memory.below, memory.track] = [{ kind: "track", name: first.name }, first.name];
     }
+    if (memory.keyboard && !page.strips.some((track) => track.name === memory.keyboard)) memory.keyboard = null;
     publish(ctx);
     const below = memory.below;
     const clip = below?.kind === "editor" && itemAt(self.children, below.clip)?.tool === "timeline" ? below.clip : null;

@@ -16,7 +16,7 @@ use sound_core::{
     Assets, Clock, EngineStatus, EventTap, Frames, InstanceId, Project, Ticks, Watch,
 };
 use sound_media::{AudioAsset, TakeOverview};
-use sound_notes::{NoteEvent, Pedal, RawEvent, RawTake};
+use sound_notes::{Amount, Controller, NoteEvent, Pedal, RawEvent, RawTake};
 use sound_typescript::window::Take;
 use sound_typescript::{ARMED, HEARD, Heard, MONITOR, RECORDER, RecorderState};
 
@@ -620,6 +620,7 @@ fn live_notes(take: &NotesTake) -> Vec<TakeNote> {
 fn all_off(notes: &[(u64, NoteEvent)]) -> Vec<NoteEvent> {
     let mut down = BTreeMap::new();
     let mut pedal = false;
+    let mut sostenuto = false;
     for (_, event) in notes {
         match event {
             NoteEvent::On { pitch, .. } => *down.entry(pitch.number()).or_insert(0) += 1,
@@ -632,6 +633,10 @@ fn all_off(notes: &[(u64, NoteEvent)]) -> Vec<NoteEvent> {
                 }
             }
             NoteEvent::Pedal(value) => pedal = value.is_down(),
+            NoteEvent::Control {
+                controller: Controller::SOSTENUTO,
+                value,
+            } => sostenuto = value.value() >= 64,
             _ => {}
         }
     }
@@ -644,6 +649,12 @@ fn all_off(notes: &[(u64, NoteEvent)]) -> Vec<NoteEvent> {
     let mut ends: Vec<NoteEvent> = offs.collect();
     if pedal {
         ends.push(NoteEvent::Pedal(Pedal::UP));
+    }
+    if sostenuto {
+        ends.push(NoteEvent::Control {
+            controller: Controller::SOSTENUTO,
+            value: Amount::NONE,
+        });
     }
     ends
 }
@@ -726,7 +737,13 @@ fn raw(event: NoteEvent, at: u64) -> Option<RawEvent> {
             sounded_us,
             value: amount.value(),
         },
-        NoteEvent::Control { .. } | NoteEvent::AllOff => return None,
+        NoteEvent::Control { controller, value } => RawEvent::Control {
+            time_us,
+            sounded_us,
+            controller,
+            value: value.value(),
+        },
+        NoteEvent::AllOff => return None,
     })
 }
 

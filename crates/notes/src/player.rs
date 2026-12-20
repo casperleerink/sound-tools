@@ -18,7 +18,8 @@ use sound_core::{
 };
 
 use crate::{
-    Amount, Expression, Launch, NoteEvent, NoteTimeline, Pattern, Pedal, Pitch, Placing, Velocity,
+    Amount, Controller, Expression, Launch, NoteEvent, NoteTimeline, Pattern, Pedal, Pitch,
+    Placing, Velocity,
 };
 
 /// How long a preview note sounds. Its off comes from the processor after this time, so no
@@ -396,7 +397,9 @@ impl NotePlayer {
                     sent_expression.follow(event);
                 }
             }
+            let mut sostenuto = false;
             for (controller, value) in timeline.controllers_at(last) {
+                sostenuto |= controller == Controller::SOSTENUTO;
                 let Some(sent) = sent_controllers.get_mut(usize::from(controller.number())) else {
                     continue;
                 };
@@ -404,6 +407,20 @@ impl NotePlayer {
                 {
                     *sent = Some(value);
                 }
+            }
+            let controller = Controller::SOSTENUTO;
+            let sent = &mut sent_controllers[usize::from(controller.number())];
+            if !sostenuto
+                && sent.is_some_and(|value| value.value() >= 64)
+                && sender.send(
+                    0,
+                    NoteEvent::Control {
+                        controller,
+                        value: Amount::NONE,
+                    },
+                )
+            {
+                *sent = None;
             }
         }
 

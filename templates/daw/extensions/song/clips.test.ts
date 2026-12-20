@@ -56,7 +56,7 @@ test("clips of two tracks paste at the playhead on the chosen track and the one 
   expect(f.steps).toEqual(["Paste clips"]);
 });
 
-test("a paste that would put a clip on an audio track changes nothing", () => {
+test("pasting notes needs the notes lane, and closing it keeps those notes out of the audio selection", () => {
   const f = fakeSong({ children: [trackOf("t00", [clipOf("c00", 0, BAR)]), tapeOf("audio-1", [regionOf("r", 0, 2)])] });
   const { clips } = editsOf(f.song);
   clips.choose(["t00/c00"]);
@@ -64,6 +64,12 @@ test("a paste that would put a clip on an audio track changes nothing", () => {
   clips.choose(["audio-1/r"]);
   clips.paste();
   expect(f.steps).toEqual([]);
+  editsOf(f.song).tracks.showNotes("audio-1", true);
+  clips.paste();
+  expect(items(f.self, "audio-1")).toMatchObject([{ name: "r" }, { name: "notes-c00", tool: "timeline" }]);
+  editsOf(f.song).tracks.showNotes("audio-1", false);
+  clips.all();
+  expect(f.memory.selected).toEqual(["audio-1/r", "t00/c00"]);
 });
 
 test("a region dragged with alt is copied and the original stays; up a row it stays on its own kind", () => {
@@ -178,6 +184,15 @@ test("audio dropped lands at the nearest beat on the audio track under it, chose
   expect(items(f.self, "audio-1")[0]!.state).toMatchObject({ asset: "kick.wav", start: BEAT });
   expect(f.memory.selected).toEqual(["audio-1/region"]);
   expect(f.steps).toEqual(["Add audio"]);
+});
+
+test("a file dropped on a notes lane stays on the same audio track as its notes", () => {
+  const f = fakeSong({ children: [tapeOf("audio-1"), tapeOf("audio-2", [clipOf("notes-keys", 0, BAR)])] });
+  const { clips } = editsOf(f.song);
+  clips.dropAudio(["vocal.wav"], { x: BEAT, y: 2.5 });
+  clips.step(-1);
+  expect(f.memory.selected).toEqual(["audio-2/region"]);
+  expect(items(f.self, "audio-2")[1]).toMatchObject({ tool: "region", state: { asset: "vocal.wav", start: BEAT } });
 });
 
 test("audio dropped on a song with no audio track makes one for each file, named after it, in one step", () => {

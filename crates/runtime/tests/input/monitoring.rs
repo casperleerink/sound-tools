@@ -112,6 +112,137 @@ fn a_monitored_audio_track_plays_the_input_and_the_live_keyboard_through_one_eff
 }
 
 #[test]
+fn an_effect_can_follow_another_tracks_clips_or_ignore_notes_and_releases_when_switched() {
+    for format in [PluginFormat::Clap, PluginFormat::Vst3] {
+        let mut song = audio_track(Devices::default(), Some(format));
+        song.press("song", "solo-audio-1");
+        song.play_midi(60);
+        assert!(song.loudest(128) > 0.5);
+        song.press("song", "notes-from-fx-t00");
+        assert_eq!(song.loudest(128), 0.0);
+        song.play_midi(62);
+        assert_eq!(song.loudest(128), 0.0);
+        song.start_playing();
+        assert!(song.loudest(256) > 0.5);
+        song.press("song", "notes-from-fx-");
+        assert_eq!(song.loudest(128), 0.0);
+        song.play_midi(64);
+        assert_eq!(song.loudest(128), 0.0);
+        song.press("song", "notes-from-fx-audio-1");
+        song.play_midi(67);
+        assert!(song.loudest(128) > 0.5);
+        assert!(
+            song.project.problems().is_empty(),
+            "{:?}",
+            song.project.problems()
+        );
+    }
+}
+
+fn record(song: &mut Opened) {
+    let status = song.project.engine().poll().unwrap();
+    let clock = Clock {
+        time: status.frames as f64 / 48_000.0,
+        transport: Transport {
+            playing: status.playing,
+            tick: status.playhead_tick.0,
+            ..Transport::default()
+        },
+    };
+    assert!(
+        song.tools
+            .action(&song.project, &id("song"), &["record".into()], clock)
+    );
+    song.tools
+        .settle(&mut song.project, &mut Vec::new())
+        .unwrap();
+}
+
+#[test]
+fn one_audio_track_keeps_the_dry_input_and_keyboard_as_independent_clips() {
+    let input = SimulatedInput::default();
+    let mut song = audio_track(input.devices(), Some(PluginFormat::Clap));
+    song.press("song", "solo-audio-1");
+    song.press("song", "monitor-audio-1");
+    song.until("the microphone", |o| !o.input.input_levels().is_empty());
+    let supply = |song: &mut Opened| {
+        input.write_until(song.engine.frames() + 2048, |_| [0.25, 0.5]);
+        song.render(2048);
+        song.poll();
+    };
+    record(&mut song);
+    for _ in 0..6 {
+        supply(&mut song);
+    }
+    assert!(song.input.is_recording());
+    let midi = song.input.midi_input().unwrap();
+    for message in [
+        [0x90, 60, 65],
+        [0xb0, 64, 127],
+        [0xb0, 66, 127],
+        [0xb0, 1, 96],
+        [0xe0, 0, 96],
+    ] {
+        assert!(midi.read(&message));
+    }
+    for _ in 0..6 {
+        supply(&mut song);
+    }
+    for message in [
+        [0x80, 60, 0],
+        [0xb0, 64, 0],
+        [0xb0, 66, 0],
+        [0xb0, 1, 0],
+        [0xe0, 0, 64],
+    ] {
+        assert!(midi.read(&message));
+    }
+    supply(&mut song);
+    record(&mut song);
+    let notes = "song/audio-1/notes-rec-take-1";
+    let audio = "song/audio-1/rec-sound-1";
+    song.until("both clips", |song| {
+        supply(song);
+        !song.record(notes).is_null() && !song.record(audio).is_null()
+    });
+    let clip = song.record(notes);
+    assert_eq!(clip["notes"].as_array().unwrap().len(), 1);
+    assert_eq!(clip["notes"][0]["pitch"], 60);
+    for (lane, value) in [
+        (&clip["pedal"], 127),
+        (&clip["controllers"]["66"], 127),
+        (&clip["mod_wheel"], 96),
+        (&clip["bend"], 4096),
+    ] {
+        assert!(
+            lane.as_array()
+                .unwrap()
+                .iter()
+                .any(|point| point["value"] == value),
+            "{clip}"
+        );
+    }
+    assert_eq!(song.record(audio)["asset"], "rec-sound-1.wav");
+    song.press("song", "monitor-audio-1");
+    song.press("song", "slot-fx-power");
+    song.until("the dry vocal", |song| {
+        song.project.engine().stop();
+        song.start_playing();
+        (song.loudest(24000) - 0.25).abs() < 0.001
+    });
+    song.press("song", "slot-fx-power");
+    song.project.engine().stop();
+    song.start_playing();
+    assert!(song.loudest(24000) > 0.5);
+    assert!(song.notices.is_empty(), "{:?}", song.notices);
+    assert!(
+        song.project.problems().is_empty(),
+        "{:?}",
+        song.project.problems()
+    );
+}
+
+#[test]
 fn a_quick_key_press_ends_at_the_effect() {
     let mut song = audio_track(Devices::default(), Some(PluginFormat::Clap));
     let midi = song.input.midi_input().unwrap();
@@ -153,21 +284,7 @@ fn punching_in_records_at_the_playhead_even_with_lookahead_downstream() {
     song.render(1024);
     let status = song.project.engine().poll().unwrap();
     assert!(status.latency > 0);
-    let clock = Clock {
-        time: status.frames as f64 / 48_000.0,
-        transport: Transport {
-            playing: true,
-            tick: status.playhead_tick.0,
-            ..Transport::default()
-        },
-    };
-    assert!(
-        song.tools
-            .action(&song.project, &id("song"), &["record".into()], clock)
-    );
-    song.tools
-        .settle(&mut song.project, &mut Vec::new())
-        .unwrap();
+    record(&mut song);
     song.render(64);
     let heard = song
         .project

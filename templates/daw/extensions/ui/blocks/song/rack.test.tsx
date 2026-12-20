@@ -20,7 +20,7 @@ const fader = (name: string, gain_db: number | "-inf") => ({ name, tool: "fader"
 const returnOf = (name: string, title: string, effects: string[] = []) =>
   ({ name, tool: "bus", state: { title, colour: "mauve", pre_fader: false }, children: [chainOf(effects), fader("mix", 0)] });
 const song = (children: unknown[], state: object = {}) =>
-  ({ name: "song", state: { order: [], solo: [], sidechains: [], limit_off: false, sections: [], ...state }, children: [...children, fader("master", 0), device("limit", "limiter")] });
+  ({ name: "song", state: { order: [], solo: [], note_sources: [], sidechains: [], limit_off: false, sections: [], ...state }, children: [...children, fader("master", 0), device("limit", "limiter")] });
 /** Track 1: the synth, then a compressor, an EQ that is off and a delay, sending into Return A. */
 const rich = (state: object = {}) =>
   song([trackOf("t00", [device("synth", "instrument.synth"), chainOf(["comp", "eq", "dly"], ["eq"], { comp: "compressor", dly: "delay" }), fader("send-ret-a", -12)]), trackOf("t01"), returnOf("ret-a", "Return A")], state);
@@ -198,4 +198,24 @@ test("a plugin's card is titled by the name it was offered under", () => {
   const plugin = { name: "far", tool: "plugin", state: { format: "vst3", plugin_id: "far" }, children: [] };
   rack(song([trackOf("t00", [{ ...chainOf([]), state: { order: ["far"], off: [] }, children: [plugin] }])]));
   expect(find("slot-far")).toMatchObject({ label: "Device Far" });
+});
+
+test("only effects with note inputs offer sources, and two copies can listen to different tracks", () => {
+  const effects = ["first", "second", "delay"];
+  const chain = {
+    ...chainOf(effects),
+    children: effects.map((name) => ({ ...device(name, "plugin"), facts: { name: "Effect", takes_notes: name !== "delay" } })),
+  };
+  const shown = rack(song([tapeOf("audio-1", [chain]), trackOf("t00"), trackOf("t01")]), "audio-1");
+  expect(find("notes-from-delay")).toBeUndefined();
+  expect(find("notes-from-first")).toMatchObject({ value: "Keyboard" });
+  press("notes-from-first-t00");
+  press("notes-from-second-t01");
+  expect(find("notes-from-first")).toMatchObject({ value: "Track 1" });
+  expect(find("notes-from-second")).toMatchObject({ value: "Track 2" });
+  press("notes-from-first-");
+  press("notes-from-second-audio-1");
+  expect(shown.self).toMatchObject({ state: { note_sources: [{ effect: "audio-1/chain/first", from: "" }] } });
+  press("slot-first-remove");
+  expect(shown.self).toMatchObject({ state: { note_sources: [] } });
 });

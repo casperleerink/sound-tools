@@ -386,6 +386,10 @@ impl Vst3Plugin {
 }
 
 impl LoadedPlugin for Vst3Plugin {
+    fn takes_notes(&self) -> bool {
+        self.takes_notes
+    }
+
     fn poll(&mut self) -> Requests {
         self.take_reports();
         // `kParamIDMappingChanged`: listed again before any values are compared, so a new

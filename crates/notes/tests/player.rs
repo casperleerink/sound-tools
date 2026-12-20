@@ -15,7 +15,7 @@ use sound_core::{
 use sound_notes::{
     Amount, Clip, Controller, Launch, Length, NO_PATTERN, Note, NoteEvent, NotePlayer,
     NotePlayerUpdate, NoteTimeline, Pattern, Pitch, Placing, PlayerWatches, Point, QUEUED_STOP,
-    Quantize, Velocity,
+    Quantize, RawEvent, RawTake, Velocity,
 };
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -585,4 +585,31 @@ fn a_controller_lane_plays_from_its_first_point_holds_after_its_clip_and_chases_
     harness.control.seek(Ticks(100));
     let before = harness.render_ticks(100);
     assert!(before.iter().all(|level| *level == 91.0));
+}
+
+#[test]
+fn a_recorded_sostenuto_steps_at_the_press_and_releases_at_the_end_of_the_clip() {
+    let take = RawTake {
+        end_us: 50_000,
+        events: vec![RawEvent::Control {
+            time_us: 12_500,
+            sounded_us: 12_500,
+            controller: Controller::SOSTENUTO,
+            value: 127,
+        }],
+        ..RawTake::default()
+    };
+    let clip = take.clip(|us| Ticks(us * 960 / 500_000)).unwrap();
+    let mut harness = Harness::new(Vec::new());
+    let timeline = NotePlayerUpdate::Timeline(Arc::new(NoteTimeline::new([&clip])));
+    harness.control.update(harness.player, timeline).unwrap();
+    harness.control.play();
+    let samples = harness.render_ticks(120);
+    let changes = level_changes(&samples);
+    assert_eq!(
+        changes.iter().map(|(_, value)| *value).collect::<Vec<_>>(),
+        [1.0, 128.0, 1.0]
+    );
+    assert!((24 * TICK - 64..=24 * TICK).contains(&changes[1].0));
+    assert!((96 * TICK - 64..=96 * TICK).contains(&changes[2].0));
 }

@@ -384,6 +384,15 @@ impl WeakPlugins {
 }
 
 impl Plugins {
+    pub(crate) fn takes_notes(&self, id: &InstanceId) -> bool {
+        self.0.table.try_borrow().is_ok_and(|table| {
+            table
+                .loaded
+                .get(id)
+                .is_some_and(|hosted| hosted.plugin.takes_notes())
+        })
+    }
+
     pub fn downgrade(&self) -> WeakPlugins {
         WeakPlugins(Rc::downgrade(&self.0))
     }
