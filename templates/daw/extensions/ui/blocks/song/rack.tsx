@@ -82,8 +82,8 @@ const NotesFrom = ({ page, each, effect, title }: { page: Page; each: Channel; e
   ];
   const locked = song.memory.keyboard === name;
   return (
-    <col pad={[4, 1]} gap={1} border="border" borderSides={[0, 1, 0, 0]}>
-      <text style="label" color="text-secondary">Notes from</text>
+    <col pad={[16, 4]} gap={4} border="border" borderSides={[0, 1, 0, 0]}>
+      <text style="caption" color="text-secondary">Notes from</text>
       <Select id={`notes-from-${effect}`} label={`Notes from (${title})`} options={sources} w={2 * CELL} menuW={248}
         value={sources.some((source) => source.value === from) ? from : ""} onChange={(value) => edits.effects(name).notesFrom(effect, value === name ? null : value)} />
       {from === name && <Toggle id={`lock-${effect}`} label={`Lock keyboard to ${titleOf(each)}`}
@@ -215,15 +215,15 @@ const Side = ({ page, name, each }: { page: Page; name: string; each: Channel | 
           <text style="heading" color="text" truncate>{title}</text>
         </row>
         {rec?.tool === "recorder" && rec.state.channels.length > 0 && (
-          <Toggle id={`monitor-${name}`} label={`Monitor ${title}`} text="Monitor" color="sound" on={rec.facts.monitoring}
+          <Toggle id={`monitor-${name}`} label={`Monitor ${title}`} text="Monitor" on={rec.facts.monitoring}
             tip="Hear the input through the effects. Use headphones to avoid feedback." onToggle={() => edits.tracks.monitor(name, !rec.facts.monitoring)} />
         )}
       </row>
       <Strip page={page} name={name} height={FADER} full>
         {each?.tool === "tape" && (rec?.tool === "recorder" && rec.facts.taking ? (
-          <text style="label" color="text-secondary">{INPUTS[input]!.text}</text>
+          <text style="caption" color="text-secondary">{INPUTS[input]!.text}</text>
         ) : (
-          <Select id={`input-${name}`} label={`Input of ${title}`} options={INPUTS.map(({ text }, at) => ({ value: at, text }))} w={channels ? CELL : CELL + 30} menuW={120}
+          <Select id={`input-${name}`} label={`Input of ${title}`} options={INPUTS.map(({ text }, at) => ({ value: at, text }))} w={channels ? CELL : CELL + 30}
             value={input} onChange={(at) => edits.tracks.input(name, INPUTS[at]!.channels)} />
         ))}
         {each?.tool === "bus" && (

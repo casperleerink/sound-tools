@@ -30,10 +30,10 @@ export const Heads = ({ page }: HeadsProps) => {
       <box key="heads" label="Tracks" grow={1} w="full" plane={{ y: PLANE }}>
         {rows.map((row) => (row.kind === "track" ? <Head page={page} row={row} /> : null))}
         {rows.map((row) => row.kind === "notes" && (
-          <row key={`note-head-${row.track.name}`} label={`Notes on ${titleOf(row.track)}`} role="button" place={[0, row.top, HEAD - 1, 1]} align="center" gap={2} pad={[6, 0]} hover="fill"
+          <row key={`note-head-${row.track.name}`} label={`Notes on ${titleOf(row.track)}`} role="button" place={[0, row.top, HEAD - 1, 1]} align="center" gap={8} pad={[24, 0]} hover={lit("text")}
             border="border" borderSides={[0, 0, 1, 0]} onPress={() => page.edits.tracks.openPanel(row.track.name)}>
             <icon name="piano" size={16} color={colourOf(row.track)} />
-            <text style="label" color="text-secondary">Notes</text>
+            <text style="caption" color="text-secondary">Notes</text>
           </row>
         ))}
         {laneGroups(rows).map((lanes) => <LaneHeads page={page} rows={lanes} />)}
@@ -175,7 +175,7 @@ const Head = ({ page, row }: { page: Page; row: Row }) => {
             <row key={`notes-${each.name}`} label={`Notes lane of ${title}`} role="switch" value={notes} grow={1} h={24} align="center" radius="md" hover={lit("text")}
               onPress={() => page.edits.tracks.showNotes(each.name, !notes)} actions={{ toggle: () => page.edits.tracks.showNotes(each.name, !notes) }}>
               <icon name={notes ? "chevron-down" : "chevron-right"} size={12} color={notes ? colour : "text-muted"} />
-              <text style="label" color={notes ? "text" : "text-secondary"}>Notes</text>
+              <text style="caption" color={notes ? "text" : "text-secondary"}>Notes</text>
             </row>
           ) : (
             <row grow={1} align="center"><text style="caption" color="text-muted" opacity={isMuted ? DIM : 1} truncate>{kind}</text></row>
