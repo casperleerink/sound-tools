@@ -31,7 +31,7 @@ export const ExpressionLane = ({ roll, lane }: { roll: Roll; lane: PointLane }) 
         const drag = live.drag(`point-${index}`);
         return (
           <box key={`point-${index}`} label={`Point ${index + 1} of ${name}`} role="button" value={point.value} place={[drag.dx.plus(point.at), drag.dy.plus(heights[index]!)]} w={10} h={10} radius="full" fill="text" border={roll.colour}
-            drag={{ x: true, y: [-heights[index]!, 1 - heights[index]!], ...dragGrid(roll.runs, roll.state.start + point.at, snap, [0, heights[index]!]) }}
+            drag={{ x: true, y: [-heights[index]!, 1 - heights[index]!], value: true, ...dragGrid(roll.runs, roll.state.start + point.at, snap, [0, heights[index]!]) }}
             onPress={(p) => p.alt && roll.edits.removePoint(lane, point.at)} onDragEnd={(p) => roll.edits.movePoint(lane, point.at, p)} />
         );
       })}

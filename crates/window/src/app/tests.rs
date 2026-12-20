@@ -1375,7 +1375,7 @@ export const kit = tool({
   view: (self, { update }) => (
     <row gap={8}>
       <box key="step" label="Step" w={24} h={48} fill="text/8" onPress={() => update("Step", (draft) => void (draft.state.on = !draft.state.on))}
-        drag={{ y: [-40, 40] }} onDragEnd={({ dy }) => update("Velocity", (draft) => void (draft.state.velocity = 0.5 - dy / 80))} />
+        drag={{ y: [-40, 40], value: true }} onDragEnd={({ dy }) => update("Velocity", (draft) => void (draft.state.velocity = 0.5 - dy / 80))} />
       <box key="open" label="Open" w={24} h={24} fill="text/8">
         <col overlay={{ open: "press" }} role="menu" group w={80} fill="raised">
           <box key="first" label="First" w={80} h={24} onPress={() => update("Pick", (draft) => void (draft.state.picked = 2))} />
@@ -1629,20 +1629,30 @@ fn a_row_with_a_menu_in_it_keeps_its_keys_and_tab_reaches_the_menu() {
 }
 
 #[test]
-fn a_drag_with_shift_held_moves_a_tenth_as_far() {
-    let (_scratch, mut window) = kit();
-    let start = window.find("t00/chain/kit:step").unwrap();
-    window.physical_input(rune::PhysicalInput::Modifiers(rune::Mods {
+fn a_value_drags_a_tenth_as_far_with_alt_and_ten_times_with_shift() {
+    let dragged = |mods: rune::Mods, by: f32| {
+        let (_scratch, mut window) = kit();
+        let start = window.find("t00/chain/kit:step").unwrap();
+        window.physical_input(rune::PhysicalInput::Modifiers(mods));
+        window.pointer_down(start.0, start.1);
+        window.frame(1.0 / 60.0);
+        let end = travel(&mut window, start, (0.0, by), 10);
+        window.pointer_up(end.0, end.1);
+        redraw(&mut window);
+        kit_record(&window.state)["velocity"].as_f64().unwrap()
+    };
+    let alt = rune::Mods {
+        alt: true,
+        ..rune::Mods::default()
+    };
+    let shift = rune::Mods {
         shift: true,
         ..rune::Mods::default()
-    }));
-    window.pointer_down(start.0, start.1);
-    window.frame(1.0 / 60.0);
-    let end = travel(&mut window, start, (0.0, -2.0), 10);
-    window.pointer_up(end.0, end.1);
-    redraw(&mut window);
-    let velocity = kit_record(&window.state)["velocity"].as_f64().unwrap();
-    assert!((velocity - 0.525).abs() < 1e-6, "{velocity}");
+    };
+    // 20 points up, 2 with Alt; 3.75 up, 37.5 with Shift. 80 points is the whole velocity.
+    assert!((dragged(alt, -2.0) - 0.525).abs() < 1e-6);
+    assert!((dragged(shift, -0.375) - 0.96875).abs() < 1e-6);
+    assert!((dragged(rune::Mods { shift: true, ..alt }, -2.0) - 0.525).abs() < 1e-6);
 }
 
 #[test]

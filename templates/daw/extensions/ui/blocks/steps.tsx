@@ -20,7 +20,7 @@ export const StepRow = ({ id, label, steps, ticks = 240, onToggle, onVelocity }:
         return (
           <box key={key} label={`${label} step ${i + 1}`} role="gridcell" value={step.on} w={STEP} h={H} radius="sm" fill={step.on ? "ink" : "raised"} hover={lit(step.on ? "on-ink" : "text")} border={i % 4 === 0 ? EDGE : undefined} clip
             onPress={() => onToggle(i)} actions={{ toggle: () => onToggle(i), set: (to) => onVelocity(i, Math.min(Math.max(to, 0), 1)) }}
-            drag={{ y: [-(1 - step.velocity) * TRAVEL, step.velocity * TRAVEL] }} onDragEnd={({ dy }) => onVelocity(i, Math.min(Math.max(step.velocity - dy / TRAVEL, 0), 1))}>
+            drag={{ y: [-(1 - step.velocity) * TRAVEL, step.velocity * TRAVEL], value: true }} onDragEnd={({ dy }) => onVelocity(i, Math.min(Math.max(step.velocity - dy / TRAVEL, 0), 1))}>
             {step.on && <box at={[4, velocity.times(-(H - 8)).plus(H - 6)]} w={STEP - 8} h={2} radius="full" fill="on-ink" />}
             <box at={[0, H - 2]} w={STEP} h={2} fill="sound" opacity={now.eq(i).times(live.playing)} inert />
           </box>

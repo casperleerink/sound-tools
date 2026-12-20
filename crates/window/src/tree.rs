@@ -30,7 +30,7 @@ mod shapes;
 
 pub(crate) use build::{bound, code_failed, enterable, keyed, view};
 pub(crate) use field::{Fields, follow_fields};
-pub(crate) use gesture::{Gesture, Pointer, cancel_gesture};
+pub(crate) use gesture::{Gesture, Pointer, cancel_gesture, moves_by};
 pub(crate) use icon::{Icons, report_missing};
 pub(crate) use overlay::overlays;
 pub(crate) use plane::{MISPLACED, Planes};
@@ -272,6 +272,8 @@ pub(crate) struct DragSpec {
     pub(crate) id: Option<String>,
     /// The numbers of the record it plays while it is held, by path.
     pub(crate) plays: Option<HashMap<String, Num>>,
+    /// It changes a value: Shift and Alt change how far it moves.
+    pub(crate) value: bool,
 }
 
 #[derive(Deserialize)]
@@ -283,6 +285,7 @@ struct DragWire {
     from: Option<[f32; 2]>,
     id: Option<String>,
     plays: Option<HashMap<String, Num>>,
+    value: Option<bool>,
 }
 
 impl TryFrom<DragWire> for DragSpec {
@@ -299,6 +302,7 @@ impl TryFrom<DragWire> for DragSpec {
             from: wire.from,
             id: wire.id,
             plays: wire.plays,
+            value: wire.value.unwrap_or_default(),
         })
     }
 }

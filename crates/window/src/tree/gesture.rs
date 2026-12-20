@@ -66,15 +66,22 @@ impl DragSpec {
 
 /// How far the pointer travels before a press is a drag, in points: a drag never also presses.
 const DRAG_SLOP: f32 = 3.0;
-/// How much of the pointer's travel a drag moves with Shift held.
-const FINE: f32 = 0.1;
+/// How much of the pointer's travel a drag of a value moves, as Simple Time's: Alt fine, else
+/// Shift coarse.
+pub(crate) fn moves_by(mods: rune::Mods) -> f32 {
+    match (mods.alt, mods.shift) {
+        (true, _) => 0.1,
+        (false, true) => 10.0,
+        (false, false) => 1.0,
+    }
+}
 
 /// A press on an element that may become a drag.
 pub(crate) struct Gesture {
     pub(super) key: String,
     drag: Option<Dragging>,
-    /// Where the pointer was from the press, and how far it moved the element, in points: with
-    /// Shift held, [`FINE`] as far.
+    /// Where the pointer was from the press, and how far it moved the element, in points: for a
+    /// value, [`moves_by`] as far.
     last: [f32; 2],
     moved: [f32; 2],
     /// It went past the slop: a drag, and no press.
@@ -101,8 +108,9 @@ impl Gesture {
             .map(|drag| drag.id.as_str())
     }
 
-    fn follow(&mut self, d: &rune::Drag, fine: bool) {
-        let by = if fine { FINE } else { 1.0 };
+    fn follow(&mut self, d: &rune::Drag, mods: rune::Mods) {
+        let value = (self.drag.as_ref()).is_some_and(|drag| drag.spec.value);
+        let by = if value { moves_by(mods) } else { 1.0 };
         self.moved[0] += (d.dx - self.last[0]) * by;
         self.moved[1] += (d.dy - self.last[1]) * by;
         self.last = [d.dx, d.dy];
@@ -201,7 +209,7 @@ pub(super) fn pointer(scope: &Scope, mut e: El, b: &BoxNode, key: &str, press: &
                     else {
                         return;
                     };
-                    gesture.follow(d, mods.shift);
+                    gesture.follow(d, mods);
                     // An element dragged to another, not a control the sound follows.
                     if gesture.far && moves_element {
                         let (press, plane) = (press.clone(), plane.clone());

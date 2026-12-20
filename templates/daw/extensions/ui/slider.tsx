@@ -6,9 +6,9 @@ import { fitted, liveTravelled, liveValueAt, stepped, travelled, valueAt, type R
 const [RAIL, GRIP, ACROSS, MARK] = [2, 12, 24, 12];
 
 /**
- * A value along a rail `w` points long, for a page rather than a card: drag the grip (with
- * Shift, ten times finer), arrows step it; the sound of `path` follows the drag. The rail is ink
- * up to the value. While a lane plays into it, `held`, it shows that, and a tip says why.
+ * A value along a rail `w` points long, for a page rather than a card: drag the grip, arrows
+ * step it; the sound of `path` follows the drag. The rail is ink up to the value. While a lane
+ * plays into it, `held`, it shows that, and a tip says why.
  */
 export const Slider = ({ id, path, label, value, w, held, onChange, ...range }: Range & { id: string; path?: string; label: string; value: number; w: number; held?: Live; onChange: (value: number) => void }) => {
   const travel = w - GRIP;
@@ -24,7 +24,7 @@ export const Slider = ({ id, path, label, value, w, held, onChange, ...range }: 
       <box at={[GRIP / 2, rail]} w={travel} h={RAIL} radius="full" fill="border" />
       <box at={[GRIP / 2, rail]} w={dragged} h={RAIL} radius="full" fill="ink" />
       <row key={id} label={label} role="slider" value={held ?? value} at={[dragged, 0]} w={GRIP} h={ACROSS} align="center" justify="center" radius="full" fill="raised"
-        drag={{ x: [-x, travel - x], ...plays }} onDragEnd={({ dx }: Pointer) => onChange(valueAt((x + dx) / travel, range))} actions={{ set, increment: (by) => onChange(stepped(value, by, range)), decrement: (by) => onChange(stepped(value, -by, range)) }}>
+        drag={{ x: [-x, travel - x], value: true, ...plays }} onDragEnd={({ dx }: Pointer) => onChange(valueAt((x + dx) / travel, range))} actions={{ set, increment: (by) => onChange(stepped(value, by, range)), decrement: (by) => onChange(stepped(value, -by, range)) }}>
         <box w={RAIL} h={MARK} radius="full" fill={held ? "text-secondary" : "ink"} />
         {held && <Tooltip text="A lane of the track plays this value" />}
       </row>

@@ -55,9 +55,9 @@ export type KnobProps = Range & {
 };
 
 /**
- * A knob in a cell of a card: the dial, its name and its value. Drag up or down (with Shift,
- * ten times finer), arrows step it, a double click or Backspace sets `initial`, and a click on
- * the value or Enter types one. The arc is the one bright line and follows the drag.
+ * A knob in a cell of a card: the dial, its name and its value. Drag up or down, arrows step
+ * it, a double click or Backspace sets `initial`, and a click on the value or Enter types one.
+ * The arc is the one bright line and follows the drag.
  */
 export const Knob = ({ id, path, label, text, value, initial, unit, bipolar = false, held, small, said, disabled = false, onChange, ...range }: KnobProps) => {
   const at = travelled(value, range);
@@ -67,7 +67,7 @@ export const Knob = ({ id, path, label, text, value, initial, unit, bipolar = fa
   // A number of a record shows what plays: its own drag, a handle on it, a lane. A fader's -inf plays as -100 dB, so it shows its drag.
   const playing = path !== undefined && range.scale !== "fader" ? live.field(path) : undefined;
   const dragged = held ? liveTravelled(held, range) : playing ? liveTravelled(playing, range) : turned;
-  const drag: Drag = { y: [-(1 - at) * TRAVEL, at * TRAVEL], ...(path === undefined ? {} : { plays: { [path]: liveValueAt(turned, range) } }) };
+  const drag: Drag = { y: [-(1 - at) * TRAVEL, at * TRAVEL], value: true, ...(path === undefined ? {} : { plays: { [path]: liveValueAt(turned, range) } }) };
   const dragEnd = ({ dy }: Pointer) => onChange(valueAt(at - dy / TRAVEL, range));
   const actions = { set, increment: (by: number) => onChange(stepped(value, by, range)), decrement: (by: number) => onChange(stepped(value, -by, range)), ...(initial === undefined ? {} : { reset: () => set(initial) }) };
   const readout = held ?? playing ?? liveShownAt(dragged, range);

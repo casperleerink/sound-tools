@@ -34,7 +34,7 @@ const faderOf = ({ id, path, value, height, held, meter, onChange, ...given }: F
   // A drag from the value line moves it too.
   const movedAt = live.drag(id).dy.plus(live.drag(`${id}-value`).dy).over(-travel).plus(at);
   const shownAt = held ? liveTravelled(held, range) : movedAt;
-  const drag: Drag = { y: [-(1 - at) * travel, at * travel], ...(path === undefined ? {} : { plays: { [path]: liveValueAt(movedAt, range) } }) };
+  const drag: Drag = { y: [-(1 - at) * travel, at * travel], value: true, ...(path === undefined ? {} : { plays: { [path]: liveValueAt(movedAt, range) } }) };
   const dragEnd = ({ dy }: Pointer) => set(valueAt(at - dy / travel, range));
   const actions = { set, increment: (by: number) => set(stepped(value, by, range)), decrement: (by: number) => set(stepped(value, -by, range)), reset: () => set(0) };
   return { range, set, top, travel, shownAt, readout: held ?? liveShownAt(movedAt, range), drag, dragEnd, actions };
@@ -48,10 +48,10 @@ export const [UNDER, LINE_HEIGHT] = [4, LINE + 4];
 /**
  * A volume fader `height` points tall, on the fader's scale: silence at the bottom, 0 dB well up,
  * its handle over the level bars of `meter` when given, and its value line under it, which a click
- * or Enter types into (`-inf` silences it). Drag anywhere on it (with Shift, ten times finer),
- * arrows step it, a double click or Backspace sets 0 dB. `onChange` hears the new dB when it is let
- * go; the sound of `path` follows the drag. While a lane plays into it, `held`, it shows that, with
- * a dot and a tip that say why. A click on the meter's clip light lets go of it.
+ * or Enter types into (`-inf` silences it). Drag anywhere on it, arrows step it, a double click
+ * or Backspace sets 0 dB. `onChange` hears the new dB when it is let go; the sound of `path`
+ * follows the drag. While a lane plays into it, `held`, it shows that, with a dot and a tip that
+ * say why. A click on the meter's clip light lets go of it.
  */
 export const Fader = (props: FaderProps & { line?: ValueLine }) => {
   const { id, label, value, height, held, meter, line = { x: (64 - TARGET) / 2, w: 64 } } = props;

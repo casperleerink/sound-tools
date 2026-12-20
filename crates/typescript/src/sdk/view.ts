@@ -113,6 +113,8 @@ export type Drag = ({ x: Along; y?: Along } | { x?: Along; y: Along }) & {
   id?: string;
   /** Numbers of the record (by path, as `live.field` takes them) that play these values while it is held, unsaved: the sound follows the hand. */
   plays?: Record<string, Live>;
+  /** It changes a value: Shift moves it ten times as far, Alt a tenth. Left out, it follows the hand and Alt is the drop's, such as a copy. */
+  value?: true;
 };
 
 /** What an element is, for an agent and a screen reader. */

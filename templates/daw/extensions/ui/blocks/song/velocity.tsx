@@ -48,7 +48,7 @@ const Bar = ({ roll, note, index }: { roll: Roll; note: Roll["state"]["notes"][n
   return (
     <box key={key} label={`Velocity of note ${pitchName(note.pitch)} ${index + 1}`} role="button" value={note.velocity}
       place={chosen ? [live.drag(MOVE).dx.plus(live.drag(START).dx).plus(note.start).max(0), live.drag(VELOCITY).dy.clamp(note.velocity - 127, note.velocity - 1).plus(top)] : [note.start, top]} w={4} h={TALL}
-      radius="sm" fill={`${colour}/${chosen ? 100 : 70}` as Color} drag={{ y: true, id: chosen ? VELOCITY : key }} onPress={(p) => roll.edits.press(note, p)} onDragEnd={(p) => (!chosen && roll.edits.choose(note), roll.edits.velocity(p))}>
+      radius="sm" fill={`${colour}/${chosen ? 100 : 70}` as Color} drag={{ y: true, value: true, id: chosen ? VELOCITY : key }} onPress={(p) => roll.edits.press(note, p)} onDragEnd={(p) => (!chosen && roll.edits.choose(note), roll.edits.velocity(p))}>
     </box>
   );
 };
