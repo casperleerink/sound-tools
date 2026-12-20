@@ -14,7 +14,7 @@ import { Live, type LiveNode, type Num } from "./values";
 // Design tokens: every name comes from theme.json, so a misspelled one is a type error.
 type Theme = typeof theme;
 /** A colour of the theme, or of a track: a track's colour is for marks only, never a control. */
-export type ColorToken = keyof Theme["color"] | keyof Theme["track"];
+export type ColorToken = keyof Theme["color"] | (Theme extends { track: infer Track } ? keyof Track : never);
 /** A token, a token at a percent of opacity (`"text/50"`), or `#rrggbb` / `#rrggbbaa`. */
 export type Color = ColorToken | `${ColorToken}/${number}` | `#${string}`;
 /** A text style, written in its own colour unless a `color` is given. */
