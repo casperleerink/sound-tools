@@ -1,6 +1,7 @@
 import { defaultStates, h, live, type Card, type Drag, type FilledStateOfTool, type Node, type Pointer } from "../../../sdk";
 import theme from "../../../theme.json";
 import { Button } from "../../button";
+import { height } from "../../control";
 import { Cell } from "../../cell";
 import { Choice } from "../../choice";
 import { Curve } from "../../curve";
@@ -238,7 +239,7 @@ const Matrix = ({ field, routes, most, update }: { field: Binder<State>; routes:
       {routes.map((route, at) => {
         const amount = field.number(`matrix[${at}].amount`, `Route ${at + 1} amount`);
         return (
-          <row h={24} gap={4} align="center">
+          <row h={height("md")} gap={4} align="center">
             <Select {...field.choice(`matrix[${at}].source`, `Route ${at + 1} source`)} w={96} menuW={200} />
             <icon name="arrow-right" size={12} color="text-muted" />
             <Select {...field.choice(`matrix[${at}].destination`, `Route ${at + 1} destination`)} w={128} menuW={200} />

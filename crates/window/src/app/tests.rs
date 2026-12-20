@@ -172,7 +172,7 @@ export const steps = tool({
       {Array.from({ length: 16 }, (_, i) => {
         const on = self.state.on[i] ?? false;
         const flip = () => update("Change", (draft) => void (draft.state.on = Array.from({ length: 16 }, (_, j) => (j === i ? !on : (self.state.on[j] ?? false)))));
-        return <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={on} w={16} h={24} radius="sm" fill={on ? "text" : "fill"} onPress={flip} actions={{ toggle: flip }} />;
+        return <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={on} w={16} h={24} radius="sm" fill={on ? "text" : "raised"} onPress={flip} actions={{ toggle: flip }} />;
       })}
     </row>
   ),
@@ -220,7 +220,7 @@ export const sequence = tool({
   },
   view: (self) => (
     <row gap={4}>
-      {Array.from({ length: 16 }, (_, i) => <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={i === self.state.at} w={16} h={24} fill={i === self.state.at ? "text" : "fill"} onPress={() => {}} />)}
+      {Array.from({ length: 16 }, (_, i) => <box key={`step-${i}`} label={`Step ${i + 1}`} role="switch" value={i === self.state.at} w={16} h={24} fill={i === self.state.at ? "text" : "raised"} onPress={() => {}} />)}
     </row>
   ),
 });
@@ -1195,7 +1195,7 @@ export const cells = tool({
   view: (self, { update }) => (
     <row gap={8}>
       {Array.from({ length: 8 }, (_, i) => (
-        <box key={`cell-${i}`} label={`Cell ${i + 1}`} w={20} h={20} fill={self.state.alive[i] ? "text" : "fill"}
+        <box key={`cell-${i}`} label={`Cell ${i + 1}`} w={20} h={20} fill={self.state.alive[i] ? "text" : "raised"}
           onEnter={() => update("Paint", (draft) => void (draft.state.alive = Array.from({ length: 8 }, (_, j) => j === i || (draft.state.alive[j] ?? false))))}>
           <box w={10} h={10} />
         </box>
