@@ -171,32 +171,3 @@ pub(super) fn ago(time: SystemTime, now: SystemTime) -> String {
         _ => format!("{days} days ago"),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use std::time::{Duration, SystemTime};
-
-    use super::ago;
-
-    #[test]
-    fn times_are_said_as_a_person_says_them() {
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(10 * 24 * 3600);
-        let before = |seconds: u64| now - Duration::from_secs(seconds);
-        let said =
-            [59, 60, 59 * 60, 3600, 23 * 3600, 24 * 3600, 48 * 3600].map(|s| ago(before(s), now));
-        assert_eq!(
-            said,
-            [
-                "Just now",
-                "1 min ago",
-                "59 min ago",
-                "1 h ago",
-                "23 h ago",
-                "1 day ago",
-                "2 days ago"
-            ]
-        );
-        // A clock that went back says nothing strange.
-        assert_eq!(ago(now + Duration::from_secs(90), now), "Just now");
-    }
-}

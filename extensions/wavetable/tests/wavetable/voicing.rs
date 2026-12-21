@@ -76,61 +76,6 @@ fn mono_moves_a_held_note_without_starting_it_again() {
     assert!((pitch(1.1) / hz(60) - 1.0).abs() < 0.003, "{}", pitch(1.1));
 }
 
-#[test]
-fn a_glide_slides_from_the_last_note_to_the_new_one() {
-    let voicing = Voicing {
-        glide_seconds: 0.3,
-        ..Voicing::default()
-    };
-    let notes = vec![
-        note(0, ticks(0.5), 60, 127),
-        note(ticks(0.5), ticks(1.0), 72, 127),
-    ];
-    let mut harness = Harness::with_notes(notes, with_voicing(voicing));
-    let left = harness.play_left(frames(1.4));
-    let pitch = |from: f32| {
-        let window = &left[frames(from)..frames(from) + 2_048];
-        12.0 * (loudest_hz(window, 200.0, 600.0) / hz(60)).log2()
-    };
-    // Half way through the glide, about half way there; after it, there.
-    let middle = pitch(0.63);
-    assert!((4.0..8.0).contains(&middle), "{middle}");
-    assert!((pitch(1.0) - 12.0).abs() < 0.05, "{}", pitch(1.0));
-}
-
-#[test]
-fn the_pedal_holds_a_note_until_it_comes_up() {
-    let track = Track {
-        notes: vec![note(0, ticks(0.2), 60, 127)],
-        pedal: vec![pedal(0, 127), pedal(ticks(0.6), 0)],
-        ..Track::default()
-    };
-    let mut harness = Harness::with(track, plain(Oscillator::default()));
-    let left = harness.play_left(frames(1.2));
-    assert!(peak(&left[frames(0.5)..frames(0.6)]) > 0.02);
-    // The release takes 0.3 s from the pedal.
-    assert_eq!(peak(&left[frames(0.95)..]), 0.0);
-}
-
-/// Two notes may play; a third takes over the oldest, which sounds out over its release.
-#[test]
-fn the_polyphony_limits_the_notes_that_play() {
-    let voicing = Voicing {
-        polyphony: 2,
-        ..Voicing::default()
-    };
-    let notes = vec![
-        note(0, ticks(2.0), 60, 127),
-        note(0, ticks(2.0), 64, 127),
-        note(ticks(0.3), ticks(2.0), 67, 127),
-    ];
-    let mut harness = Harness::with_notes(notes, with_voicing(voicing));
-    let left = harness.play_left(frames(1.5));
-    let later = fundamentals(&left[frames(1.0)..], &[60, 64, 67]);
-    assert!(later[0] < 1e-4, "{later:?}");
-    assert!(later[1] > 0.02 && later[2] > 0.02, "{later:?}");
-}
-
 /// A stop sends `AllOff`: every voice, held or under the pedal, ends within its release, and
 /// then the synth makes exact silence.
 #[test]

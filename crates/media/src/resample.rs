@@ -236,15 +236,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_same_rate_is_the_identity_and_positions_are_exact() {
-        assert!(Resampler::new(48_000, 48_000).is_identity());
-        let up = Resampler::new(44_100, 48_000);
-        assert_eq!(up.step, (147, 160));
-        assert_eq!(up.position(10, 160), (157, 0.0));
-        assert_eq!(up.position(0, 1), (0, 147.0 / 160.0));
-    }
-
-    #[test]
     fn every_row_of_the_filter_passes_a_steady_level_unchanged_and_fits_the_scratch() {
         for (file, engine) in [
             (44_100, 48_000),

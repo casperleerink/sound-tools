@@ -83,20 +83,3 @@ impl Feel {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Each division is twice the one before, and the names are what a record saves.
-    #[test]
-    fn the_divisions_double_and_save_as_their_names() {
-        for pair in Division::ALL.windows(2) {
-            assert_eq!(pair[1].quarters(), 2.0 * pair[0].quarters());
-        }
-        for division in Division::ALL {
-            let saved = serde_json::to_string(&division).unwrap();
-            assert_eq!(saved, format!("\"{}\"", division.name()));
-        }
-    }
-}

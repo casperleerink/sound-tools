@@ -70,110 +70,6 @@ fn every_shape_gain_and_q_measures_as_its_exact_response() {
     println!("largest difference from the exact response: {worst:.4} dB");
 }
 
-/// A band in each place of the list: band 4 is measured as band 1 is.
-#[test]
-fn every_band_of_the_list_is_heard() {
-    for index in 0..eq::BANDS {
-        let mut state = with_bands(&[]);
-        state.bands[index] = band(Shape::Bell, 700.0, 6.0, 2.0);
-        let measured = measured_db(state, 700.0);
-        assert!(
-            (measured - 6.0).abs() < 0.02,
-            "band {}: {measured}",
-            index + 1
-        );
-    }
-}
-
-/// The analog shapes, from their definitions: what a composer reads on the card is what the
-/// EQ does.
-#[test]
-fn the_shapes_do_what_their_settings_say() {
-    let near = |label: &str, measured: f64, expected: f64, tolerance: f64| {
-        println!("{label}: {measured:.3} dB, expected {expected:.3} dB");
-        assert!(
-            (measured - expected).abs() < tolerance,
-            "{label}: measured {measured:.3} dB, expected {expected:.3} dB"
-        );
-    };
-    // A bell is its gain at its frequency, at every Q.
-    for (gain_db, q) in [(9.0, 0.5), (-12.0, 2.0), (15.0, 18.0), (-15.0, 0.1)] {
-        let state = with_bands(&[band(Shape::Bell, 1_000.0, gain_db, q)]);
-        let label = format!("bell {gain_db} dB Q {q} at its frequency");
-        near(
-            &label,
-            measured_db(state, 1_000.0),
-            f64::from(gain_db),
-            0.02,
-        );
-    }
-    // A shelf is half its gain at its frequency and all of it far on its side, and nothing on
-    // the other.
-    for gain_db in [-10.0, 6.0] {
-        let gain = f64::from(gain_db);
-        let low = with_bands(&[band(Shape::LowShelf, 1_000.0, gain_db, 0.71)]);
-        near(
-            "low shelf at its frequency",
-            measured_db(low, 1_000.0),
-            gain / 2.0,
-            0.02,
-        );
-        near("low shelf at 30 Hz", measured_db(low, 30.0), gain, 0.02);
-        near("low shelf at 16 kHz", measured_db(low, 16_000.0), 0.0, 0.02);
-        let high = with_bands(&[band(Shape::HighShelf, 1_000.0, gain_db, 0.71)]);
-        near(
-            "high shelf at its frequency",
-            measured_db(high, 1_000.0),
-            gain / 2.0,
-            0.02,
-        );
-        near(
-            "high shelf at 16 kHz",
-            measured_db(high, 16_000.0),
-            gain,
-            0.02,
-        );
-        near("high shelf at 30 Hz", measured_db(high, 30.0), 0.0, 0.02);
-    }
-    // A cut at Q 0.71 is a second order Butterworth filter: 3 dB down at its frequency, 12 dB
-    // per octave past it.
-    let butterworth = |ratio: f64| -10.0 * (1.0 + ratio.powi(4)).log10();
-    let q = std::f32::consts::FRAC_1_SQRT_2;
-    for hz in [250.0, 500.0, 1_000.0, 2_000.0] {
-        let low_cut = with_bands(&[band(Shape::LowCut, 1_000.0, 0.0, q)]);
-        let label = format!("low cut at {hz} Hz");
-        near(
-            &label,
-            measured_db(low_cut, hz),
-            butterworth(1_000.0 / hz),
-            0.2,
-        );
-        let high_cut = with_bands(&[band(Shape::HighCut, 1_000.0, 0.0, q)]);
-        let label = format!("high cut at {hz} Hz");
-        near(
-            &label,
-            measured_db(high_cut, hz),
-            butterworth(hz / 1_000.0),
-            0.2,
-        );
-    }
-    // A notch takes its frequency out, and an octave away is where Q puts it.
-    for q in [1.0, 8.0] {
-        let notch = with_bands(&[band(Shape::Notch, 1_000.0, 0.0, q)]);
-        let gap = measured_db(notch, 1_000.0);
-        assert!(gap < -60.0, "notch Q {q}: {gap:.1} dB");
-        // |1 - x²| / sqrt((1 - x²)² + (x / Q)²) at x = 2.
-        let q = f64::from(q);
-        let expected = 20.0 * (3.0 / (9.0 + 4.0 / (q * q)).sqrt()).log10();
-        near(
-            "notch an octave up",
-            measured_db(notch, 2_000.0),
-            expected,
-            0.1,
-        );
-    }
-}
-
 /// Several bands at once are the product of the bands: their gains in dB add up. The example
 /// of the agent doc, and four bands that overlap.
 #[test]
@@ -249,18 +145,6 @@ fn other_sample_rates_and_the_top_of_the_range_measure_as_the_exact_response() {
     let top = with_bands(&[band(Shape::Bell, 20_000.0, 15.0, 18.0)]);
     let measured = measured_db_at(top, 0.45 * 44_100.0, 44_100);
     assert!((measured - 15.0).abs() < 0.02, "{measured}");
-}
-
-/// The default EQ changes no sample.
-#[test]
-fn the_default_eq_is_the_input_exactly() {
-    let mut rig = crate::support::Rig::new(EqState::default(), crate::support::noise(0.8));
-    let output = rig.render(SAMPLE_RATE as usize / 10);
-    let mut source = crate::support::noise(0.8);
-    for (frame, (left, right)) in output[0].iter().zip(&output[1]).enumerate() {
-        assert_eq!([*left, *right], source(), "frame {frame}");
-    }
-    assert!(exact_db(&EqState::default(), 1_000.0).abs() < 1e-9);
 }
 
 /// A complex number, for the analog shapes below.

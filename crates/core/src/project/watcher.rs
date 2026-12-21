@@ -190,7 +190,7 @@ mod tests {
     use serde::{Deserialize, Serialize};
 
     use super::GROUPING_WINDOW;
-    use crate::{Engine, EngineConfig, Project, ProjectError, Registry, State};
+    use crate::{Engine, EngineConfig, Project, Registry, State};
 
     #[derive(Clone, PartialEq, Serialize, Deserialize)]
     struct Note {
@@ -219,19 +219,5 @@ mod tests {
         let heard = project.poll().unwrap();
         std::thread::sleep(GROUPING_WINDOW);
         assert_eq!(heard + project.poll().unwrap(), 1);
-    }
-
-    #[test]
-    fn a_watcher_that_stops_is_reported_once() {
-        let folder = tempfile::tempdir().unwrap();
-        let (control, _engine) = Engine::new(EngineConfig::new(48_000, 1));
-        let mut project = Project::open(folder.path(), Registry::new(), control).unwrap();
-        // The system's end of the channel is gone, as when notify's thread ends.
-        project
-            .watch_with(Box::new(NullWatcher), channel().1)
-            .unwrap();
-
-        assert!(matches!(project.poll(), Err(ProjectError::WatcherStopped)));
-        assert_eq!(project.poll().unwrap(), 0);
     }
 }

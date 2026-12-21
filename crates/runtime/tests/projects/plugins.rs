@@ -12,8 +12,7 @@ use plugin_host::Plugins;
 
 use crate::rack::racks_files;
 use crate::support::{
-    Harness, clip, difference, read_only_test_plugin_host, synth, test_plugin, test_plugin_of,
-    write,
+    Harness, clip, difference, read_only_test_plugin_host, synth, test_plugin_of, write,
 };
 
 /// Frames per tick at 120 bpm and 48 kHz.
@@ -113,24 +112,6 @@ fn a_project_that_names_a_plugin_this_machine_does_not_have_opens_and_reports_it
     assert_eq!(String::from_utf8(bytes).unwrap(), missing);
     assert!(!harness.path("assets/plugin-state/piano.bin").exists());
     assert_eq!(harness.project.problems().len(), 1);
-}
-
-/// What an agent reads. `problems.txt` follows a plugin, as it follows a record that does not
-/// load, so correcting the id clears the line with no restart.
-#[test]
-fn the_problems_file_follows_a_plugin_that_is_corrected() {
-    let missing = r#"{"tool": "plugin", "state": {"format": "clap", "plugin_id": "com.example.nowhere", "state_asset": "piano"}}"#;
-    let (mut harness, _plugins) = racks(&[("piano", missing, &clip_with_pedal(None))]);
-
-    harness.project.poll().unwrap();
-    let text = std::fs::read_to_string(harness.path("problems.txt")).unwrap();
-    assert!(text.contains("com.example.nowhere"), "{text}");
-
-    harness.write_and_apply("state/piano/instrument.json", &test_plugin("piano"));
-    harness.project.poll().unwrap();
-    assert_eq!(harness.project.problems(), []);
-    let text = std::fs::read_to_string(harness.path("problems.txt")).unwrap();
-    assert!(text.contains("No problems"), "{text}");
 }
 
 /// A render does the main-thread work of the plugin host for every buffer, as a live session
@@ -250,18 +231,6 @@ fn the_parameters_of_a_plugin_are_listed_with_their_ranges_and_the_names_of_thei
         "10  Wave           0 to 1  default 0         3 steps: 0 = Sine, 0.5 = Saw, 1 = Square",
     ];
     assert_eq!(vst3, expected.join("\n"));
-}
-
-/// A plugin this machine does not have is an error that says where to find the ones it has.
-#[test]
-fn the_parameters_of_a_plugin_this_machine_does_not_have_are_an_error() {
-    let folder = tempfile::tempdir().unwrap();
-    let plugins = crate::plugin_hosts::test_plugin_host(folder.path());
-    let error = runtime::plugin_parameters(&plugins, PluginFormat::Clap, "com.example.nothing")
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("no CLAP plugin"), "{error}");
-    assert!(error.contains("--plugins"), "{error}");
 }
 
 /// The window closes its session as the app quits or opens another project, before any

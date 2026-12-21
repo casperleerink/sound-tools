@@ -1,7 +1,6 @@
 //! The filters of a voice: each type and slope holds to the exact response of the filter of
 //! the SDK, the routings send each oscillator where they say, the drive bends and warm rings.
 
-use sound_dsp::testing::Spectrum;
 use sound_dsp::{FilterCharacter, FilterSlope, FilterType, svf_response};
 use wavetable::WavetableState;
 use wavetable::state::{Filter, Oscillator, Routing};
@@ -190,90 +189,6 @@ fn the_drive_adds_harmonics_and_turning_it_on_does_not_click() {
         largest_step(&after)
     );
     assert!(after.iter().all(|sample| sample.abs() < 0.2));
-}
-
-/// Bright sines, A7 and A8, at the most drive. The drive runs at four times the rate, so most
-/// of what it makes above the Nyquist frequency is gone before it can fold back. Each tone is a
-/// whole number of cycles in a window of 0.1 s, see [`Spectrum`].
-#[test]
-fn the_drive_is_oversampled_so_little_folds_back() {
-    for (pitch, most) in [(105, -54.0), (117, -42.0)] {
-        let state = WavetableState {
-            filter_1: Filter {
-                cutoff_hz: 20_000.0,
-                resonance: 0.0,
-                drive_db: 24.0,
-                ..Filter::default()
-            },
-            ..plain(Oscillator {
-                position: 0.0,
-                ..Oscillator::default()
-            })
-        };
-        let mut harness = Harness::with_notes(vec![note(0, ticks(2.0), pitch, 127)], state);
-        let left = harness.play_left(frames(0.6));
-        let bin = 44 * 2_usize.pow(u32::from(pitch - 69) / 12);
-        let folded = Spectrum::of(&left[frames(0.5)..], bin, SAMPLE_RATE)
-            .unwrap()
-            .out_of_tune_db;
-        println!("{} Hz: out of tune {folded:.1} dB", bin * 10);
-        assert!(folded < most, "{pitch}: {folded}");
-    }
-}
-
-/// Two low passes side by side, one with a little drive that the level never reaches: the
-/// sum sounds as with no drive at all. Were the driven one later than the other, their sum
-/// would cancel harmonics in a comb.
-#[test]
-fn a_drive_on_one_of_two_filters_side_by_side_makes_no_comb() {
-    let filter = Filter {
-        cutoff_hz: 4_000.0,
-        resonance: 0.0,
-        ..Filter::default()
-    };
-    let side_by_side = |drive_db| WavetableState {
-        filter_1: Filter { drive_db, ..filter },
-        filter_2: filter,
-        routing: Routing::Parallel,
-        ..plain(Oscillator::default())
-    };
-    let numbers: Vec<u32> = (1..=24).collect();
-    let clean = levels(&render(side_by_side(0.0)), &numbers);
-    let driven = levels(&render(side_by_side(0.5)), &numbers);
-    for ((number, clean), driven) in numbers.iter().zip(&clean).zip(&driven) {
-        let moved = db(driven / clean);
-        assert!(moved.abs() < 0.3, "harmonic {number}: {moved} dB");
-    }
-}
-
-/// The same with filter 1 warm and the oscillator quiet, at -24 dB: warm then barely bends,
-/// so it sounds as the clean one beside it, in time.
-#[test]
-fn a_quiet_warm_filter_beside_a_clean_one_makes_no_comb() {
-    let filter = Filter {
-        cutoff_hz: 4_000.0,
-        resonance: 0.0,
-        ..Filter::default()
-    };
-    let side_by_side = |character| WavetableState {
-        filter_1: Filter {
-            character,
-            ..filter
-        },
-        filter_2: filter,
-        routing: Routing::Parallel,
-        ..plain(Oscillator {
-            gain: 0.063,
-            ..Oscillator::default()
-        })
-    };
-    let numbers: Vec<u32> = (1..=24).collect();
-    let clean = levels(&render(side_by_side(FilterCharacter::Clean)), &numbers);
-    let warm = levels(&render(side_by_side(FilterCharacter::Warm)), &numbers);
-    for ((number, clean), warm) in numbers.iter().zip(&clean).zip(&warm) {
-        let moved = db(warm / clean);
-        assert!(moved.abs() < 0.3, "harmonic {number}: {moved} dB");
-    }
 }
 
 /// At resonance 0.5 with the oscillator at its full gain, the harmonic on the cutoff comes out

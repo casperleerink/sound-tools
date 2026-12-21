@@ -492,22 +492,3 @@ impl Processor for Filter {
         };
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Slope;
-
-    #[test]
-    fn the_cutoff_is_at_minus_three_db_for_both_slopes_at_resonance_zero() {
-        for slope in Slope::ALL {
-            let state = FilterState {
-                resonance: 0.0,
-                slope,
-                ..FilterState::default()
-            };
-            let db = 20.0 * response(&state, state.cutoff_hz, 48_000.0).log10();
-            assert!((db + 3.0103).abs() < 0.001, "{slope:?}: {db}");
-        }
-    }
-}

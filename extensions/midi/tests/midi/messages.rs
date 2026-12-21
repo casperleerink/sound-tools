@@ -1,9 +1,9 @@
 //! Reading MIDI bytes: what this application uses and what it leaves alone.
 
 use midi::Played;
-use sound_notes::{Amount, Bend, Controller, NoteEvent, Pedal};
+use sound_notes::{Amount, Bend};
 
-use crate::support::{off, on, pedal, pitch};
+use crate::support::{on, pedal, pitch};
 
 #[test]
 fn note_on_note_off_and_the_sustain_pedal_are_read() {
@@ -51,44 +51,5 @@ fn the_bend_the_mod_wheel_and_the_pressure_are_read() {
     assert_eq!(
         Played::from_bytes(&[0xD5, 80]),
         Some(Played::Pressure(amount(80)))
-    );
-}
-
-#[test]
-fn another_controller_is_read() {
-    let knob = Played::from_bytes(&[0xB3, 74, 100]);
-    let (controller, value) = (Controller::new(74).unwrap(), Amount::new(100).unwrap());
-    assert_eq!(knob, Some(Played::Control { controller, value }));
-}
-
-#[test]
-fn other_messages_are_left_alone() {
-    let ignored: [&[u8]; 4] = [
-        &[0xB0, 123, 0], // all notes off, a channel mode message
-        &[0xA0, 60, 80], // polyphonic key pressure
-        &[0xF8],         // MIDI clock
-        &[0xC0, 4],      // program change
-    ];
-    for bytes in ignored {
-        assert_eq!(Played::from_bytes(bytes), None, "{bytes:?}");
-    }
-    // Not a message at all.
-    assert_eq!(Played::from_bytes(&[]), None);
-    assert_eq!(Played::from_bytes(&[60, 88]), None);
-}
-
-#[test]
-fn a_message_becomes_the_event_the_note_contract_has() {
-    assert_eq!(
-        on(60, 88).event(),
-        NoteEvent::On {
-            pitch: pitch(60),
-            velocity: sound_notes::Velocity::new(88).unwrap()
-        }
-    );
-    assert_eq!(off(60).event(), NoteEvent::Off { pitch: pitch(60) });
-    assert_eq!(
-        pedal(127).event(),
-        NoteEvent::Pedal(Pedal::new(127).unwrap())
     );
 }

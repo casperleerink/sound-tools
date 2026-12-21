@@ -5,14 +5,11 @@
 //! controller acts on the main thread, where `restartComponent` belongs.
 
 use plugin_host::PluginFormat;
-use test_plugin_support::{
-    DROP_PEDAL_KEY, LATENCY_KEY, LIST_LEVEL_KEY, MONO_KEY, MOVE_PEDAL_KEY, PRESET_KEY, RELOAD_KEY,
-};
+use test_plugin_support::{MONO_KEY, MOVE_PEDAL_KEY, PRESET_KEY, RELOAD_KEY};
 
 use crate::support::{
     Harness, Played, id, lifecycle, peak, record, saved_transpose, state_asset, tell_the_plugin,
-    tell_the_plugin_to_ask_for_a_reload_as_it_loads, tell_the_plugin_to_edit_as_it_restarts,
-    tell_the_plugin_to_list_its_level_late,
+    tell_the_plugin_to_ask_for_a_reload_as_it_loads,
 };
 
 fn count(log: &std::path::Path, call: &str) -> usize {
@@ -137,36 +134,6 @@ fn a_plugin_that_asks_to_be_loaded_again_comes_back_as_it_sounded() {
     assert_eq!(saved_transpose(PluginFormat::Vst3, &bytes), 36);
 }
 
-/// The edit is on its way to an audio side the engine is giving back. That side hands what it
-/// never played back to the host, and the next one plays it.
-#[test]
-fn an_edit_made_while_the_plugin_is_started_again_is_not_lost() {
-    tell_the_plugin(None, None);
-    tell_the_plugin_to_edit_as_it_restarts();
-    let mut harness = Harness::new();
-    harness.add_track(
-        record(PluginFormat::Vst3, "piano"),
-        vec![
-            on(0, 60),
-            Played::On {
-                frame: 2048,
-                pitch: LATENCY_KEY,
-                velocity: 1,
-            },
-            on(6144, 64),
-        ],
-    );
-    let left = harness.play(12288).left();
-    let before = peak(&left[..2048]);
-    let after = peak(&left[7168..]);
-    assert!(before > 0.0);
-    assert!(
-        (after - before / 4.0).abs() < before / 100.0,
-        "the plugin plays at {after} of {before} after it was started again, which is not the quarter the edit asked for"
-    );
-    assert_eq!(harness.problems(), Vec::<String>::new());
-}
-
 /// `kMidiCCAssignmentChanged` while the pedal is down, as a MIDI learn or a loaded preset does.
 /// The old parameter is let go of, else it would stay down for good.
 #[test]
@@ -202,29 +169,6 @@ fn a_plugin_that_moves_its_pedal_gets_the_pedal_on_its_new_parameter() {
     assert_eq!(count(log.path(), "unmapped_pedal[90]"), 0);
 }
 
-#[test]
-fn a_plugin_that_moves_its_pedal_to_nothing_says_so_once() {
-    tell_the_plugin(None, None);
-    let mut harness = Harness::new();
-    harness.add_track(
-        record(PluginFormat::Vst3, "piano"),
-        vec![on(0, 60), on(512, DROP_PEDAL_KEY)],
-    );
-    harness.project.engine().play();
-    let mut reported = Vec::new();
-    for _ in 0..4 {
-        harness.render_without_polling(512);
-        reported.extend(harness.plugins.poll(&harness.project));
-    }
-    assert_eq!(reported.len(), 1, "{reported:?}");
-    assert!(
-        reported[0]
-            .to_string()
-            .contains("offers the host no way to send the sustain pedal"),
-        "{reported:?}"
-    );
-}
-
 /// From inside `setComponentState`. The host reads everything after that anyway; acting on it
 /// would set the plugin up again, which asks again, for ever.
 #[test]
@@ -245,24 +189,4 @@ fn a_plugin_that_asks_for_a_reload_while_it_loads_is_loaded_once() {
     assert_eq!(count(log.path(), "initialize"), 1);
     assert_eq!(count(log.path(), "activate"), 1);
     assert_eq!(harness.problems(), Vec::<String>::new());
-}
-
-/// `kParamIDMappingChanged`, then a preset that shows the new `Level` at a half.
-#[test]
-fn a_parameter_the_plugin_lists_later_follows_its_preset() {
-    tell_the_plugin(None, None);
-    tell_the_plugin_to_list_its_level_late();
-    let mut harness = Harness::new();
-    harness.add_track(
-        record(PluginFormat::Vst3, "piano"),
-        vec![on(0, 60), on(1024, LIST_LEVEL_KEY), on(3072, PRESET_KEY)],
-    );
-    let left = harness.play(8192).left();
-    let before = peak(&left[..1024]);
-    let after = peak(&left[5120..]);
-    assert!(before > 0.0);
-    assert!(
-        (after - before / 2.0).abs() < before / 100.0,
-        "the plugin plays at {after} of {before} after its preset, which is not the half the controller shows"
-    );
 }

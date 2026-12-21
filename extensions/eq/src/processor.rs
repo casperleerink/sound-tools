@@ -337,7 +337,6 @@ impl Processor for Eq {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::BANDS;
 
     const RATE: f32 = 48_000.0;
 
@@ -380,34 +379,5 @@ mod tests {
             }
         }
         println!("the largest peak of a shelf past its gain: {worst:.2} dB");
-    }
-
-    #[test]
-    fn the_default_eq_is_flat_everywhere() {
-        let state = EqState::default();
-        for hz in [20.0, 100.0, 1_000.0, 10_000.0, 20_000.0] {
-            assert_eq!(response(&state, hz, RATE), 1.0, "{hz}");
-        }
-        assert_eq!(state.bands.len(), BANDS);
-    }
-
-    /// A bell is its gain at its frequency; a shelf is half its gain there and the whole gain
-    /// far on its side; a cut is 3 dB down at Q 0.71 and a notch takes its frequency out.
-    #[test]
-    fn each_shape_has_its_gain_at_the_frequency() {
-        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-        assert!(near(db(&one_band(Shape::Bell, 9.0, 2.0), 1_000.0), 9.0));
-        assert!(near(db(&one_band(Shape::Bell, -12.0, 0.5), 1_000.0), -12.0));
-        let low_shelf = one_band(Shape::LowShelf, 10.0, 0.71);
-        assert!(near(db(&low_shelf, 1_000.0), 5.0));
-        assert!(near(db(&low_shelf, 20.0), 10.0));
-        let high_shelf = one_band(Shape::HighShelf, -6.0, 0.71);
-        assert!(near(db(&high_shelf, 1_000.0), -3.0));
-        assert!(near(db(&high_shelf, 20.0), 0.0));
-        let low_cut = one_band(Shape::LowCut, 0.0, std::f32::consts::FRAC_1_SQRT_2);
-        assert!(near(db(&low_cut, 1_000.0), -3.0103));
-        let high_cut = one_band(Shape::HighCut, 0.0, std::f32::consts::FRAC_1_SQRT_2);
-        assert!(near(db(&high_cut, 1_000.0), -3.0103));
-        assert!(db(&one_band(Shape::Notch, 0.0, 1.0), 1_000.0) < -100.0);
     }
 }

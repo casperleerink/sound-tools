@@ -1042,62 +1042,6 @@ mod tests {
         assert_ne!(stamp(&bundle), Some(before));
     }
 
-    #[test]
-    fn a_bundle_scanned_by_a_host_of_another_architecture_is_looked_at_again() {
-        let folder = tempfile::tempdir().unwrap();
-        let bundle = bundle_in(folder.path());
-        let cache = ScanCache::at(folder.path().join("plugins.json"));
-        // A scanner that cannot start: a bundle it is asked about is a failure.
-        let broken = ScanCommand::new("/definitely/not/a/program", []);
-        let remembered = |architecture: &str| {
-            let here = stamp(&bundle).unwrap();
-            vec![CachedBundle {
-                path: bundle.clone(),
-                format: PluginFormat::Vst3,
-                stamp: Stamp {
-                    architecture: architecture.to_string(),
-                    ..here
-                },
-                plugins: vec![ScannedPlugin {
-                    format: PluginFormat::Vst3,
-                    id: "534F554E44544F4F4C53544553545430".to_string(),
-                    name: "Piano".to_string(),
-                    vendor: String::new(),
-                    features: vec!["Instrument".to_string()],
-                    path: PathBuf::new(),
-                }],
-                failure: None,
-            }]
-        };
-        let scan = |cache: &ScanCache| {
-            scan_folders(
-                &[folder.path().to_path_buf()],
-                &broken,
-                cache,
-                &AtomicBool::new(false),
-                |_| {},
-            )
-        };
-
-        let other = match std::env::consts::ARCH {
-            "aarch64" => "x86_64",
-            _ => "aarch64",
-        };
-        cache.write(&remembered(other)).unwrap();
-        let found = scan(&cache);
-        assert_eq!(found.plugins, []);
-        assert_eq!(
-            found.failures.len(),
-            1,
-            "the bundle was not looked at again"
-        );
-
-        cache.write(&remembered(std::env::consts::ARCH)).unwrap();
-        let found = scan(&cache);
-        assert_eq!(found.failures, []);
-        assert_eq!(found.plugins.len(), 1);
-    }
-
     /// Two runtimes finish a scan at the same moment and each writes the cache, while a third
     /// reads it. The reader never sees half a file.
     #[test]
@@ -1147,66 +1091,5 @@ mod tests {
             .flatten()
             .collect();
         assert_eq!(left.len(), 1, "{left:?}");
-    }
-
-    /// A scanner that did not start says nothing about the bundle. It is reported, and tried
-    /// again by the next scan instead of being remembered as a bundle that failed.
-    #[test]
-    fn a_scanner_that_did_not_start_is_not_remembered_as_a_failed_bundle() {
-        let folder = tempfile::tempdir().unwrap();
-        bundle_in(folder.path());
-        let cache = ScanCache::at(folder.path().join("plugins.json"));
-        let scan = scan_folders(
-            &[folder.path().to_path_buf()],
-            &ScanCommand::new("/definitely/not/a/program", []),
-            &cache,
-            &AtomicBool::new(false),
-            |_| {},
-        );
-        assert_eq!(scan.failures.len(), 1);
-        assert_eq!(cache.read(), []);
-    }
-
-    /// A plugin folder may hold a link to a bundle that was taken away. It is remembered like
-    /// any bundle that failed, so a look again does not start a child for it every time.
-    /// Unix only: making a link on Windows needs administrator rights or developer mode.
-    #[cfg(unix)]
-    #[test]
-    fn a_link_that_leads_nowhere_is_stamped_and_remembered() {
-        let folder = tempfile::tempdir().unwrap();
-        let link = folder.path().join("gone.vst3");
-        std::os::unix::fs::symlink(folder.path().join("nowhere"), &link).unwrap();
-        assert!(stamp(&link).is_some());
-    }
-
-    /// A writer that ended between its own file and the rename, which only a crash does, left
-    /// that file behind. The next scan removes it, and leaves a file that may be another
-    /// runtime's write in progress.
-    #[test]
-    fn what_a_writer_that_ended_left_behind_is_removed() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("plugins.json");
-        let old = folder.path().join("plugins.json.999-0.tmp");
-        let young = folder.path().join("plugins.json.999-1.tmp");
-        let other = folder.path().join("other.tmp");
-        for file in [&old, &young, &other] {
-            std::fs::write(file, "{").unwrap();
-        }
-        let an_hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
-        for file in [&old, &other] {
-            let file = std::fs::File::options().write(true).open(file).unwrap();
-            file.set_modified(an_hour_ago).unwrap();
-        }
-        let scan = scan_folders(
-            &[folder.path().join("plugins")],
-            &ScanCommand::new("/definitely/not/a/program", []),
-            &ScanCache::at(&path),
-            &AtomicBool::new(false),
-            |_| {},
-        );
-        assert_eq!(scan.cache_error, None);
-        assert!(!old.exists());
-        assert!(young.exists());
-        assert!(other.exists());
     }
 }

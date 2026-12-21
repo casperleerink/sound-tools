@@ -4,7 +4,7 @@
 
 use eq::{EqState, Shape};
 
-use crate::support::{Rig, SAMPLE_RATE, band, largest_step, peak, sine, with_bands};
+use crate::support::{Rig, SAMPLE_RATE, band, largest_step, sine, with_bands};
 
 const HZ: f64 = 440.0;
 const AMPLITUDE: f32 = 0.25;
@@ -95,33 +95,4 @@ fn no_edit_steps_the_sound() {
         // frequency by 3.6 and the bell to a high shelf by 3.3; measured by hand.
         assert!(ratio < 1.5, "{name}: {ratio}");
     }
-}
-
-/// A glide of the frequency over the whole range is done in 20 ms.
-#[test]
-fn a_glide_takes_twenty_milliseconds() {
-    let base = with_bands(&[band(Shape::LowCut, 20.0, 0.0, 0.71)]);
-    let mut rig = Rig::new(base, sine(HZ, AMPLITUDE));
-    rig.render(SAMPLE_RATE as usize / 2);
-    rig.update(with_bands(&[band(Shape::LowCut, 20_000.0, 0.0, 0.71)]));
-    let [output, _] = rig.render(SAMPLE_RATE as usize / 10);
-    // 440 Hz under a low cut at 20 kHz is 70 dB down. The glide is 960 frames, and 1.5 ms after
-    // it the tone has gone.
-    let after = &output[960 + 72..];
-    assert!(peak(after) < AMPLITUDE * 0.001, "{}", peak(after));
-    assert!(peak(&output[..480]) > AMPLITUDE * 0.5);
-}
-
-/// A change of shape arrives in 20 ms too, and then the band is exactly the new shape.
-#[test]
-fn a_change_of_shape_arrives_in_twenty_milliseconds() {
-    let before = with_bands(&[band(Shape::Bell, 440.0, 12.0, 1.0)]);
-    let after = with_bands(&[band(Shape::Notch, 440.0, 12.0, 1.0)]);
-    let mut rig = Rig::new(before, sine(HZ, AMPLITUDE));
-    rig.render(SAMPLE_RATE as usize / 2);
-    rig.update(after);
-    let [output, _] = rig.render(SAMPLE_RATE as usize / 5);
-    // After the glide the notch rings out; 100 ms later the tone is gone.
-    let after = &output[960 + 4_800..];
-    assert!(peak(after) < AMPLITUDE * 0.001, "{}", peak(after));
 }

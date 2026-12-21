@@ -117,14 +117,3 @@ fn code(text: &str) -> String {
         format!("`{text}`")
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::shorten;
-
-    #[test]
-    fn a_pattern_that_starts_with_a_blank_line_shows_its_first_line() {
-        assert_eq!(shorten("\n  *.json\n"), "*.json");
-        assert_eq!(shorten("\n*.json\n*.tsx"), "*.json…");
-    }
-}

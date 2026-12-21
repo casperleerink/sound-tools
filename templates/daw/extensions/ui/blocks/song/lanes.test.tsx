@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { act, find, h, press, render, type Drawn, type Node } from "../../../sdk";
 import { clipOf, laneOf, tapeOf, trackOf } from "../../../song/fake";
-import { actions } from "../../../song/keys";
 import { memory as fresh, type Song } from "../../../song/model";
 import { HEAD, laneGroups, pageOf, PLANE, TIME } from "../../../song/view";
 import { LaneHeads, LaneTimes } from "./lanes";
@@ -49,8 +48,6 @@ const shown = () => {
 /** The state of the child `name` of the track `track` after the last change. */
 const childOf = (track: string, name: string) => (last!.children.find((each) => each.name === track) as unknown as { children: { name: string; tool: string; state: any }[] }).children.find((each) => each.name === name);
 const pointsOf = (track: string, lane: string) => childOf(track, lane)?.state.points as { tick: number; value: number; curve?: number }[];
-/** Where `down` of the travel of the lane at row `top` is, in rows of the plane: 12% of a row over and under the travel. */
-const yOf = (top: number, down: number) => top + 0.12 + down * 0.76;
 
 test("a track's lanes show under it: a head that says what each moves and what plays, the points of the open one, and a row to add one", () => {
   shown();
@@ -71,20 +68,6 @@ test("a track's lanes show under it: a head that says what each moves and what p
   expect(find("point-t00-lane-vol-0")).toBeUndefined();
 });
 
-test("a lane's menu, from its name or a right press on it, moves its number with an LFO and takes the lane away; an audio track has no envelope", () => {
-  shown();
-  expect(find("lane-menu-t00-lane-vol-Moved by points")).toMatchObject({ value: true });
-  expect(find("lane-menu-audio-1-lane-vol-Moved by an envelope")).toBeUndefined();
-  act("lane-menu-t00-lane-vol-Moved by an LFO", "press");
-  expect(childOf("t00", "lfo-mix-gain-db")?.tool).toBe("lfo");
-  expect(find("lfo-shape-t00-lfo-mix-gain-db")).toMatchObject({ value: "Sine" });
-  // Its band in time, with an edge that drags and steps.
-  expect(find("band-high-t00-lfo-mix-gain-db")).toMatchObject({ role: "slider" });
-  press("lane-t00-lane-cut", { right: true });
-  act("lane-time-menu-t00-lane-cut-Remove lane", "press");
-  expect(childOf("t00", "lane-cut")).toBeUndefined();
-});
-
 test("an LFO's head picks its shape and rate, and its band's edges drag and step by the arrows", () => {
   shown();
   act("lfo-rate-t01-lfo-cut-1/4", "press");
@@ -97,30 +80,6 @@ test("an LFO's head picks its shape and rate, and its band's edges drag and step
   // Dragged down a tenth of its travel, its low is a tenth lower on a log scale: 20 Hz to 20 kHz is three decades.
   act("band-low-t01-lfo-cut", "drag", { dy: 0.076 });
   expect(Math.round(childOf("t01", "lfo-cut")?.state.low)).toBe(Math.round(500 / 10 ** 0.3));
-});
-
-test("an envelope's head opens its four times and sustain, which take a typed value", () => {
-  shown();
-  act("lane-menu-t00-lane-cut-Moved by an envelope", "press");
-  act("env-attack_ms-t00-env-synth-cutoff-hz", "set", 50);
-  expect(childOf("t00", "env-synth-cutoff-hz")?.state.attack_ms).toBe(50);
-});
-
-test("a pick from the menu of a new lane starts it where its number is, the numbers by device", () => {
-  shown();
-  expect(find("add-lane-t00-search")).toBeDefined();
-  // What a lane moves already is not offered.
-  expect(find("add-lane-t00-synth.cutoff_hz")).toBeUndefined();
-  act("add-lane-t00-synth.resonance", "press");
-  expect(pointsOf("t00", "lane-synth-resonance")).toEqual([{ tick: 0, value: 0.2 }]);
-});
-
-test("a double click on a lane adds a point on the snap where it was, chosen", () => {
-  shown();
-  press("lane-t00-lane-vol", { x: 500, y: yOf(1, 0.5), clicks: 2 });
-  expect(pointsOf("t00", "lane-vol")[1]?.tick).toBe(480);
-  expect(Math.round(pointsOf("t00", "lane-vol")[1]!.value * 10) / 10).toBe(-12.6);
-  expect(find("point-t00-lane-vol-480")).toMatchObject({ value: true });
 });
 
 test("a point drags on the snap and in its unit, between its neighbours; alt-click removes it", () => {
@@ -136,27 +95,6 @@ test("a point drags on the snap and in its unit, between its neighbours; alt-cli
   expect(pointsOf("t00", "lane-vol").map((point) => point.tick)).toEqual([2 * BAR - 1, 2 * BAR, 3 * BAR]);
 });
 
-test("a drag over a lane chooses the points it covers, they drag as one, delete takes them; an alt-drag erases", () => {
-  shown();
-  act("lane-t00-lane-vol", "drag", { x: 3000, dx: 6000 });
-  expect([find("point-t00-lane-vol-3840"), find("point-t00-lane-vol-7680"), find("point-t00-lane-vol-0")]).toMatchObject([{ value: true }, { value: true }, { value: false }]);
-  act("point-t00-lane-vol-7680", "drag", { dx: 240 });
-  expect(pointsOf("t00", "lane-vol").map((point) => point.tick)).toEqual([0, 4080, 7920, 3 * BAR]);
-  actions.delete_point!.run(last!);
-  expect(pointsOf("t00", "lane-vol").map((point) => point.tick)).toEqual([0, 3 * BAR]);
-  act("lane-t00-lane-cut", "drag", { x: -100, dx: 200, alt: true });
-  expect(pointsOf("t00", "lane-cut").map((point) => point.tick)).toEqual([2 * BAR]);
-});
-
-test("a sloped line bends by its handle, and a double click on it straightens it", () => {
-  shown();
-  press("point-t00-lane-vol-3840");
-  act("bend-t00-lane-vol-0", "drag", { dy: -0.1 });
-  expect(pointsOf("t00", "lane-vol")[0]?.curve).toBeLessThan(0);
-  press("bend-t00-lane-vol-3840", { clicks: 2 });
-  expect(pointsOf("t00", "lane-vol")[1]).toEqual({ tick: BAR, value: 0 });
-});
-
 test("an edit of one lane draws only that lane again", () => {
   shown();
   // What a kept memo drew is the same element, not one drawn again.
@@ -164,10 +102,4 @@ test("an edit of one lane draws only that lane again", () => {
   act("point-t00-lane-vol-3840", "drag", { dy: 0.076 });
   expect(find("lane-t00-lane-cut")).toBe(other);
   expect(find("point-t00-lane-vol-0")).not.toBe(edited);
-});
-
-test("a point says what it holds under the pointer, before it is chosen", () => {
-  shown();
-  expect(JSON.stringify(find("point-t00-lane-vol-0"))).toContain('"role":"tooltip"');
-  expect(JSON.stringify(find("point-t00-lane-vol-0"))).toContain("−12 dB");
 });

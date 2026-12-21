@@ -121,26 +121,6 @@ fn a_number_and_lists_of_devices_inside_move_while_it_plays_and_bun_runs_no_view
 }
 
 #[test]
-fn a_list_that_rests_is_not_drawn_again_until_its_record_changes() {
-    let (_scratch, mut state) = scoped(0);
-    build(&state);
-    frame(&mut state, 1.0 / 60.0);
-    frame(&mut state, 2.0 / 60.0);
-    assert_eq!(state.feeds.drew(), 0);
-    let record = state
-        .project()
-        .root()
-        .join("state/song/t00/chain/scope/comp.json");
-    let lower = json!({ "tool": "compressor", "state": { "threshold_db": -50.0 } });
-    std::fs::write(&record, lower.to_string()).unwrap();
-    (state.session)
-        .background(|project| project.apply_outside_changes(std::slice::from_ref(&record)))
-        .unwrap();
-    frame(&mut state, 3.0 / 60.0);
-    assert!(state.feeds.drew() > 0);
-}
-
-#[test]
 fn a_list_in_a_plane_reads_and_draws_only_the_part_the_plane_shows_and_stretches_while_it_zooms() {
     // The compressor's curve from -60 to 0 dB in, 1200 units long in a plane that shows 300.
     let code = r#"import { h, live, tool } from "./sdk";

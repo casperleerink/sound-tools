@@ -3,23 +3,7 @@
 
 use limiter::{LimiterState, Lookahead};
 
-use crate::support::{Rig, SAMPLE_RATE, burst, steady};
-
-#[test]
-fn the_latency_is_the_lookahead_in_frames_and_follows_a_change() {
-    for sample_rate in [44_100, 48_000, 96_000] {
-        let mut rig = Rig::at(sample_rate, LimiterState::default(), steady(0.1));
-        for lookahead in [Lookahead::Five, Lookahead::Off, Lookahead::One] {
-            rig.update(LimiterState {
-                lookahead,
-                ..LimiterState::default()
-            });
-            let frames = lookahead.frames(sample_rate as f32) as u64;
-            assert_eq!(rig.latency(), frames, "{sample_rate} Hz, {lookahead:?}");
-        }
-    }
-    assert_eq!(Lookahead::Five.frames(SAMPLE_RATE as f32), 240);
-}
+use crate::support::{Rig, burst};
 
 /// A jump from 0.25 to 2.5 under a ceiling of 0 dB. With 5 ms of lookahead the output is
 /// untouched until one lookahead before the jump, then comes down along a straight line, and

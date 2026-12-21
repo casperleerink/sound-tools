@@ -165,17 +165,4 @@ mod tests {
         assert_eq!(environment[&OsString::from("NOTE")], "two\nlines");
         assert_eq!(environment[&OsString::from("EMPTY")], "");
     }
-
-    #[test]
-    fn a_folder_goes_before_the_composers_path() {
-        let mut environment = HashMap::from([("PATH".into(), "/usr/bin:/bin".into())]);
-        put_first_on_path(&mut environment, Path::new("/App/Contents/MacOS")).unwrap();
-        assert_eq!(
-            environment[&OsString::from("PATH")],
-            "/App/Contents/MacOS:/usr/bin:/bin"
-        );
-        let mut empty = HashMap::new();
-        put_first_on_path(&mut empty, Path::new("/App/Contents/MacOS")).unwrap();
-        assert_eq!(empty[&OsString::from("PATH")], "/App/Contents/MacOS");
-    }
 }

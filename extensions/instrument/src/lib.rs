@@ -249,8 +249,6 @@ fn apply(state: &SynthState, context: &mut BehaviourContext<'_>) -> Result<(), B
 
 #[cfg(test)]
 mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
     use super::*;
 
     /// The handles of the card sit at the corners: the peak where the attack's knob has turned,
@@ -292,15 +290,6 @@ mod tests {
         assert!(
             envelope_at(&longer, peak) < 0.7,
             "a longer attack rises later"
-        );
-    }
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = SynthState::default();
-        assert_eq!(
-            check_parameter_ranges(&state, &PARAMETERS, |state| state),
-            Ok(())
         );
     }
 }

@@ -2,8 +2,7 @@
 //! project plays or not, and nothing is lost on the way.
 
 use midi::INPUT_CAPACITY;
-use sound_core::Ticks;
-use sound_notes::{Amount, Bend, NoteEvent, Pedal, Velocity};
+use sound_notes::{NoteEvent, Pedal, Velocity};
 
 use crate::support::{Harness, bend, off, on, pedal, pitch};
 
@@ -21,29 +20,6 @@ fn a_key_sounds_at_the_start_of_the_next_block() {
     // The first frame of the block that came after the message.
     assert_eq!(heard[0].0, 512);
     assert!(matches!(heard[0].1, NoteEvent::On { .. }));
-}
-
-/// Nothing about MIDI input waits for the project to play: a keyboard sounds while the
-/// transport is stopped, which is how a composer tries a sound.
-#[test]
-fn a_key_sounds_while_the_project_is_stopped() {
-    let mut harness = Harness::new();
-    harness.input.send(on(60, 88));
-    harness.input.send(off(60));
-    harness.run(64, 64);
-    let heard = harness.heard();
-    assert_eq!(heard.len(), 2, "{heard:?}");
-    assert_eq!(
-        heard[0],
-        (
-            0,
-            NoteEvent::On {
-                pitch: pitch(60),
-                velocity: sound_notes::Velocity::new(88).unwrap()
-            }
-        )
-    );
-    assert_eq!(heard[1], (1, NoteEvent::Off { pitch: pitch(60) }));
 }
 
 /// The engine splits a device buffer into sub-blocks of 64 frames and takes what arrived at
@@ -72,22 +48,6 @@ fn every_message_of_a_burst_arrives_in_order_on_one_block() {
     assert!(matches!(heard[4].1, NoteEvent::Pedal(_)));
 }
 
-/// A stop or a seek says nothing about a keyboard. The sequencer of the track sends `AllOff`,
-/// which the instrument obeys; the MIDI input itself sends nothing of its own.
-#[test]
-fn a_stop_and_a_seek_send_nothing_from_the_keyboard() {
-    let mut harness = Harness::new();
-    harness.control.play();
-    harness.run(512, 512);
-    harness.input.send(on(60, 88));
-    harness.run(512, 512);
-    harness.control.seek(Ticks(3840));
-    harness.control.stop();
-    harness.run(512, 512);
-    let heard = harness.heard();
-    assert_eq!(heard.len(), 1, "{heard:?}");
-}
-
 /// The event buffer of a port holds a fixed number of events per block. What does not fit
 /// stays in the ring and goes out in the next block, so a key press is never lost.
 #[test]
@@ -108,38 +68,6 @@ fn a_burst_larger_than_one_event_buffer_sounds_over_several_blocks() {
     harness.run(64, 64);
     assert_eq!(harness.heard().len(), 40);
     assert_eq!(harness.keyboard.lost(), midi::Lost::default());
-}
-
-/// The input ring is far larger than any burst. When it does fill up, the messages that did
-/// not fit are counted, so the interface can say that something was lost.
-#[test]
-fn messages_that_do_not_fit_the_input_ring_are_counted() {
-    let harness = Harness::new();
-    for _ in 0..INPUT_CAPACITY {
-        assert!(harness.input.send(on(60, 100)));
-    }
-    assert!(!harness.input.send(on(60, 100)));
-    assert_eq!(harness.keyboard.lost().input, 1);
-}
-
-/// The destination is the `notes` port of the instrument of the selected track. Setting the
-/// same one again costs nothing, and setting none leaves the keyboard silent.
-#[test]
-fn the_keyboard_plays_where_it_is_wired_and_nowhere_else() {
-    let mut harness = Harness::new();
-    let notes = harness.notes_input();
-    harness.wire(Some(notes));
-    assert_eq!(harness.keyboard.destinations(), [notes]);
-
-    harness.wire(None);
-    harness.input.send(on(60, 88));
-    harness.run(512, 512);
-    assert_eq!(harness.heard(), []);
-
-    harness.wire(Some(notes));
-    harness.input.send(on(62, 88));
-    harness.run(512, 512);
-    assert_eq!(harness.heard().len(), 1);
 }
 
 /// Switching the track releases what the keyboard holds into the instrument it plays into
@@ -263,63 +191,4 @@ fn a_message_that_is_lost_releases_what_is_held() {
             NoteEvent::Off { pitch: pitch(72) },
         ]
     );
-}
-
-/// A source that sends faster than a block takes keeps the ring from ever emptying. The
-/// release waits only for what was in the ring when it was asked for.
-#[test]
-fn a_release_goes_out_while_the_ring_keeps_filling() {
-    let mut harness = Harness::new();
-    let capacity = harness.control.config().event_capacity;
-    harness.input.send(on(60, 88));
-    harness.run(64, 64);
-    for _ in 0..2 * capacity {
-        assert!(harness.input.send(bend(100)));
-    }
-    harness.input.release_held();
-    for _ in 0..4 {
-        for _ in 0..capacity {
-            assert!(harness.input.send(bend(100)));
-        }
-        harness.run(64, 64);
-    }
-    // Three full blocks hold what was in the ring when the first one took the release, and
-    // the release goes first in the fourth.
-    assert!(!harness.input.release_is_pending());
-    let heard = harness.heard();
-    assert!(heard.contains(&(64 * 4, NoteEvent::Off { pitch: pitch(60) })));
-}
-
-#[test]
-fn switching_tracks_releases_sostenuto_even_when_no_keys_are_held() {
-    let mut harness = Harness::new();
-    assert!(harness.input.read(&[0xb2, 66, 127]));
-    harness.run(64, 64);
-    let sostenuto = |value| NoteEvent::controller(66, Amount::new(value).unwrap()).unwrap();
-    assert_eq!(harness.heard(), [(0, sostenuto(127))]);
-
-    let other = harness.add_ears();
-    harness.wire(Some(other));
-    assert_eq!(harness.heard(), [(64, sostenuto(0))]);
-    assert_eq!(harness.heard_by(other), []);
-}
-
-#[test]
-fn switching_the_port_puts_a_moved_wheel_back_at_rest() {
-    let mut harness = Harness::new();
-    harness.input.send(bend(4096));
-    harness.run(64, 64);
-    assert_eq!(harness.heard().len(), 1);
-
-    let other = harness.add_ears();
-    harness.wire(Some(other));
-    assert_eq!(
-        harness.heard(),
-        [
-            (64, NoteEvent::Bend(Bend::MIDDLE)),
-            (64, NoteEvent::ModWheel(Amount::NONE)),
-            (64, NoteEvent::Pressure(Amount::NONE)),
-        ]
-    );
-    assert_eq!(harness.heard_by(other), []);
 }

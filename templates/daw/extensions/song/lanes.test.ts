@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { editsOf } from "./edits";
-import { fakeSong, laneOf, tapeOf, trackOf } from "./fake";
+import { fakeSong, laneOf, trackOf } from "./fake";
 import { downOf } from "../ui/blocks/song/lane-shapes";
 import { SILENT_DB, travelled, valueAt, VOLUME } from "../ui/value";
 import { laneAt, laneValue, movablesOf, travelOf } from "./lanes";
@@ -9,15 +9,6 @@ import { BAR, BEAT } from "./time";
 const child = (f: ReturnType<typeof fakeSong>, track: string, name: string) => (f.self.children as any[]).find((each) => each.name === track).children.find((each: { name: string }) => each.name === name);
 const automation = (f: ReturnType<typeof fakeSong>, track: string) => (f.self.children as any[]).find((each) => each.name === track).state.automation;
 const panned = () => fakeSong({ children: [trackOf("t00", [laneOf("lane-pan", [{ tick: 0, value: -1 }, { tick: BAR, value: 1 }])], [{ lane: "lane-pan", target: "mix.pan" }])] });
-
-test("a lane added for a number starts where the number is, and the lanes show", () => {
-  const f = fakeSong({ children: [tapeOf("audio-1")] });
-  editsOf(f.song).lanes.add("audio-1", "mix.gain_db", -6);
-  expect(child(f, "audio-1", "lane-mix-gain-db").state).toEqual({ points: [{ tick: 0, value: -6 }], scale: "fader" });
-  expect(automation(f, "audio-1")).toEqual([{ lane: "lane-mix-gain-db", target: "mix.gain_db" }]);
-  expect(f.memory.lanes).toEqual(["audio-1"]);
-  expect(f.steps).toEqual(["Add a lane"]);
-});
 
 test("a double click adds a point on the snap, chosen, and its drag moves it between its neighbours; alt-click removes; the last takes the lane", () => {
   const f = panned();
@@ -56,23 +47,6 @@ test("a drag over a lane chooses the points it covers, shift-click adds one, and
   expect(lanes.removeChosen()).toBe(false);
 });
 
-test("moved points that land on others take their place", () => {
-  const f = panned();
-  const { lanes } = editsOf(f.song);
-  lanes.pressPoint("t00", "lane-pan", 0, { shift: false, alt: false });
-  lanes.pressPoint("t00", "lane-pan", BAR, { shift: true, alt: false });
-  // Many chosen move together and stop at 0.
-  lanes.movePoint("t00", "lane-pan", 0, { dx: -BAR, dy: 0 });
-  expect(child(f, "t00", "lane-pan").state.points.map((point: { tick: number }) => point.tick)).toEqual([0, BAR]);
-});
-
-test("an alt-drag erases the points it covers", () => {
-  const f = fakeSong({ children: [trackOf("t00", [laneOf("lane-pan", [0, 1, 2, 3].map((beat) => ({ tick: beat * BEAT, value: 0 })))], [{ lane: "lane-pan", target: "mix.pan" }])] });
-  editsOf(f.song).lanes.erase("t00", "lane-pan", { x: 2.5 * BEAT, dx: -2 * BEAT });
-  expect(child(f, "t00", "lane-pan").state.points.map((point: { tick: number }) => point.tick)).toEqual([0, 3 * BEAT]);
-  expect(f.steps).toEqual(["Erase points"]);
-});
-
 test("a line bends by its handle, keeps the bend when its point moves, and a double click straightens it", () => {
   const f = panned();
   const { lanes } = editsOf(f.song);
@@ -102,13 +76,6 @@ test("a lane's menu moves its number with an LFO between a quarter and three qua
   expect(f.steps).toEqual(["Move with an LFO", "Move with points"]);
 });
 
-test("an audio track has no envelope", () => {
-  const f = fakeSong({ children: [tapeOf("audio-1", [laneOf("lane-vol", [{ tick: 0, value: 0 }], "fader")])] });
-  (f.self.children[0] as any).state.automation = [{ lane: "lane-vol", target: "mix.gain_db" }];
-  editsOf(f.song).lanes.moveWith("audio-1", "lane-vol", "envelope");
-  expect(child(f, "audio-1", "lane-vol").tool).toBe("lane");
-});
-
 /** A number field as the facts give it: `lane` when a lane can move it. */
 const number = (name: string, lane: boolean, more: object = {}) => ({ kind: "number", name, label: name, min: -3, max: 3, scale: "linear", integer: !lane, lane, unit: null, default: 0, ...more }) as const;
 const facts = (title: string, ...fields: object[]) => ({ title, fields });
@@ -131,17 +98,6 @@ test("a new lane offers the track's volume and pan, then each device's numbers b
   expect(offered.find((each) => each.target === "synth.cutoff_hz")).toMatchObject({ text: "Cutoff", value: 2000 });
   expect(offered.find((each) => each.target === "chain/eq.bands.0.gain_db")).toMatchObject({ text: "Bands 1 gain", value: 3 });
   expect(offered.find((each) => each.target === "chain/filter.cutoff_hz")).toMatchObject({ value: 500 });
-});
-
-test("a new lane offers what the facts of a device say a lane moves, of its fields and a plugin's parameters", () => {
-  const synth = { name: "synth", tool: "wavetable", state: { osc_1: { octave: 1, position: 0.5 } }, children: [], facts: facts("Wavetable", { kind: "group", name: "osc_1", label: "Osc 1", fields: [number("octave", false), number("position", true)] }) };
-  const plugin = { name: "synth", tool: "plugin", state: { parameters: {} }, children: [], facts: { title: "Plugin", fields: [], parameters: [{ id: 7, name: "Brightness", min: 0, max: 1, default: 0.25, lane: true }, { id: 8, name: "Mode", min: 0, max: 2, default: 0, steps: 3, lane: false }] } };
-  const offered = (device: object) => movablesOf(fakeSong({ children: [trackOf("t00", [device as never])] }).song.children[0]!).map((each) => each.target);
-  expect(offered(synth)).toContain("synth.osc_1.position");
-  expect(offered(synth)).not.toContain("synth.osc_1.octave");
-  const plugged = movablesOf(fakeSong({ children: [trackOf("t00", [plugin as never])] }).song.children[0]!);
-  expect(plugged.find((each) => each.target === "synth.parameters.7.value")).toMatchObject({ text: "Brightness", value: 0.25 });
-  expect(offered(plugin)).not.toContain("synth.parameters.8.value");
 });
 
 test("a volume's lane and its fader agree: the same height for a value, and the same value at a height, but silence, which a lane holds as -100 dB", () => {

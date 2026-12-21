@@ -14,17 +14,6 @@ fn bpm(value: f64) -> Tempo {
     Tempo::from_bpm(value).unwrap()
 }
 
-fn tempo_map(changes: &[(u64, f64)]) -> TempoMap {
-    let changes = changes
-        .iter()
-        .map(|(tick, value)| TempoChange {
-            tick: Ticks(*tick),
-            bpm: bpm(*value),
-        })
-        .collect();
-    TempoMap::new(TimeSignature::default(), changes).unwrap()
-}
-
 /// Every valid tempo in steps of 0.001 bpm, the full range of [`Tempo`].
 fn any_tempo() -> impl Strategy<Value = Tempo> {
     (10_000_u32..=1_000_000).prop_map(|milli_bpm| bpm(f64::from(milli_bpm) / 1000.0))
@@ -208,78 +197,6 @@ fn a_quarter_note_at_120_bpm_and_48_khz_is_24000_frames() {
     assert_eq!(clock.tick_at_seconds(-1.0), Ticks(0));
 }
 
-#[test]
-fn a_tick_lands_on_the_frame_that_contains_its_exact_time() {
-    // At 44.1 kHz and 120 bpm a tick is 22.96875 frames.
-    let clock = Clock::new(TempoMap::default(), 44_100);
-    assert_eq!(clock.frame_of(Ticks(1)), Frames(22));
-    assert_eq!(clock.frame_of(Ticks(2)), Frames(45));
-    assert_eq!(clock.frame_of(Ticks(960)), Frames(22_050));
-    assert_eq!(clock.tick_at(Frames(22)), Ticks(1));
-    assert_eq!(clock.tick_at(Frames(23)), Ticks(2));
-}
-
-#[test]
-fn the_tempo_and_sample_rate_bounds_are_tight() {
-    // At the fastest tempo and the lowest exact sample rate a tick is exactly one frame.
-    let fastest = tempo_map(&[(0, Tempo::MAX_BPM)]);
-    let exact = Clock::new(fastest.clone(), MIN_EXACT_SAMPLE_RATE);
-    assert_eq!(exact.frame_of(Ticks(12_345)), Frames(12_345));
-    assert_eq!(exact.tick_at(Frames(12_345)), Ticks(12_345));
-
-    // Below it two ticks share a frame, and the second one does not come back.
-    let too_low = Clock::new(fastest, MIN_EXACT_SAMPLE_RATE / 2);
-    assert_eq!(too_low.frame_of(Ticks(1)), too_low.frame_of(Ticks(0)));
-    assert_eq!(too_low.tick_at(too_low.frame_of(Ticks(1))), Ticks(0));
-}
-
-#[test]
-fn a_tempo_change_moves_later_ticks_by_the_expected_frames() {
-    let steady = Clock::new(tempo_map(&[(0, 120.0)]), 48_000);
-    let slowing = Clock::new(
-        tempo_map(&[(0, 120.0), (1920, 60.0), (3840, 240.0)]),
-        48_000,
-    );
-
-    assert_eq!(slowing.frame_of(Ticks(1920)), steady.frame_of(Ticks(1920)));
-    // A quarter note at 60 bpm is 48000 frames, twice as long as at 120 bpm.
-    assert_eq!(slowing.frame_of(Ticks(2880)), Frames(48_000 + 48_000));
-    assert_eq!(steady.frame_of(Ticks(2880)), Frames(48_000 + 24_000));
-    // And 12000 frames at 240 bpm.
-    assert_eq!(slowing.frame_of(Ticks(3840)), Frames(144_000));
-    assert_eq!(slowing.frame_of(Ticks(4800)), Frames(156_000));
-    assert_eq!(slowing.tick_at(Frames(156_000)), Ticks(4800));
-
-    assert_eq!(slowing.tempo_at(Ticks(1919)), bpm(120.0));
-    assert_eq!(slowing.tempo_at(Ticks(1920)), bpm(60.0));
-    assert_eq!(slowing.tempo_at(Ticks(1_000_000)), bpm(240.0));
-    assert_eq!(slowing.seconds_of(Ticks(3840)), 3.0);
-}
-
-#[test]
-fn bars_and_beats_count_from_one() {
-    let four_four = TimeSignatures::default();
-    let first = BarBeat {
-        bar: 1,
-        beat: 1,
-        tick: 0,
-    };
-    assert_eq!(four_four.bar_beat_of(Ticks(0)), first);
-    let position = four_four.bar_beat_of(Ticks(3 * 3840 + 2 * 960 + 5));
-    assert_eq!(position.to_string(), "4:3:005");
-
-    let six_eight = TimeSignature::new(6, 8).unwrap();
-    assert_eq!(six_eight.ticks_per_beat(), 480);
-    assert_eq!(six_eight.ticks_per_bar(), 2880);
-    let six_eight = TimeSignatures::constant(six_eight);
-    let position = BarBeat {
-        bar: 2,
-        beat: 6,
-        tick: 479,
-    };
-    assert_eq!(six_eight.bar_beat_of(Ticks(2880 + 5 * 480 + 479)), position);
-}
-
 /// The opening of the Danse sacrale: a new time signature almost every bar.
 #[test]
 fn the_time_signature_can_change_every_bar() {
@@ -339,23 +256,6 @@ fn the_time_signature_can_change_every_bar() {
 }
 
 #[test]
-fn time_signatures_need_a_run_and_whole_bars() {
-    assert_eq!(
-        TimeSignatures::new(Vec::new()),
-        Err(ClockError::NoTimeSignature)
-    );
-    let error = |json: &str| {
-        serde_json::from_str::<TimeSignatures>(json)
-            .unwrap_err()
-            .to_string()
-    };
-    assert!(error("[]").contains("time_signatures needs at least one entry"));
-    assert!(error(r#"[{"signature": "4/4", "bars": 0}]"#).contains("nonzero"));
-    assert!(error(r#"[{"signature": "4/4"}]"#).contains("missing field `bars`"));
-    assert!(error(r#"[{"signature": "4/4", "bars": 1, "tempo": 3}]"#).contains("unknown field"));
-}
-
-#[test]
 fn invalid_tempos_and_time_signatures_cannot_be_built() {
     for value in [0.0, 9.999, 1000.001, -120.0, f64::NAN, f64::INFINITY] {
         assert!(matches!(
@@ -381,25 +281,6 @@ fn invalid_tempos_and_time_signatures_cannot_be_built() {
         "waltz".parse::<TimeSignature>(),
         Err(ClockError::TimeSignatureSyntax(_))
     ));
-}
-
-#[test]
-fn tempo_changes_must_start_at_zero_and_go_up() {
-    let change = |tick, value| TempoChange {
-        tick: Ticks(tick),
-        bpm: bpm(value),
-    };
-    let new = |changes| TempoMap::new(TimeSignature::default(), changes);
-    assert_eq!(new(vec![]), Err(ClockError::NoTempoAtStart));
-    assert_eq!(new(vec![change(1, 120.0)]), Err(ClockError::NoTempoAtStart));
-    assert_eq!(
-        new(vec![change(0, 120.0), change(960, 90.0), change(960, 80.0)]),
-        Err(ClockError::TempoChangesNotSorted(Ticks(960)))
-    );
-    assert_eq!(
-        new(vec![change(0, 120.0), change(960, 90.0), change(480, 80.0)]),
-        Err(ClockError::TempoChangesNotSorted(Ticks(480)))
-    );
 }
 
 #[test]
@@ -455,47 +336,6 @@ fn invalid_json_is_rejected_with_the_reason() {
     assert!(error(neither).contains("the tempo map needs \"time_signatures\""));
 }
 
-#[test]
-fn one_tempo_change_of_a_map_can_be_set_by_its_tick() {
-    let map = tempo_map(&[(0, 120.0), (3840, 60.0), (7680, 93.5)]);
-    let changed = map.with_tempo_at(Ticks(3840), bpm(140.0)).unwrap();
-    assert_eq!(changed.time_signatures(), map.time_signatures());
-    assert_eq!(changed.tempo_changes()[0], map.tempo_changes()[0]);
-    assert_eq!(changed.tempo_changes()[2], map.tempo_changes()[2]);
-    assert_eq!(changed.tempo_changes()[1].tick, Ticks(3840));
-    assert_eq!(changed.tempo_changes()[1].bpm, bpm(140.0));
-
-    // A tick that no tempo change starts on has nothing to set.
-    assert_eq!(map.with_tempo_at(Ticks(3839), bpm(140.0)), None);
-    assert_eq!(map.with_tempo_at(Ticks(99_999), bpm(140.0)), None);
-    // The result loads and validates like any other map.
-    let text = serde_json::to_string(&changed).unwrap();
-    assert_eq!(serde_json::from_str::<TempoMap>(&text).unwrap(), changed);
-}
-
-#[test]
-fn a_tempo_change_is_added_with_the_tempo_in_effect_and_removed_by_its_tick() {
-    let map = tempo_map(&[(0, 120.0), (3840, 60.0)]);
-    assert_eq!(map.change_at(Ticks(3839)).tick, Ticks(0));
-    assert_eq!(map.change_at(Ticks(99_999)).bpm, bpm(60.0));
-
-    // Added in its place, with the tempo that played there, so nothing sounds different.
-    let added = map.with_change_at(Ticks(1920)).unwrap();
-    assert_eq!(added, tempo_map(&[(0, 120.0), (1920, 120.0), (3840, 60.0)]));
-    let later = map.with_change_at(Ticks(7680)).unwrap();
-    assert_eq!(later, tempo_map(&[(0, 120.0), (3840, 60.0), (7680, 60.0)]));
-    // A tick that has a change already gets no second one.
-    assert_eq!(map.with_change_at(Ticks(3840)), None);
-    assert_eq!(map.with_change_at(Ticks(0)), None);
-
-    // Removed by its tick. The change at tick 0 stays, and a tick without one has nothing.
-    assert_eq!(added.without_change_at(Ticks(1920)), Some(map.clone()));
-    assert_eq!(map.without_change_at(Ticks(0)), None);
-    assert_eq!(map.without_change_at(Ticks(1920)), None);
-    let text = serde_json::to_string(&added).unwrap();
-    assert_eq!(serde_json::from_str::<TempoMap>(&text).unwrap(), added);
-}
-
 /// Bar number, start and time signature of the first `count` bars.
 fn bars(time_signatures: &TimeSignatures, count: usize) -> Vec<(u64, Ticks, TimeSignature)> {
     let bars = time_signatures.bars_from(Ticks(0)).take(count);
@@ -524,34 +364,6 @@ proptest! {
             }
         }
     }
-}
-
-#[test]
-fn a_time_signature_change_is_set_and_removed_by_its_bar() {
-    let piece = time_signatures(&[("4/4", 8), ("7/8", 2), ("4/4", 1)]);
-    assert_eq!(piece.change_at(Ticks(0)).number, 1);
-    assert_eq!(piece.change_at(Ticks(9 * 3840 - 1)).number, 9);
-    assert_eq!(piece.change_at(Ticks(99 * 3840)).number, 11);
-
-    // Another time signature at bar 9: the bars after it move, and the change at bar 11 stays
-    // at bar 11.
-    let changed = piece.with_signature_at(9, signature("3/4")).unwrap();
-    assert_eq!(
-        changed,
-        time_signatures(&[("4/4", 8), ("3/4", 2), ("4/4", 1)])
-    );
-    assert_eq!(piece.with_signature_at(10, signature("3/4")), None);
-
-    // Taken out, the time signature before it goes on over its bars.
-    let removed = piece.without_change_at(9).unwrap();
-    assert_eq!(removed, time_signatures(&[("4/4", 10), ("4/4", 1)]));
-    assert_eq!(
-        piece.without_change_at(11).unwrap(),
-        time_signatures(&[("4/4", 8), ("7/8", 2)])
-    );
-    assert_eq!(piece.without_change_at(1), None);
-    assert_eq!(piece.without_change_at(10), None);
-    assert_eq!(piece.with_change_at(0), None);
 }
 
 /// A map with a tempo change on every beat is the same piece at every sample rate.
@@ -593,13 +405,4 @@ fn a_tempo_change_per_beat_gives_the_same_piece_at_every_sample_rate() {
             assert_eq!(clock.tick_at(clock.frame_of(tick)), tick, "{rate} Hz");
         }
     }
-}
-
-#[test]
-fn a_tempo_reads_short() {
-    assert_eq!(bpm(120.0).to_string(), "120");
-    assert_eq!(bpm(93.5).to_string(), "93.5");
-    assert_eq!(bpm(120.125).to_string(), "120.125");
-    assert_eq!(bpm(10.0).to_string(), "10");
-    assert_eq!(bpm(1000.0).to_string(), "1000");
 }

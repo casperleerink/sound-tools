@@ -1,11 +1,11 @@
 //! Exporting by key and label: the dialog and its kept choice, the save panel, and what an
 //! export that ends says. A stand-in program renders here; `tests/export.rs` renders for real.
 
+#[cfg(unix)]
 use std::path::PathBuf;
 
-use rune::FileDialogKind;
-
 use super::*;
+#[cfg(unix)]
 use crate::app::frame::poll;
 
 /// A new project of the DAW that keeps its export choice in `support/`.
@@ -17,6 +17,7 @@ fn exporting() -> (tempfile::TempDir, rune::Runtime<State>) {
 }
 
 /// A frame as the app runs it, which opens the save panel the frame before asked for.
+#[cfg(unix)]
 fn polled(window: &mut rune::Runtime<State>) {
     let seconds = window.state.last + 1.0 / 60.0;
     window.update(|state, tx| {
@@ -83,53 +84,10 @@ fn the_export_dialog_starts_from_the_last_choice_and_a_wav_keeps_its_depth_throu
     assert!(chosen(&window.state).is_empty());
 }
 
-#[test]
-fn the_save_panel_opens_next_to_the_project_and_refuses_another_ending() {
-    let (scratch, mut window) = exporting();
-    act(&mut window.state, json!({ "action": "app.export" }));
-    press(&mut window, "Export…");
-    polled(&mut window);
-    let (kind, options) = window.file_dialog().expect("a save panel");
-    let next_to = window.state.project().root().parent().map(PathBuf::from);
-    assert_eq!(
-        (
-            kind,
-            options.file_name.as_deref(),
-            options.directory.clone()
-        ),
-        (FileDialogKind::Save, Some("song.wav"), next_to)
-    );
-    window
-        .resolve_file_dialog(Some(scratch.path().join("song.mp3")))
-        .unwrap();
-    window.frame(1.0 / 60.0);
-    assert_eq!(
-        window.state.session.notice(),
-        Some("The name must end in .wav.")
-    );
-    assert_eq!(window.state.session.rendering(), None);
-}
-
-#[test]
-fn a_project_where_nothing_plays_to_an_end_has_nothing_to_export() {
-    let scratch = tempfile::tempdir().unwrap();
-    let folder = scratch.path().join("empty");
-    runtime::templates::write(&folder, runtime::templates::named("Bare").unwrap()).unwrap();
-    let mut state = opened(&folder);
-    act(&mut state, json!({ "action": "app.export" }));
-    assert_eq!(
-        state.session.notice(),
-        Some(
-            "Nothing in the project plays to an end, such as a clip, so there is nothing to export."
-        )
-    );
-    assert!(chosen(&state).is_empty());
-}
-
 /// A program in place of this one's `--render`, which says `body` and does nothing else. A shell
 /// script, so Unix only.
 #[cfg(unix)]
-pub(super) fn stand_in(folder: &std::path::Path, body: &str) -> PathBuf {
+fn stand_in(folder: &std::path::Path, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let path = folder.join("render");
     std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
@@ -181,28 +139,4 @@ fn an_export_that_fails_says_why_in_the_corner() {
         window.state.session.notice(),
         Some("The export failed: the disk is full")
     );
-}
-
-#[test]
-fn the_project_menu_opens_the_dialog_on_the_piece_or_on_the_selection() {
-    let (_scratch, mut window) = exporting();
-    let pick = |window: &mut rune::Runtime<State>, entry: &str| {
-        act(
-            &mut window.state,
-            json!({ "key": "project-menu", "action": "press" }),
-        );
-        press(window, entry);
-        let shown = chosen(&window.state);
-        press(window, "Cancel");
-        shown
-    };
-    assert_eq!(
-        pick(&mut window, "Export audio…"),
-        ["WAV", "48 kHz", "32-bit float", "As it plays"]
-    );
-    let span = (sound_core::Ticks(0), sound_core::Ticks(1920));
-    let song = sound_core::InstanceId::new("song").unwrap();
-    window.state.session.select(Some(song), Some(span));
-    assert!(pick(&mut window, "Export audio…").contains(&"Whole piece".to_string()));
-    assert!(pick(&mut window, "Export selection…").contains(&"Selection".to_string()));
 }

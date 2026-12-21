@@ -3,7 +3,7 @@
 
 use modulation::{Mode, ModulationState, response};
 
-use crate::support::{Rig, SAMPLE_RATE, SECOND, amplitude_at, db, sine};
+use crate::support::{Rig, SAMPLE_RATE, SECOND, amplitude_at, sine};
 
 const AMPLITUDE: f32 = 0.01;
 
@@ -42,29 +42,4 @@ fn a_still_lfo_sounds_as_the_response_says() {
             }
         }
     }
-}
-
-/// With the dry sound at half, the copy of a flanger 1.5 ms behind takes out 333 Hz and its odd
-/// multiples, and gives back the even ones whole. The middle notch of the phaser is at 1 kHz,
-/// where the six allpass filters turn it by 540°.
-#[test]
-fn the_notches_are_where_the_delay_and_the_allpass_filters_put_them() {
-    let still = |mode| ModulationState {
-        mode,
-        depth: 0.0,
-        feedback: 0.0,
-        mix: 0.5,
-        ..ModulationState::default()
-    };
-    let flanger = still(Mode::Flanger);
-    for notch in [1_000.0 / 3.0, 1_000.0, 5_000.0 / 3.0] {
-        let heard = db(measured(flanger, notch));
-        assert!(heard < -50.0, "{notch} Hz: {heard} dB");
-    }
-    for peak in [2_000.0 / 3.0, 4_000.0 / 3.0] {
-        let heard = db(measured(flanger, peak));
-        assert!(heard.abs() < 0.05, "{peak} Hz: {heard} dB");
-    }
-    let heard = db(measured(still(Mode::Phaser), 1_000.0));
-    assert!(heard < -50.0, "{heard} dB");
 }

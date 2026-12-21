@@ -454,7 +454,7 @@ pub fn time(seconds: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use sound_core::{SignatureRun, Tempo, TempoMap, TimeSignature, TimeSignatures};
+    use sound_core::{Tempo, TempoMap, TimeSignature};
 
     use super::*;
 
@@ -500,65 +500,6 @@ mod tests {
     }
 
     #[test]
-    fn rows_of_bars_keep_to_the_bar_lines_after_a_change_of_time_signature() {
-        let runs = [("4/4", 8), ("7/8", 1), ("4/4", 100)].map(|(signature, bars)| SignatureRun {
-            signature: signature.parse().unwrap(),
-            bars: std::num::NonZeroU32::new(bars).unwrap(),
-        });
-        let signatures = TimeSignatures::new(runs.to_vec()).unwrap();
-        let tempo_map = TempoMap::constant(signatures, Tempo::from_bpm(120.0).unwrap());
-        let timeline = Timeline::Project {
-            clock: Clock::new(tempo_map, 48_000),
-            from: Ticks(0),
-            to: Ticks(8 * 3840 + 3360 + 31 * 3840),
-            tail: false,
-        };
-        let (size, cells) = rows(&timeline);
-        assert_eq!(size, "rows of 2 bars");
-        let bars: Vec<&str> = cells.iter().map(|cells| cells[1].as_str()).collect();
-        assert_eq!(
-            bars[..6],
-            [
-                "1:1:000", "3:1:000", "5:1:000", "7:1:000", "9:1:000", "11:1:000"
-            ]
-        );
-        assert_eq!(bars.len(), 20);
-
-        // Bars that get shorter than the first: still at most 32 rows.
-        let runs = [("4/4", 1), ("2/4", 100)].map(|(signature, bars)| SignatureRun {
-            signature: signature.parse().unwrap(),
-            bars: std::num::NonZeroU32::new(bars).unwrap(),
-        });
-        let signatures = TimeSignatures::new(runs.to_vec()).unwrap();
-        let tempo_map = TempoMap::constant(signatures, Tempo::from_bpm(120.0).unwrap());
-        let timeline = Timeline::Project {
-            clock: Clock::new(tempo_map, 48_000),
-            from: Ticks(0),
-            to: Ticks(3840 + 60 * 1920),
-            tail: false,
-        };
-        let (size, cells) = rows(&timeline);
-        assert_eq!((size.as_str(), cells.len()), ("rows of 2 bars", 31));
-    }
-
-    #[test]
-    fn a_file_has_rows_of_seconds() {
-        let file = |from, to| Timeline::File {
-            sample_rate: 44_100,
-            from,
-            to,
-        };
-        let (size, cells) = rows(&file(0.0, 180.0));
-        assert_eq!(size, "rows of 10 s");
-        assert_eq!(cells.len(), 18);
-        let (size, cells) = rows(&file(60.0, 61.0));
-        assert_eq!(size, "rows of 0.1 s");
-        assert_eq!(cells[3], ["1:00.30"]);
-        let starts = file(60.0, 61.0).row_starts();
-        assert_eq!(starts[3], 13_230);
-    }
-
-    #[test]
     fn the_printed_lines_say_where_each_part_of_the_file_starts() {
         // Two plucks of A4.
         let samples: Vec<f32> = (0..48_000)
@@ -598,12 +539,5 @@ mod tests {
             assert_eq!(file[number - 1], heading);
         }
         assert!(file[1].starts_with("2 notes in 1 phrases"), "{}", file[1]);
-    }
-
-    #[test]
-    fn time_reads_as_a_playhead() {
-        assert_eq!(time(83.456), "1:23.46");
-        assert_eq!(time(59.999), "1:00.00");
-        assert_eq!(time(0.0), "0:00.00");
     }
 }

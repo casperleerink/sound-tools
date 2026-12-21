@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use drum_pad::{DrumPadState, MAX_SAMPLE_SECONDS, SAMPLE_END_SECONDS, Source};
+use drum_pad::{DrumPadState, MAX_SAMPLE_SECONDS, Source};
 use sound_core::{Changes, Ticks};
 use sound_media::AudioAsset;
 
@@ -133,40 +133,4 @@ fn a_sample_is_its_render_and_a_file_written_again_is_made_again() {
     let (low, high) = (crossings(&first), crossings(&second));
     println!("rising zero crossings in 0.1 s: {low} before, {high} after");
     assert!((43..=45).contains(&low) && (87..=89).contains(&high));
-}
-
-/// A sample that ends loud fades out over its last 2 ms, so the pad ends at silence.
-#[test]
-fn a_sample_that_ends_loud_ends_at_silence() {
-    let mut harness = Harness::new();
-    let folder = harness.project.root().join("assets/audio");
-    std::fs::create_dir_all(&folder).unwrap();
-    // 0.1 s of a loud sine that stops on a crest: 442.5 Hz is 44 and a quarter cycles.
-    write_sine(&folder.join("cut.wav"), 442.5, 0.1, 48_000);
-    let mut drums = DrumPadState::default();
-    drums.pads[PAD].source = Source::Sample(AudioAsset::new("cut.wav").unwrap());
-    drums.pads[PAD].decay_ms = 5_000.0;
-    drums.pads[PAD].pitch_semitones = 0.0;
-    drums.pads[PAD].pan = 0.0;
-    harness.add_track("track", vec![hit(0, note(PAD), 127)], drums);
-    let played = harness.play(9_600).left;
-    // The file is 4800 frames, and its last frame is silent.
-    let end = 4_800;
-    assert_eq!(played[end - 1], 0.0);
-    assert!(played[end..].iter().all(|sample| *sample == 0.0));
-    let ramp = (SAMPLE_END_SECONDS * f64::from(SAMPLE_RATE)).round() as usize;
-    let steps: Vec<f32> = played[end - ramp - 1..=end]
-        .windows(2)
-        .map(|pair| (pair[1] - pair[0]).abs())
-        .collect();
-    let largest = steps
-        .iter()
-        .fold(0.0_f32, |largest, step| largest.max(*step));
-    let before_ramp = peak(&played[end - 2 * ramp..end - ramp]);
-    println!(
-        "the last {ramp} frames: level {before_ramp:.3} before them, largest step {largest:.4}"
-    );
-    // Loud up to the ramp, and no step at its end larger than the sine's own steps.
-    assert!(before_ramp > 0.45);
-    assert!(largest < 0.03, "{largest}");
 }

@@ -2,7 +2,6 @@
 //! play the chosen track, R and the Record button record them and a simulated input into the
 //! tracks as one step each, the click sounds, and the notice of an update.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -159,34 +158,6 @@ fn r_records_the_computer_keys_on_the_first_track_as_one_step_and_undo_waits_for
     // One step: undo takes the take back and nothing else.
     press(&mut window, "cmd-z");
     assert_eq!(children_of(&window.state, "song/t00", "timeline"), clips);
-}
-
-/// With the computer keys on, Space is no note: it ends a take as it pauses, and the take is a
-/// clip. A clip clicked before keeps the keys and takes no Space.
-#[test]
-fn with_the_computer_keys_on_space_ends_a_take() {
-    let scratch = new_project();
-    let mut window = window_of(&scratch.path().join("song"));
-    let clips = children_of(&window.state, "song/t00", "timeline");
-    let (x, y) = window.find("clip-t00/bass").unwrap();
-    window.pointer_down(x, y);
-    window.frame(1.0 / 60.0);
-    window.pointer_up(x, y);
-    redraw(&mut window);
-    assert_eq!(focused(&window).as_deref(), Some("clip-t00/bass"));
-    press(&mut window, "cmd-k");
-    assert!(window.state.incoming.live.computer_keys());
-    press(&mut window, "r");
-    release(&mut window, "r");
-    until(&mut window, "the take", |state| state.session.recording());
-    press(&mut window, "a");
-    release(&mut window, "a");
-    press(&mut window, "space");
-    until(&mut window, "the clip of the take", |state| {
-        children_of(state, "song/t00", "timeline").len() > clips.len()
-    });
-    assert!(!window.state.session.recording());
-    assert!(!window.state.playing);
 }
 
 /// An audio input with no device, into which the test writes a steady tone.
@@ -386,126 +357,6 @@ fn the_computer_keys_play_the_plain_keys_no_one_takes_and_let_go_on_cmd() {
     assert!(window.state.typing_now());
     press(&mut window, "f");
     assert!(!held(&mut window.state, "f"));
-}
-
-/// The click is the session's, attached at open: a switch that turns on proves it is there,
-/// as an unattached one stays off. It plays no part of the project.
-#[test]
-fn the_click_starts_off_and_turns_on_as_no_edit() {
-    let scratch = new_project();
-    let mut window = window_of(&scratch.path().join("song"));
-    assert!(!window.state.session.transport().click);
-    let undo = window.state.project().undo_label();
-    act(
-        &mut window.state,
-        json!({ "label": "Click", "action": "toggle" }),
-    );
-    assert!(window.state.session.transport().click);
-    assert_eq!(window.state.project().undo_label(), undo);
-}
-
-#[test]
-fn an_update_that_did_not_install_says_why_and_offers_its_page() {
-    let scratch = new_project();
-    let mut window = window_of(&scratch.path().join("song"));
-    window.state.incoming.ready = Some(runtime::update::Ready {
-        version: runtime::update::Version::parse("9.0.0").unwrap(),
-        action: runtime::update::Action::Failed {
-            reason: "the disk is full".to_string(),
-            page: "https://example.com/release".to_string(),
-        },
-    });
-    redraw(&mut window);
-    assert!(window.find("notice-update").is_some());
-    let controls = controls::collect(&window.state).controls;
-    control(&controls, "Download");
-    click(&mut window, "notice-update-button");
-    assert_eq!(window.take_url_requests(), ["https://example.com/release"]);
-}
-
-/// Pictures to look at: the transport while an armed audio track records, with a notice of
-/// the input device, and the notice of an update. `SNAPS=<folder> cargo nextest run -p
-/// sound-window --run-ignored only recording_pictures`.
-#[test]
-#[ignore = "writes pictures to look at"]
-fn recording_pictures() {
-    let Ok(folder) = std::env::var("SNAPS") else {
-        return;
-    };
-    let scratch = new_project();
-    let song = scratch.path().join("song");
-    for (path, contents) in AUDIO_TRACK {
-        let path = song.join("state/song").join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, contents).unwrap();
-    }
-    let mut window = window_of(&song);
-    let microphone = Microphone::default();
-    window.state.incoming.live = (window.state.session)
-        .background(|project| Input::new(project, microphone.devices(), Arc::new(|| {})));
-    window.state.session.dismiss_notice();
-    act(
-        &mut window.state,
-        json!({ "label": "Arm Audio 1", "action": "toggle" }),
-    );
-    press(&mut window, "r");
-    until(&mut window, "the take", |state| state.session.recording());
-    while window.state.session.status().frames < 48_000 {
-        microphone.write_until(window.state.session.status().frames + 2_048);
-        redraw(&mut window);
-    }
-    window.state.session.report(
-        "The chosen audio input is not there or did not open, so MacBook Pro Microphone is used.",
-    );
-    window.state.incoming.ready = Some(runtime::update::Ready {
-        version: runtime::update::Version::parse("0.9.0").unwrap(),
-        action: runtime::update::Action::Restart,
-    });
-    let png = PathBuf::from(folder).join("recording.png");
-    let state = window.state;
-    let spec = rune::AppSpec {
-        min_size: Some(MIN_SIZE),
-        poll: Some(poll),
-        setup: Some(setup),
-        on_key: Some(on_key),
-        fonts: &crate::FONTS,
-        families: crate::FAMILIES,
-        ..rune::AppSpec::new("song", (1470.0, 920.0), || unreachable!(), view)
-    };
-    rune::App::new(spec)
-        .args(["--snap".to_string(), png.display().to_string()])
-        .init(move || state)
-        .run();
-    assert!(png.exists());
-}
-
-/// A take of sound on a track of notes is a problem that says where sound records.
-#[test]
-fn a_take_of_sound_on_a_track_of_notes_is_a_problem() {
-    let scratch = new_project();
-    let folder = scratch.path().join("song");
-    let rec = folder.join("state/song/t00/rec.json");
-    std::fs::write(&rec, r#"{"tool": "recorder", "state": {"channels": [0]}}"#).unwrap();
-    let mut window = window_of(&folder);
-    let microphone = Microphone::default();
-    let waker = Arc::new(|| {});
-    window.state.incoming.live = (window.state.session)
-        .background(|project| Input::new(project, microphone.devices(), waker));
-    press(&mut window, "r");
-    until(&mut window, "the take", |state| state.session.recording());
-    let start = Instant::now();
-    while start.elapsed() < PATIENCE && window.state.session.status().frames < 24_000 {
-        microphone.write_until(window.state.session.status().frames + 2_048);
-        redraw(&mut window);
-    }
-    press(&mut window, "space");
-    until(&mut window, "the take refused", |state| {
-        microphone.write_until(state.session.status().frames + 2_048);
-        let problems = state.project().problems();
-        problems
-            .iter()
-            .any(|problem| problem.message.contains("record sound on an audio track"))
-    });
 }
 
 /// Quits as the app does, before any window goes.

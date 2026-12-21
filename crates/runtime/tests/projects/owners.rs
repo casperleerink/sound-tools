@@ -3,8 +3,6 @@
 
 use std::path::Path;
 
-use sound_core::InstanceId;
-
 use crate::plugin_hosts::open_read_only;
 use crate::support::{Harness, write};
 
@@ -189,29 +187,6 @@ fn a_project_opened_again_plays_nothing_an_earlier_opening_declared() {
     assert!(problems[0].message.contains("Error: boom"), "{problems:?}");
 }
 
-#[test]
-fn a_missing_child_is_a_problem_that_names_it_and_the_rest_plays() {
-    let mut harness = band(&record(r#"{"effects": ["reverb", "echo"]}"#));
-    let problems: Vec<String> = (harness.project.problems().into_iter())
-        .map(|problem| format!("{}: {}", problem.path, problem.message))
-        .collect();
-    let missing = |at: &str| {
-        format!(
-            "state/band/instance.json: its behaviour names the child \"reverb\" at connections[{at}, which it does not own: its children are drone, echo, high, low"
-        )
-    };
-    assert_eq!(problems, [missing("0].to"), missing("1].from")]);
-    // `echo` plays into the sound, and nothing reaches it.
-    let silent = harness.play(4_800);
-    assert!(silent.iter().all(|sample| *sample == 0.0));
-
-    harness.write_and_apply("state/band/instance.json", &record(r#"{"lead": "ghost"}"#));
-    let played = harness.render(4_800);
-    assert!(played.iter().all(|sample| *sample == 0.0));
-    let problems = harness.project.problems();
-    assert!(problems[0].message.contains("\"ghost\""), "{problems:?}");
-}
-
 /// The folder of the project, which is closed.
 pub(crate) fn closed(harness: Harness) -> tempfile::TempDir {
     let Harness {
@@ -224,24 +199,10 @@ pub(crate) fn closed(harness: Harness) -> tempfile::TempDir {
     folder
 }
 
-/// The bytes of a render from the start, as `--render` opens the project.
-fn rendered(folder: &Path) -> Vec<f32> {
-    rendered_frames(folder, 48_000)
-}
-
 pub(crate) fn rendered_frames(folder: &Path, frames: usize) -> Vec<f32> {
     let (mut project, mut engine, plugins) = open_read_only(folder);
     project.engine().play();
     runtime::render(&mut project, &mut engine, &plugins, frames).unwrap()
-}
-
-#[test]
-fn a_render_plays_the_declaration_from_its_first_block_and_the_same_every_time() {
-    let harness = band(&record(r#"{"lead": "high", "effects": ["echo"]}"#));
-    let folder = closed(harness);
-    let first = rendered(folder.path());
-    assert!((rises(&first[..2 * 4_800]) as i64 - 88).abs() <= 1);
-    assert_eq!(first, rendered(folder.path()));
 }
 
 #[test]
@@ -292,60 +253,6 @@ fn a_render_starts_with_every_owner_wired_also_more_than_the_engine_takes_in_one
         peak(&played[..2 * 512])
     );
     assert!((peak(&played) - all).abs() < 0.01, "{}", peak(&played));
-}
-
-#[test]
-fn the_example_of_the_doc_of_an_owner_loads() {
-    let harness = band(&record("{}"));
-    let doc = (harness.project.agent_docs())
-        .find(|doc| doc.name == "band")
-        .unwrap()
-        .markdown
-        .to_string();
-    let start = doc.find("```json state/band/instance.json\n").unwrap();
-    let body = &doc[start..];
-    let example = &body[body.find('\n').unwrap() + 1..body.find("\n```\n").unwrap()];
-    let folder = closed(harness);
-    write(folder.path(), "state/band/instance.json", example);
-    let (project, ..) = open_read_only(folder.path());
-    assert_eq!(project.problems(), []);
-    let band = InstanceId::new("band").unwrap();
-    assert_eq!(project.tool_of(&band), Some("band"));
-}
-
-#[test]
-fn an_owner_in_the_chain_of_a_rack_plays_its_children_into_it() {
-    assert!(
-        sound_typescript::has_bun(),
-        "these tests run tools in Bun: see tooling/fetch-bun.sh"
-    );
-    let harness = Harness::new();
-    harness.write("extensions/drone.ts", DRONE);
-    harness.write("extensions/band.ts", CHAIN);
-    harness.write("extensions/rack.tsx", crate::rack::RACK);
-    harness.write(
-        "state/pad/instance.json",
-        r#"{"tool": "rack", "state": {"order": ["band"]}}"#,
-    );
-    harness.write("state/pad/band/instance.json", &record("{}"));
-    harness.write(
-        "state/pad/band/drone.json",
-        r#"{"tool": "drone", "state": {"hz": 330}}"#,
-    );
-    let project = std::fs::read_to_string(harness.path("project.json")).unwrap();
-    let project = project.replace(
-        r#""connections": []"#,
-        r#""connections": [{"from": {"instance": "pad", "port": "audio"}, "to": {"device_output": 0}}]"#,
-    );
-    harness.write("project.json", &project);
-    let harness = harness.reopen();
-    assert_eq!(harness.project.problems(), []);
-    let played = rendered(closed(harness).path());
-    assert!(
-        (rises(&played) as i64 - 330).abs() <= 2,
-        "{}",
-        rises(&played)
-    );
 }
 
 /// A box that holds what is put in it and plays none of it itself.

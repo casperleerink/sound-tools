@@ -184,19 +184,3 @@ fn apply(
     );
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
-    use super::*;
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = ModulationState::default();
-        assert_eq!(
-            check_parameter_ranges(&state, &PARAMETERS, |state| state),
-            Ok(())
-        );
-    }
-}

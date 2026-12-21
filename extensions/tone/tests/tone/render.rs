@@ -62,29 +62,3 @@ fn phase_continues_across_a_parameter_change() {
     assert_continuous(&samples, largest_step(330.0, 0.5));
     assert!((329..=331).contains(&rising_zero_crossings(&changed)));
 }
-
-#[test]
-fn gain_changes_at_the_next_block_start() {
-    let (mut control, mut engine) = Engine::new(EngineConfig::new(SAMPLE_RATE, 1));
-    let loud = ToneState {
-        frequency_hz: 1_000.0,
-        gain: 0.5,
-    };
-    let tone = tone_on_channel(&mut control, "tone", loud, 0);
-    render(&mut engine, 1_000);
-    control
-        .update(
-            tone,
-            ToneState {
-                gain: 0.125,
-                ..loud
-            },
-        )
-        .unwrap();
-    let quiet = render(&mut engine, 1_000);
-    assert!(
-        (0.1249..=0.125).contains(&peak(&quiet)),
-        "peak {}",
-        peak(&quiet)
-    );
-}

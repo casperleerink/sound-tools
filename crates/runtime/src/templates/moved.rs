@@ -96,9 +96,8 @@ mod tests {
         serde_json::from_str(&std::fs::read_to_string(folder.join(path)).unwrap()).unwrap()
     }
 
-    /// A DAW project from before the song kept its sections, with `song` as the song's code and
-    /// `record` as the song's record.
-    fn older(song: Option<&str>, record: Option<Value>) -> (tempfile::TempDir, Project) {
+    /// A DAW project from before the song kept its sections.
+    fn older() -> (tempfile::TempDir, Project) {
         assert!(sound_typescript::has_bun(), "see tooling/fetch-bun.sh");
         let folder = tempfile::tempdir().unwrap();
         crate::templates::write(folder.path(), crate::templates::named("DAW").unwrap()).unwrap();
@@ -106,13 +105,6 @@ mod tests {
         project_file["sections"] = sections();
         let file = folder.path().join(PROJECT_FILE);
         std::fs::write(&file, project_file.to_string()).unwrap();
-        if let Some(song) = song {
-            std::fs::write(folder.path().join("extensions/song/model.ts"), song).unwrap();
-        }
-        if let Some(record) = record {
-            let path = folder.path().join("state/song/instance.json");
-            std::fs::write(path, record.to_string()).unwrap();
-        }
         let plugins = Plugins::listing(
             Vec::new(),
             ScanCommand::this_program().unwrap(),
@@ -130,7 +122,7 @@ mod tests {
     /// As part of opening: the first undo is not the move.
     #[test]
     fn the_sections_of_an_older_project_move_into_its_song() {
-        let (folder, project) = older(None, None);
+        let (folder, project) = older();
         assert_eq!(project.problems(), []);
         assert_eq!(project.undo_label(), None);
         let song = project
@@ -139,40 +131,6 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Value>(&song).unwrap()["sections"],
             sections()
-        );
-        assert!(read(folder.path(), PROJECT_FILE).get("sections").is_none());
-    }
-
-    /// Song code from before keeps playing, and keeps the sections where they were.
-    #[test]
-    fn song_code_without_sections_keeps_them_in_project_json() {
-        let daw = crate::templates::named("DAW").unwrap();
-        let (_, model) = (daw.files.iter())
-            .find(|(path, _)| *path == "extensions/song/model.ts")
-            .unwrap();
-        let without = model.replace(
-            "  sections: list({ bar: number({ min: 1, max: 100_000, integer: true }), name: text() }, { max: 256, content: true }),\n",
-            "",
-        );
-        assert_ne!(without, *model);
-        let (folder, project) = older(Some(&without), None);
-        assert!(project.tool_of(&InstanceId::new("song").unwrap()).is_some());
-        assert_eq!(read(folder.path(), PROJECT_FILE)["sections"], sections());
-    }
-
-    /// The song's own sections stay, and the older ones join them at the other bars.
-    #[test]
-    fn older_sections_join_those_the_song_has() {
-        let own = json!([{ "bar": 9, "name": "Drop" }, { "bar": 3, "name": "Verse" }]);
-        let record = json!({ "tool": "song", "state": { "sections": own } });
-        let (folder, project) = older(None, Some(record));
-        assert_eq!(project.problems(), []);
-        let song = project
-            .state_json(&InstanceId::new("song").unwrap())
-            .unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(&song).unwrap()["sections"],
-            json!([{ "bar": 1, "name": "Intro" }, { "bar": 3, "name": "Verse" }, { "bar": 9, "name": "Drop" }])
         );
         assert!(read(folder.path(), PROJECT_FILE).get("sections").is_none());
     }

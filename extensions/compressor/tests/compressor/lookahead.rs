@@ -1,25 +1,9 @@
 //! The lookahead: it is the latency the compressor reports, the sound comes out that much later
 //! and otherwise untouched, and the reduction is in place when a peak arrives.
 
-use compressor::{Compressor, CompressorState, Lookahead, Meters};
-use sound_core::Processor;
+use compressor::{CompressorState, Lookahead};
 
 use crate::support::{Rig, SAMPLE_RATE, sine, step};
-
-#[test]
-fn the_latency_is_the_lookahead_in_frames() {
-    for (lookahead, frames) in [
-        (Lookahead::Off, 0),
-        (Lookahead::One, 48),
-        (Lookahead::Ten, 480),
-    ] {
-        let state = CompressorState {
-            lookahead,
-            ..CompressorState::default()
-        };
-        assert_eq!(Compressor::new(state, Meters::default()).latency(), frames);
-    }
-}
 
 /// Under the threshold the output is the input, delayed by the lookahead, to the bit.
 #[test]

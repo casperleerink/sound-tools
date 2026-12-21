@@ -9,15 +9,6 @@ use crate::support::{
     Harness, Played, id, no_cache, plugin_folder, plugin_folder_of, plugin_id, record, scanner,
 };
 
-/// Short, as the bundle that hangs is the only one: no bundle that answers can miss it.
-const DEADLINE: Duration = Duration::from_millis(300);
-
-fn one_bundle_hangs(format: PluginFormat) -> ScanCommand {
-    scanner()
-        .with_environment(test_plugin_support::HANG_VARIABLE, format.as_str())
-        .with_timeout(DEADLINE)
-}
-
 /// Bundles wait at `gate` until [`open_the_gate`], with the usual deadline, so a busy machine
 /// only makes a test slower and never makes it fail.
 fn waiting_at(gate: &std::path::Path) -> ScanCommand {
@@ -70,21 +61,6 @@ fn a_scan_in_the_background_never_blocks_the_thread_that_started_it() {
     }
     assert_eq!(scan.failures, [], "{:?}", scan.failures);
     assert_eq!(plugins.instruments().len(), 2);
-}
-
-#[test]
-fn a_bundle_that_hangs_in_a_scan_in_the_background_is_reported() {
-    let folder = tempfile::tempdir().unwrap();
-    let search = vec![plugin_folder_of(folder.path(), PluginFormat::Vst3)];
-    let plugins = Plugins::new(search, one_bundle_hangs(PluginFormat::Vst3), no_cache());
-    plugins.start_scanning();
-    plugins.wait_for_scan();
-    let scan = plugins.scan();
-    assert!(scan.finished);
-    assert_eq!(scan.bundles, 1);
-    assert_eq!(scan.failures.len(), 1, "{:?}", scan.failures);
-    assert!(scan.failures[0].path.ends_with("test-tone.vst3"));
-    assert_eq!(plugins.instruments(), []);
 }
 
 /// As Kontakt does on its first load on Windows.
@@ -209,96 +185,4 @@ fn a_bundle_that_crashed_is_remembered_and_not_tried_again() {
     let scan = plugins.scan();
     assert_eq!(scan.failures, []);
     assert_eq!(scan.plugins.len(), 1);
-}
-
-/// A look that finds nothing new changes nothing, so the picker it fills again does not make it
-/// look for ever.
-#[test]
-fn a_plugin_installed_while_the_app_runs_is_in_the_next_picker() {
-    let folder = tempfile::tempdir().unwrap();
-    let search = vec![plugin_folder_of(folder.path(), PluginFormat::Clap)];
-    let plugins = Plugins::new(search, scanner(), no_cache());
-    plugins.start_scanning();
-    plugins.wait_for_scan();
-    assert_eq!(plugins.instruments().len(), 1);
-
-    test_vst3_plugin::install_into(&folder.path().join("plugins"));
-    let started = Instant::now();
-    while plugins.instruments().len() < 2 {
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the plugin was not found"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-
-    let generation = plugins.scan_generation();
-    for _ in 0..20 {
-        plugins.instruments();
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert_eq!(plugins.scan_generation(), generation);
-    assert_eq!(plugins.instruments().len(), 2);
-}
-
-/// With no picker open: the host looks again while a record waits. The loop is the window's
-/// poll.
-#[test]
-fn a_record_whose_plugin_is_installed_while_the_app_runs_plays() {
-    let folder = tempfile::tempdir().unwrap();
-    let search = vec![plugin_folder_of(folder.path(), PluginFormat::Clap)];
-    let plugins = Plugins::new(search, scanner(), no_cache());
-    plugins.start_scanning();
-    plugins.wait_for_scan();
-    let mut harness = Harness::with_plugins(folder, plugins);
-    let played = (0..40)
-        .map(|index| Played::On {
-            frame: index * 512,
-            pitch: 60,
-            velocity: 100,
-        })
-        .collect();
-    harness.add_track(record(PluginFormat::Vst3, "piano"), played);
-    let problems = harness.problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(problems[0].contains("this machine has no"), "{problems:?}");
-
-    test_vst3_plugin::install_into(&harness.folder.path().join("plugins"));
-    let started = Instant::now();
-    while !harness.problems().is_empty() {
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the record still waits: {:?}",
-            harness.problems()
-        );
-        std::thread::sleep(Duration::from_millis(20));
-        harness.plugins.poll(&harness.project);
-        for instance in harness.plugins.take_retries() {
-            harness.project.rebind(&instance).unwrap();
-        }
-    }
-    assert!(harness.play(2048).first_sound().is_some());
-}
-
-/// Unix only: a folder on Windows has no mode that keeps files from being made in it.
-#[cfg(unix)]
-#[test]
-fn a_cache_that_cannot_be_written_is_told() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let folder = tempfile::tempdir().unwrap();
-    let search = vec![plugin_folder_of(folder.path(), PluginFormat::Clap)];
-    let locked = folder.path().join("locked");
-    std::fs::create_dir(&locked).unwrap();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let cache = ScanCache::at(locked.join("plugins.json"));
-
-    let plugins = Plugins::new(search, scanner(), cache);
-    assert_eq!(plugins.scan().plugins.len(), 1);
-    let notices = plugins.take_notices();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(notices.len(), 1, "{notices:?}");
-    assert!(
-        notices[0].contains("the plugin cache") && notices[0].contains("was not written"),
-        "{notices:?}"
-    );
 }

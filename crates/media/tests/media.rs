@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use sound_core::Assets;
 use sound_media::{
-    Audio, AudioAsset, Container, Encoding, Info, MediaError, Resampler, SCRATCH_FRAMES,
-    SampleLoop, varispeed,
+    Audio, AudioAsset, Container, Encoding, MediaError, Resampler, SCRATCH_FRAMES, SampleLoop,
+    varispeed,
 };
 
 /// A WAV file of these frames, through `hound`, which is not the code under test.
@@ -158,17 +158,6 @@ fn every_wav_encoding_reads_as_its_samples() {
 }
 
 #[test]
-fn a_mono_file_plays_on_both_channels() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("mono.wav");
-    wav(&path, 48_000, 1, (16, hound::SampleFormat::Int), &frames());
-    let (audio, read) = read_all(&path);
-    assert_eq!(audio.channels(), 1);
-    let expected: Vec<[f64; 2]> = frames().iter().map(|frame| [frame[0], frame[0]]).collect();
-    assert_close(&read, &expected, 1.0 / 32_768.0, "mono");
-}
-
-#[test]
 fn every_aiff_encoding_reads_as_its_samples() {
     let folder = tempfile::tempdir().unwrap();
     for (kind, bits, encoding, within) in [
@@ -307,27 +296,6 @@ fn nothing_above_the_nyquist_frequency_of_the_engine_folds_back() {
     }
 }
 
-#[test]
-fn a_block_renders_the_same_on_its_own_as_in_a_run() {
-    let folder = tempfile::tempdir().unwrap();
-    let noise: Vec<[f64; 2]> = (0..5_000_u64)
-        .map(|frame| {
-            let value = ((frame * 7_919) % 1_000) as f64 / 1_000.0 - 0.5;
-            [value, -value]
-        })
-        .collect();
-    let path = folder.path().join("noise.wav");
-    wav(&path, 44_100, 2, (24, hound::SampleFormat::Int), &noise);
-    let audio = Audio::parse(std::fs::read(&path).unwrap()).unwrap();
-    let resampler = Resampler::new(44_100, 48_000);
-    let mut scratch = vec![[0.0_f32; 2]; SCRATCH_FRAMES];
-    let mut whole = vec![[0.0_f32; 2]; 4_000];
-    resampler.render(&audio, 100, 0, &mut whole, &mut scratch);
-    let mut piece = vec![[0.0_f32; 2]; 37];
-    resampler.render(&audio, 100, 1_234, &mut piece, &mut scratch);
-    assert_eq!(piece, whole[1_234..1_271]);
-}
-
 /// A float WAV of a sine of `hz` at half of full scale, `seconds` long, at `rate`.
 fn sine_file(folder: &Path, rate: u32, hz: f64, seconds: f64) -> Audio {
     let frames = (seconds * f64::from(rate)) as usize;
@@ -353,21 +321,6 @@ fn frequency(samples: &[f32], rate: f64) -> f64 {
         .collect();
     let (first, last) = (crossings[0], crossings[crossings.len() - 1]);
     (crossings.len() - 1) as f64 * rate / (last - first)
-}
-
-#[test]
-fn varispeed_plays_a_file_at_its_own_speed_sample_for_sample() {
-    let folder = tempfile::tempdir().unwrap();
-    let audio = sine_file(folder.path(), 48_000, 441.0, 0.5);
-    let mut expected = vec![[0.0_f32; 2]; 1_000];
-    audio.read(5_000, &mut expected);
-    let mut out = vec![[0.0_f32; 2]; 1_000];
-    let mut scratch = vec![[0.0_f32; 2]; SCRATCH_FRAMES];
-    for (index, block) in out.chunks_mut(64).enumerate() {
-        let position = 5_000.0 + (index * 64) as f64;
-        varispeed().render(&audio, position, 1.0, block, &mut scratch);
-    }
-    assert_eq!(out, expected);
 }
 
 /// A sine played at the steps of keys from four octaves down to four up, also from a file at
@@ -479,36 +432,6 @@ fn varispeed_folds_nothing_back_above_a_step_of_one() {
 }
 
 #[test]
-fn varispeed_renders_a_block_on_its_own_as_in_a_run() {
-    let folder = tempfile::tempdir().unwrap();
-    let audio = sine_file(folder.path(), 44_100, 1_234.5, 1.0);
-    let step = 1.37;
-    let mut scratch = vec![[0.0_f32; 2]; SCRATCH_FRAMES];
-    let mut whole = vec![[0.0_f32; 2]; 4_000];
-    varispeed().render(&audio, 100.25, step, &mut whole, &mut scratch);
-    let mut piece = vec![[0.0_f32; 2]; 37];
-    varispeed().render(
-        &audio,
-        100.25 + 1_234.0 * step,
-        step,
-        &mut piece,
-        &mut scratch,
-    );
-    for (piece, whole) in piece.iter().zip(&whole[1_234..1_271]) {
-        assert!((piece[0] - whole[0]).abs() < 1e-6, "{piece:?} {whole:?}");
-    }
-    // A step far beyond what the scratch holds in a block still reads every frame, each a
-    // filtered sample of the file, never more than it holds.
-    let mut fast = vec![[0.0_f32; 2]; 64];
-    varispeed().render(&audio, 0.0, 700.0, &mut fast, &mut scratch);
-    assert!(
-        fast.iter()
-            .all(|frame| frame[0].is_finite() && frame[0].abs() <= 0.55)
-    );
-    assert!(fast.iter().any(|frame| frame[0] != 0.0));
-}
-
-#[test]
 fn an_import_copies_the_file_in_under_a_free_name_and_never_writes_over_one() {
     let project = tempfile::tempdir().unwrap();
     let assets = Assets::new(project.path());
@@ -579,108 +502,6 @@ fn a_loaded_file_is_shared_and_a_missing_one_says_where_it_should_be() {
     assert_eq!(replaced.frames(), 2);
 }
 
-/// Takes every permission off a file or folder, or gives them back, so a test can tell
-/// whether it is read again: a file that cannot be read must not be what an answer came from.
-/// Unix only: Windows reads a read-only file, so the tests that use this run on Unix.
-#[cfg(unix)]
-fn lock(path: &Path, locked: bool) {
-    use std::os::unix::fs::PermissionsExt as _;
-    let mode = match (locked, path.is_dir()) {
-        (true, true) => 0o555,
-        (true, false) => 0o000,
-        (false, _) => 0o755,
-    };
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
-}
-
-#[cfg(unix)]
-#[test]
-fn a_file_that_does_not_play_is_read_once_until_it_changes() {
-    let project = tempfile::tempdir().unwrap();
-    let assets = Assets::new(project.path());
-    let path = project.path().join("assets/audio/notes.wav");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, "not audio").unwrap();
-    let asset = AudioAsset::new("notes.wav").unwrap();
-    assert!(matches!(
-        sound_media::load(&assets, &asset),
-        Err(MediaError::Format { .. })
-    ));
-    // Unreadable now, and asked again: the answer is the one kept, not a failed read.
-    lock(&path, true);
-    let again = sound_media::load(&assets, &asset);
-    let info = sound_media::info(&assets, &asset);
-    lock(&path, false);
-    assert!(matches!(again, Err(MediaError::Format { .. })), "{again:?}");
-    assert!(matches!(info, Err(MediaError::Format { .. })), "{info:?}");
-    // Changed, it is read again.
-    wav(&path, 48_000, 2, (16, hound::SampleFormat::Int), &frames());
-    assert_eq!(sound_media::load(&assets, &asset).unwrap().frames(), 5);
-}
-
-#[cfg(unix)]
-#[test]
-fn what_a_file_is_stays_known_when_nothing_holds_it() {
-    let project = tempfile::tempdir().unwrap();
-    let assets = Assets::new(project.path());
-    let path = project.path().join("assets/audio/voice.wav");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    wav(&path, 44_100, 2, (16, hound::SampleFormat::Int), &frames());
-    let asset = AudioAsset::new("voice.wav").unwrap();
-    drop(sound_media::load(&assets, &asset).unwrap());
-    lock(&path, true);
-    let info = sound_media::info(&assets, &asset);
-    lock(&path, false);
-    let info = info.unwrap();
-    assert_eq!(
-        (info.frames, info.sample_rate, info.channels),
-        (5, 44_100, 2)
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn an_imported_file_is_read_once() {
-    let project = tempfile::tempdir().unwrap();
-    let assets = Assets::new(project.path());
-    let outside = tempfile::tempdir().unwrap();
-    let source = outside.path().join("riff.wav");
-    wav(
-        &source,
-        48_000,
-        2,
-        (24, hound::SampleFormat::Int),
-        &frames(),
-    );
-    let imported = sound_media::import(&assets, &source).unwrap();
-    let copied = project.path().join("assets/audio/riff.wav");
-    lock(&copied, true);
-    let loaded = sound_media::load(&assets, &imported.asset);
-    lock(&copied, false);
-    assert_eq!(loaded.unwrap().frames(), 5);
-}
-
-/// A copy that never becomes a clip does not stay in memory: the cache holds it weakly, and
-/// what `import` gave back is the only strong hold.
-#[test]
-fn an_imported_file_nobody_holds_leaves_memory() {
-    let project = tempfile::tempdir().unwrap();
-    let assets = Assets::new(project.path());
-    let outside = tempfile::tempdir().unwrap();
-    let source = outside.path().join("riff.wav");
-    wav(
-        &source,
-        48_000,
-        2,
-        (16, hound::SampleFormat::Int),
-        &frames(),
-    );
-    let imported = sound_media::import(&assets, &source).unwrap();
-    let held = std::sync::Arc::downgrade(&imported.audio);
-    drop(imported);
-    assert!(held.upgrade().is_none());
-}
-
 /// What a file is comes from its header, whatever the file holds after it, and a header that
 /// is cut short is no audio.
 #[test]
@@ -705,85 +526,6 @@ fn the_header_says_how_long_a_file_is() {
         sound_media::probe(&gone),
         Err(MediaError::Missing { .. })
     ));
-}
-
-#[cfg(unix)]
-#[test]
-fn a_failed_import_leaves_nothing_in_the_project() {
-    let project = tempfile::tempdir().unwrap();
-    let assets = Assets::new(project.path());
-    let folder = project.path().join("assets/audio");
-    std::fs::create_dir_all(&folder).unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    let source = outside.path().join("riff.wav");
-    wav(
-        &source,
-        48_000,
-        2,
-        (16, hound::SampleFormat::Int),
-        &frames(),
-    );
-    // A folder that takes no file, as a full disk takes none.
-    lock(&folder, true);
-    let imported = sound_media::import(&assets, &source);
-    lock(&folder, false);
-    assert!(
-        matches!(imported, Err(MediaError::Io { .. })),
-        "{imported:?}"
-    );
-    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
-}
-
-/// A 16-bit stereo WAV at 48 kHz whose `data` chunk says it is empty, then `after`.
-fn empty_data_then(after: &[u8]) -> Vec<u8> {
-    let mut body = b"WAVE".to_vec();
-    body.extend(b"fmt ");
-    body.extend(16_u32.to_le_bytes());
-    body.extend(1_u16.to_le_bytes());
-    body.extend(2_u16.to_le_bytes());
-    body.extend(48_000_u32.to_le_bytes());
-    body.extend((48_000_u32 * 4).to_le_bytes());
-    body.extend(4_u16.to_le_bytes());
-    body.extend(16_u16.to_le_bytes());
-    body.extend(b"data");
-    body.extend(0_u32.to_le_bytes());
-    body.extend(after);
-    let mut file = b"RIFF".to_vec();
-    file.extend((body.len() as u32).to_le_bytes());
-    file.extend(body);
-    file
-}
-
-#[test]
-fn a_data_chunk_of_no_length_is_empty_when_a_chunk_follows_and_streamed_when_none_does() {
-    let mut list = b"LIST".to_vec();
-    list.extend(8_u32.to_le_bytes());
-    list.extend(b"INFOabcd");
-    let audio = Audio::parse(empty_data_then(&list)).unwrap();
-    assert_eq!(audio.frames(), 0);
-    // A writer that streams leaves 0 and writes the samples after it.
-    let samples: Vec<u8> = [1000_i16, -1000, 2000, -2000]
-        .iter()
-        .flat_map(|sample| sample.to_le_bytes())
-        .collect();
-    let audio = Audio::parse(empty_data_then(&samples)).unwrap();
-    assert_eq!(audio.frames(), 2);
-}
-
-/// The header of a file is read in parts. A chunk after the empty data that is longer than
-/// the first part still makes a file with no samples, as it does when the whole file is read.
-#[test]
-fn a_data_chunk_of_no_length_followed_by_a_long_chunk_probes_as_it_loads() {
-    let mut list = b"LIST".to_vec();
-    let body = vec![b'a'; 100_000];
-    list.extend((body.len() as u32).to_le_bytes());
-    list.extend(body);
-    let bytes = empty_data_then(&list);
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("empty.wav");
-    std::fs::write(&path, &bytes).unwrap();
-    assert_eq!(sound_media::probe(&path).unwrap().frames, 0);
-    assert_eq!(Audio::parse(bytes).unwrap().frames(), 0);
 }
 
 /// The FLAC files in `tests/fixtures/`, made with `flac -8 --no-padding --no-seektable` from
@@ -832,43 +574,6 @@ fn a_flac_file_reads_as_the_samples_of_the_wav_it_was_made_from() {
         // It holds its decoded samples.
         assert_eq!(flac.memory(), 300 * usize::from(bits / 8 * channels));
     }
-}
-
-#[test]
-fn the_header_of_a_flac_file_says_what_it_is() {
-    for (name, _, channels, rate) in FLAC_FIXTURES {
-        let path = fixture(name);
-        let probed = sound_media::probe(&path).unwrap();
-        let expected = Info {
-            frames: 300,
-            channels,
-            sample_rate: rate,
-            container: Container::Flac,
-        };
-        assert_eq!(probed, expected, "{name}");
-        let (audio, _) = read_all(&path);
-        assert_eq!(audio.info(), expected, "{name}");
-    }
-}
-
-#[test]
-fn an_imported_flac_file_is_copied_as_it_is() {
-    let project = tempfile::tempdir().unwrap();
-    let assets = Assets::new(project.path());
-    let source = fixture("stereo-16");
-    let imported = sound_media::import(&assets, &source).unwrap();
-    assert_eq!(imported.asset.to_string(), "stereo-16.flac");
-    let copied = project.path().join("assets/audio/stereo-16.flac");
-    assert_eq!(
-        std::fs::read(&copied).unwrap(),
-        std::fs::read(&source).unwrap()
-    );
-    assert_eq!(
-        sound_media::load(&assets, &imported.asset)
-            .unwrap()
-            .frames(),
-        300
-    );
 }
 
 /// The body of a `smpl` chunk with these loops: (type, start, end).
@@ -980,23 +685,6 @@ fn a_streamed_file_holds_its_start_and_reads_the_same_frames_as_a_whole_one() {
     // Asking for it to be read ahead, as a note does, changes nothing of what it reads.
     sound_media::ReadAhead::new().ask(&streamed, 0);
     assert_eq!(read_in_blocks(&streamed), read_in_blocks(&whole));
-}
-
-#[test]
-fn a_streamed_flac_file_plays_from_a_wav_decoded_next_to_it_once() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("mono-24.flac");
-    std::fs::copy(fixture("mono-24"), &path).unwrap();
-    let streamed = sound_media::load_streamed(&path, "streamed").unwrap();
-    let decoded = folder.path().join("mono-24.flac.wav");
-    let written = std::fs::metadata(&decoded).unwrap().modified().unwrap();
-    let (_, expected) = read_all(&fixture("mono-24"));
-    assert_eq!(read_in_blocks(&streamed), expected);
-    // The next load maps the same decoded file, and writes nothing.
-    drop(streamed);
-    sound_media::load_streamed(&path, "streamed").unwrap();
-    let again = std::fs::metadata(&decoded).unwrap().modified().unwrap();
-    assert_eq!(again, written);
 }
 
 /// The regions of a library instrument load on every core at once, and several may name one

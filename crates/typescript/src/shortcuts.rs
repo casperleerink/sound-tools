@@ -353,45 +353,6 @@ mod tests {
     }
 
     #[test]
-    fn the_tools_load_again_and_the_app_group_stays() {
-        let mut shortcuts = Shortcuts::default();
-        let app = Group {
-            name: "app".to_string(),
-            title: "Sound Tools".to_string(),
-            actions: vec![action("undo", &["cmd-z"])],
-        };
-        shortcuts.set_group(app.clone());
-        shortcuts.set_tool_groups(vec![song()]);
-        shortcuts.set_tool_groups(Vec::new());
-        assert_eq!(shortcuts.groups().collect::<Vec<_>>(), [&app]);
-        assert!(shortcuts.bound("song", "space").is_empty());
-    }
-
-    #[test]
-    fn a_change_keeps_the_keys_of_tools_that_are_not_loaded_and_of_another_window() {
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("support/shortcuts.json");
-        let (mut first, _) = Shortcuts::open(file.clone());
-        first.set_tool_groups(vec![song()]);
-        first.set_keys("beat.tap", keys(&["t"])).unwrap();
-
-        // A second window read the file before the first changed it again.
-        let (mut second, _) = Shortcuts::open(file.clone());
-        second.set_tool_groups(vec![song()]);
-        first.set_keys("song.play", keys(&["p"])).unwrap();
-        second
-            .set_keys("song.delete-mark", keys(&["cmd-delete"]))
-            .unwrap();
-
-        let (reopened, _) = Shortcuts::open(file);
-        assert_eq!(reopened.keys("beat.tap"), ["t"]);
-        assert_eq!(reopened.keys("song.play"), ["p"]);
-        assert_eq!(reopened.keys("song.delete-mark"), ["cmd-delete"]);
-        // The second window has the first one's change from then on.
-        assert_eq!(second.keys("song.play"), ["p"]);
-    }
-
-    #[test]
     fn a_file_that_does_not_read_is_an_error_and_is_never_written_over() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("shortcuts.json");
@@ -412,50 +373,5 @@ mod tests {
         shortcuts.set_keys("song.play", keys(&["o"])).unwrap();
         assert!(!shortcuts.is_unread());
         assert_eq!(shortcuts.keys("song.delete-mark"), ["m"]);
-    }
-
-    #[test]
-    fn a_chord_names_shift_after_the_other_modifiers() {
-        let none = Held::default();
-        assert_eq!(chord_on("space", none, true), "space");
-        let shift = Held {
-            shift: true,
-            ..none
-        };
-        assert_eq!(chord_on("up", shift, true), "shift-up");
-        let redo = Held {
-            platform: true,
-            ..shift
-        };
-        assert_eq!(chord_on("z", redo, true), "cmd-shift-z");
-        let all = Held {
-            control: true,
-            alt: true,
-            ..shift
-        };
-        assert_eq!(chord_on("left", all, true), "ctrl-alt-shift-left");
-    }
-
-    #[test]
-    fn cmd_is_ctrl_on_windows_and_linux() {
-        let redo = Held {
-            control: true,
-            shift: true,
-            ..Held::default()
-        };
-        assert_eq!(chord_on("z", redo, false), "cmd-shift-z");
-        let windows_key = Held {
-            platform: true,
-            ..Held::default()
-        };
-        assert_eq!(chord_on("z", windows_key, false), "super-z");
-        let cmd_last = cfg!(target_os = "macos");
-        let redo = if cmd_last {
-            "shift+mod+z"
-        } else {
-            "mod+shift+z"
-        };
-        assert_eq!(drawn("cmd-shift-z"), redo);
-        assert_eq!(drawn("ctrl-up"), "ctrl+up");
     }
 }

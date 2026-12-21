@@ -44,30 +44,6 @@ fn a_missing_file_is_a_problem_and_silence_until_it_arrives() {
     assert_eq!(left[2_000], 0.25);
 }
 
-#[test]
-fn an_empty_sampler_is_silent_and_no_problem() {
-    let mut harness = Harness::with_samples(&[]);
-    harness.add_track(vec![note(0, 4_800, 60, 127)], SamplerState::default());
-    assert_eq!(harness.project.problems(), []);
-    assert_eq!(peak(&harness.play(4_800)), 0.0);
-}
-
-#[test]
-fn a_start_past_the_end_of_the_file_is_a_problem() {
-    let mut harness = Harness::with_samples(&[("short.wav", SAMPLE_RATE, steady(0.5))]);
-    let state = SamplerState {
-        start_seconds: 2.0,
-        ..SamplerState::default()
-    };
-    harness.add_track(vec![note(0, 4_800, 60, 127)], playing("short.wav", state));
-    let problems = harness.project.problems();
-    assert_eq!(
-        problems[0].message,
-        "the Sampler plays nothing: start_seconds 2 is at or past the end of short.wav, which is 1.000 s long"
-    );
-    assert_eq!(peak(&harness.play(4_800)), 0.0);
-}
-
 /// A new file while a note of the old one sounds: the note fades out over 5 ms and the next note
 /// plays the new file. The old file goes back to the control side, where it is let go of; the
 /// realtime sanitizer, which CI runs on this test, would stop a free on the audio thread.

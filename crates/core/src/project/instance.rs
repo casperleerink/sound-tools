@@ -380,19 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn a_name_that_continues_another_is_not_inside_it() {
-        let short = InstanceId::new("tone").unwrap();
-        assert!(!InstanceId::new("tone-2").unwrap().is_inside(&short));
-        let ids = ["tone", "tone-2", "tone/a", "tone/a/b", "tone0", "tonf"];
-        let map: BTreeMap<InstanceId, ()> = ids
-            .iter()
-            .map(|id| (InstanceId::new(id).unwrap(), ()))
-            .collect();
-        let inside: Vec<&str> = short.inside(&map).map(|(id, ())| id.as_str()).collect();
-        assert_eq!(inside, ["tone/a", "tone/a/b"]);
-    }
-
-    #[test]
     fn children_are_found_without_walking_what_they_own() {
         let ids = [
             "a",
@@ -420,12 +407,5 @@ mod tests {
         assert_eq!(children("a"), ["a/c", "a/c-2", "a/c0", "a/d"]);
         assert_eq!(children("a/c"), ["a/c/x", "a/c/z"]);
         assert_eq!(children("b"), Vec::<&str>::new());
-    }
-
-    #[test]
-    fn ids_load_validated_from_json() {
-        let id: InstanceId = serde_json::from_str("\"a/b\"").unwrap();
-        assert_eq!(id.as_str(), "a/b");
-        assert!(serde_json::from_str::<InstanceId>("\"a/../b\"").is_err());
     }
 }

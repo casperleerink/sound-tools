@@ -138,22 +138,6 @@ impl Stereo {
             .map(|(l, r)| l + r)
             .collect()
     }
-
-    /// Writes a 32-bit float WAV, for a person to listen to.
-    pub(crate) fn write_wav(&self, path: &Path) {
-        let spec = hound::WavSpec {
-            channels: 2,
-            sample_rate: SAMPLE_RATE,
-            bits_per_sample: 32,
-            sample_format: hound::SampleFormat::Float,
-        };
-        let mut writer = hound::WavWriter::create(path, spec).unwrap();
-        for (left, right) in self.left.iter().zip(&self.right) {
-            writer.write_sample(*left).unwrap();
-            writer.write_sample(*right).unwrap();
-        }
-        writer.finalize().unwrap();
-    }
 }
 
 /// An open project on a temporary folder with an offline stereo engine.

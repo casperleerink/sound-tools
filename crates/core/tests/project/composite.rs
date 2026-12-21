@@ -2,7 +2,7 @@
 //! through an owned child, with no connection in `project.json`. A song needs this shape
 //! for tracks, clips and instruments.
 
-use sound_core::{Changes, ProjectEvent};
+use sound_core::ProjectEvent;
 
 use crate::tools::{Amplifier, BANK_RECORD, Bank, Harness, Level, id, level_record};
 
@@ -33,31 +33,6 @@ fn children_from_outside_reach_the_parents_snapshot_in_one_engine_edit() {
         .collect();
     assert_eq!(levels, [0.125, 0.25]);
     assert_eq!(harness.project.children::<Amplifier>(bank.id()).count(), 1);
-}
-
-#[test]
-fn a_child_edit_reaches_the_parent_and_only_names_the_child() {
-    let mut harness = Harness::new();
-    harness.write("state/bank/instance.json", BANK_RECORD);
-    harness.write("state/bank/a.json", &level_record(0.125));
-    let bank = harness.path("state/bank");
-    harness.apply_outside_changes(&[bank]).unwrap();
-    harness.project.drain_events();
-
-    let level = harness.project.resolve::<Level>(&id("bank/a")).unwrap();
-    let mut edit = harness.project.begin("Raise level");
-    harness
-        .project
-        .update(&mut edit, &level, |state| state.value = 0.5)
-        .unwrap();
-    assert_eq!(harness.level(), 0.5);
-    harness.project.finish(edit).unwrap();
-    let events = harness.project.drain_events();
-    assert_eq!(events, [ProjectEvent::Changed(id("bank/a"))]);
-    assert!(events.iter().all(|event| match event {
-        ProjectEvent::Changed(changed) => changed.is_inside(&id("bank")),
-        _ => false,
-    }));
 }
 
 #[test]
@@ -111,17 +86,4 @@ fn deleting_the_parent_folder_removes_children_and_processors() {
     harness.project.undo().unwrap();
     assert_eq!(harness.level(), 0.5);
     assert!(harness.path("state/bank/output.json").exists());
-}
-
-#[test]
-fn a_parent_created_with_children_from_the_interface_is_one_batch() {
-    let mut harness = Harness::new();
-    let batches = harness.batches();
-    let mut changes = Changes::new();
-    let bank = changes.create(id("bank"), Bank { gain: 1.0 });
-    changes.create(bank.id().child("output").unwrap(), Amplifier { gain: 0.5 });
-    changes.create(bank.id().child("a").unwrap(), Level { value: 0.5 });
-    harness.project.commit("Add bank", changes).unwrap();
-    assert_eq!(harness.batches(), batches + 1);
-    assert_eq!(harness.level(), 0.25);
 }

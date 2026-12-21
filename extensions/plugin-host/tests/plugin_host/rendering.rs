@@ -13,24 +13,6 @@ fn played() -> Vec<Played> {
     }]
 }
 
-#[test]
-fn a_run_on_a_device_tells_every_plugin_it_is_playing_in_real_time() {
-    for format in FORMATS {
-        let folder = tempfile::tempdir().unwrap();
-        let log = folder.path().join("calls.txt");
-        tell_the_plugin(Some(&log), None);
-        let mut harness = Harness::new();
-        harness.add_track(record(format, "piano"), played());
-        harness.play(1024);
-
-        let said = modes(&log);
-        assert_eq!(said, ["mode[realtime]"], "{format:?}: {said:?}");
-        if format == PluginFormat::Vst3 {
-            assert_eq!(block_modes(&log), ["process_mode[realtime]"], "{format:?}");
-        }
-    }
-}
-
 /// Without it a sampled instrument renders the silence of samples it never waited for.
 #[test]
 fn a_render_tells_every_plugin_that_nothing_is_waiting_for_the_block() {

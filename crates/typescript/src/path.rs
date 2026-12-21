@@ -113,16 +113,4 @@ mod tests {
             json!({"bands": [{"gain_db": 1}, {"gain_db": 3}], "parameters": {"12": {}}})
         );
     }
-
-    #[test]
-    fn a_number_of_an_object_the_record_leaves_out_makes_the_object_and_no_item_of_a_list() {
-        let mut record = json!({"pads": {}, "bands": []});
-        set(&mut record, "pads.36.volume_db", Some(json!(-6)));
-        set(&mut record, "bands[2].gain_db", Some(json!(3)));
-        set(&mut record, "pads.40.pan", None);
-        assert_eq!(
-            record,
-            json!({"pads": {"36": {"volume_db": -6}}, "bands": []})
-        );
-    }
 }

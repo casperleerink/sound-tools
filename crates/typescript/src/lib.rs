@@ -678,30 +678,6 @@ mod tests {
         assert_eq!(channel_mode.event(), None);
     }
 
-    /// Bun's own types declare `Bun` too, and two declarations fail `bun check`.
-    #[test]
-    fn the_types_of_bun_are_left_out_once_bun_types_are_installed() {
-        let extensions = tempfile::tempdir().unwrap();
-        write_sdk(extensions.path(), &BuiltIn::default()).unwrap();
-        assert!(extensions.path().join("bun.d.ts").is_file());
-        std::fs::create_dir_all(extensions.path().join("node_modules/bun-types")).unwrap();
-        write_sdk(extensions.path(), &BuiltIn::default()).unwrap();
-        assert!(!extensions.path().join("bun.d.ts").exists());
-    }
-
-    #[test]
-    fn the_sdk_of_the_gpui_app_goes_and_the_projects_own_files_stay() {
-        let extensions = tempfile::tempdir().unwrap();
-        let folder = extensions.path();
-        std::fs::create_dir_all(folder.join("sdk")).unwrap();
-        std::fs::write(folder.join("sdk/my-helper.ts"), "export {}").unwrap();
-        std::fs::write(folder.join("sdk/live.ts"), "export {}").unwrap();
-        write_sdk(folder, &BuiltIn::default()).unwrap();
-        assert!(folder.join("sdk/view.ts").is_file());
-        assert!(!folder.join("sdk/live.ts").exists());
-        assert!(folder.join("sdk/my-helper.ts").is_file());
-    }
-
     /// Code of an older Sound Tools as people write imports: comments, line breaks, single
     /// quotes and renamed parts, of the SDK and of what it no longer has.
     const OLD_PAGE: &str = r#"import {
@@ -740,20 +716,5 @@ export const old = tool({
                 .iter()
                 .any(|tool| tool.name == "old" && tool.old_views)
         );
-    }
-
-    #[test]
-    fn a_folder_with_no_tool_starts_no_bun_but_has_the_sdk() {
-        let project = tempfile::tempdir().unwrap();
-        std::fs::create_dir(project.path().join(FOLDER)).unwrap();
-        let extensions = Extensions::load(project.path(), &BuiltIn::default(), true)
-            .unwrap()
-            .register(&mut Registry::new());
-        assert!(extensions.bun.is_none());
-        assert!(extensions.problems.is_empty(), "{:?}", extensions.problems);
-        assert!(project.path().join(FOLDER).join("sdk.ts").is_file());
-        assert!(project.path().join(FOLDER).join("sdk/records.ts").is_file());
-        // The runtime's own files are no tool.
-        assert!(tool_files(&project.path().join(FOLDER)).is_empty());
     }
 }

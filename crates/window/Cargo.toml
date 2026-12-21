@@ -32,7 +32,6 @@ objc2.workspace = true
 
 [dev-dependencies]
 hound.workspace = true
-sampler.workspace = true
 smol.workspace = true
 
 [target.'cfg(windows)'.dependencies]

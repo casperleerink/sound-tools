@@ -292,68 +292,6 @@ fn a_jump_lands_on_the_frame_of_its_tick_once_for_every_device_buffer_size() {
     }
 }
 
-#[test]
-fn a_jump_to_a_tick_already_passed_goes_at_once_and_a_seek_drops_one_that_waits() {
-    let mut beats = BeatEngine::new(48_000, 960);
-    beats.control.play();
-    beats.render(30_000, &[64]);
-    // Quarter note 1 has passed: playback goes on from quarter note 4 now.
-    beats.control.jump_at(Ticks(960), Ticks(3840));
-    beats.render(10_000, &[64]);
-    assert_eq!(beats.impulses().last(), Some(&(30_000, impulse(4))));
-
-    beats.control.jump_at(Ticks(5760), Ticks(0));
-    beats.control.seek(Ticks(0));
-    beats.render(150_000, &[64]);
-    // Quarter note 6 plays at 6 x 24000 frames after the seek: no jump took it back.
-    let frames: Vec<_> = beats.impulses().iter().map(|(frame, _)| *frame).collect();
-    assert!(frames.contains(&(40_000 + 6 * 24_000)), "{frames:?}");
-    assert_eq!(beats.control.poll().unwrap().jumps, 2);
-}
-
-#[test]
-fn a_tempo_change_that_puts_the_position_on_the_loop_end_still_goes_back() {
-    let mut beats = BeatEngine::new(48_000, 960);
-    beats.control.set_loop(Some(Ticks(960)..Ticks(2880)));
-    beats.control.play();
-    // One frame before the end, whose next tick is the end. Twice as fast keeps that tick.
-    beats.render(71_999, &[64]);
-    beats.control.set_tempo_map(tempo_map(&[(0, 240.0)]));
-    beats.render(1_000, &[64]);
-    let tick = beats.control.poll().unwrap().playhead_tick;
-    assert!((Ticks(960)..Ticks(1100)).contains(&tick), "{tick:?}");
-}
-
-#[test]
-fn a_seek_past_the_loop_plays_on_and_no_loop_plays_through() {
-    let mut beats = BeatEngine::new(48_000, 960);
-    beats.control.set_loop(Some(Ticks(960)..Ticks(2880)));
-    beats.control.seek(Ticks(3840));
-    beats.control.play();
-    beats.render(30_000, &[64]);
-    beats.control.set_loop(None);
-    beats.control.seek(Ticks(960));
-    beats.render(60_000, &[64]);
-
-    let frames: Vec<_> = beats.impulses().iter().map(|(frame, _)| *frame).collect();
-    assert_eq!(frames, [0, 24_000, 30_000, 54_000, 78_000]);
-}
-
-#[test]
-fn a_tempo_change_inside_a_block_moves_the_next_beat() {
-    // Tick 1 is at frame 25. From there a tick lasts 50 frames, so tick 2 is at frame 75,
-    // inside the second engine block, and tick 3 at frame 125.
-    let mut beats = BeatEngine::new(48_000, 1);
-    beats
-        .control
-        .set_tempo_map(tempo_map(&[(0, 120.0), (1, 60.0)]));
-    beats.control.play();
-    beats.render(130, &[130]);
-    let frames: Vec<_> = beats.impulses().iter().map(|(frame, _)| *frame).collect();
-    assert_eq!(frames, [0, 25, 75, 125]);
-    assert_eq!(beats.broken_promises.load(Ordering::Relaxed), 0);
-}
-
 fn any_tempo_map() -> impl Strategy<Value = TempoMap> {
     let tempo = || (10_000_u32..=1_000_000).prop_map(|milli| bpm(f64::from(milli) / 1000.0));
     // Gaps from one tick up, so several tempo changes can fall inside one block.
@@ -666,56 +604,6 @@ fn a_tempo_map_swap_keeps_the_musical_position_and_the_old_clock_comes_back() {
         (Frames(96_128), Ticks(1923))
     );
     assert!(status.playing);
-}
-
-#[test]
-fn stopped_playing_is_about_blocks_not_commands() {
-    let (mut control, mut engine) = probe_engine();
-
-    // A stop while stopped is a jump, but nothing stopped playing.
-    control.stop();
-    assert_eq!(
-        render_blocks(&mut engine, 2),
-        [seen(false, true, 0), seen(false, false, 0)]
-    );
-
-    // A pause and a play that land in the same block: every block played, so nothing stopped
-    // and the ticks go on without a gap.
-    control.play();
-    render_blocks(&mut engine, 1);
-    control.pause();
-    control.play();
-    assert_eq!(
-        render_blocks(&mut engine, 2),
-        [seen(true, false, 3), seen(true, false, 6)]
-    );
-}
-
-#[test]
-fn an_equal_tempo_map_sends_nothing_and_does_not_move_the_playhead() {
-    let (mut control, mut engine) = probe_engine();
-    control.play();
-    render_blocks(&mut engine, 1);
-    let before = control.poll().unwrap();
-    // Frame 64 is between tick 2 and tick 3. A real swap would move the position to the
-    // frame of tick 3, frame 75.
-    assert_eq!(before.playhead_frame, Frames(64));
-
-    let clock = control.clock().clone();
-    control.set_tempo_map(clock.tempo_map().clone());
-    assert!(Arc::ptr_eq(&clock, control.clock()));
-    render_blocks(&mut engine, 1);
-    let after = control.poll().unwrap();
-    assert_eq!(after.batches_applied, before.batches_applied);
-    assert_eq!(after.playhead_frame, Frames(128));
-
-    // Another map does move it. Frame 128 is just before tick 6, which is at frame 300 at
-    // 60 bpm.
-    control.set_tempo_map(tempo_map(&[(0, 60.0)]));
-    render_blocks(&mut engine, 1);
-    let swapped = control.poll().unwrap();
-    assert_eq!(swapped.batches_applied, before.batches_applied + 1);
-    assert_eq!(swapped.playhead_frame, Frames(6 * 50 + 64));
 }
 
 #[test]

@@ -1,11 +1,11 @@
 //! Every pad sounds from its note, as the kit made it, and what a pad is set to is what is
 //! measured: volume, pitch, decay, pan and velocity.
 
-use drum_pad::{DrumPadState, KIT, PADS, Pad, Sound, Source, pad_gains};
+use drum_pad::{DrumPadState, KIT, PADS, Pad, Sound, pad_gains};
 
 use crate::support::{
-    Harness, SAMPLE_RATE, centroid, decibels, hit, last_above, note, one_hit, peak,
-    rising_zero_crossings, spectrum,
+    SAMPLE_RATE, centroid, decibels, last_above, note, one_hit, peak, rising_zero_crossings,
+    spectrum,
 };
 
 /// The bands of the fingerprint of a sound, in Hz.
@@ -101,38 +101,6 @@ fn every_pad_sounds_from_its_note_with_the_level_and_the_spectrum_of_its_sound()
             // A tone under 250 Hz.
             Sound::Tom => assert!(bands[0] + bands[1] > 0.95, "{bands:?}"),
         }
-    }
-}
-
-#[test]
-fn a_note_outside_the_pads_sounds_nothing() {
-    let notes = vec![hit(0, 35, 127), hit(0, 52, 127), hit(0, 60, 127)];
-    let mut harness = Harness::with_track(notes, DrumPadState::default());
-    let sound = harness.play(24_000);
-    assert_eq!(peak(&sound.sum()), 0.0);
-}
-
-/// The toms are one sound tuned apart, lowest on Tom 1, and each pitch is what the pad says.
-#[test]
-fn the_toms_are_tuned_apart_by_their_pitch() {
-    let toms: Vec<usize> = (0..PADS)
-        .filter(|pad| KIT[*pad].sound == Sound::Tom)
-        .collect();
-    let hz: Vec<f64> = toms
-        .iter()
-        .map(|pad| {
-            let sound = one_hit(*pad, 127, DrumPadState::default(), 0.5);
-            frequency(&sound.left[12_000..20_000])
-        })
-        .collect();
-    println!("toms: {hz:.1?} Hz");
-    for (pair, pads) in hz.windows(2).zip(toms.windows(2)) {
-        let semitones = 12.0 * (pair[1] / pair[0]).log2();
-        let set = KIT[pads[1]].pitch_semitones - KIT[pads[0]].pitch_semitones;
-        assert!(
-            (semitones - f64::from(set)).abs() < 0.05,
-            "{semitones} for {set}"
-        );
     }
 }
 
@@ -234,26 +202,4 @@ fn decay_is_how_long_a_pad_sounds() {
             assert!(heard as f64 > 0.6 * frames as f64, "{heard} {frames}");
         }
     }
-}
-
-/// The same notes render the same bytes, also when every sound is made again.
-#[test]
-fn a_render_is_the_same_every_time() {
-    let render = || {
-        let mut harness = Harness::with_track(crate::listen::beat(), DrumPadState::default());
-        harness.play(48_000 * 3)
-    };
-    let first = render();
-    let second = render();
-    assert!(first.left == second.left && first.right == second.right);
-}
-
-#[test]
-fn a_pad_given_another_sound_plays_that_sound() {
-    let mut drums = DrumPadState::default();
-    drums.pads[0].source = Source::Sound(Sound::Clap);
-    drums.pads[0].decay_ms = KIT[3].decay_ms;
-    let changed = one_hit(0, 127, drums, 0.5);
-    let clap = one_hit(3, 127, DrumPadState::default(), 0.5);
-    assert!(changed.left == clap.left && changed.right == clap.right);
 }

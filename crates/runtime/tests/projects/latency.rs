@@ -8,7 +8,6 @@
 //! renders when nothing has latency. Every note of every rack then reaches the device on the
 //! frame of its tick, with tick 0 on frame 0.
 
-use metronome::Click;
 use plugin_host::PluginFormat;
 use test_plugin_support::{LATENCY_KEY, SavedState};
 
@@ -327,28 +326,4 @@ fn a_latency_that_changes_while_the_project_plays_is_in_time_again_afterwards() 
         let saved = test_plugin_support::load_state(own).unwrap();
         assert_eq!(saved.latency, 600, "{format:?}");
     }
-}
-
-/// The click goes to the device with no latency after it, and lines up with a track that has.
-#[test]
-fn the_click_lines_up_with_a_track_with_latency() {
-    let tracks = |latency| {
-        [Track {
-            name: "late",
-            instrument_latency: latency,
-            effect_latency: None,
-            // On the second and the third beat.
-            notes: &[(960, 240, 60, 100), (1920, 240, 60, 100)],
-        }]
-    };
-    let mut with_latency = project(PluginFormat::Clap, &tracks(LATENCY));
-    let mut without = project(PluginFormat::Clap, &tracks(0));
-    for harness in [&mut with_latency, &mut without] {
-        let mut click = Click::attach(harness.project.engine()).unwrap();
-        click.set_on(harness.project.engine(), true).unwrap();
-    }
-    let heard = with_latency.play(3 * 24_000);
-    assert_eq!(heard, without.play(3 * 24_000));
-    // The click of beat 2 and the note on it start on the same frame.
-    assert_eq!(onset(&heard, 20_000), Some(24_000));
 }

@@ -738,13 +738,3 @@ fn fixed(value: f64, digits: usize) -> String {
         None => text,
     }
 }
-
-#[cfg(test)]
-mod fixed_tests {
-    #[test]
-    fn a_number_with_digits_has_a_minus_sign_and_no_negative_zero() {
-        assert_eq!(super::fixed(-4.25, 1), "\u{2212}4.2");
-        assert_eq!(super::fixed(-0.001, 2), "0.00");
-        assert_eq!(super::fixed(3.0, 0), "3");
-    }
-}

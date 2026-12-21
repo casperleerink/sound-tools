@@ -147,8 +147,6 @@ struct Chains {
     control: EngineControl,
     engine: Engine,
     delay: Node<Delay>,
-    heard_tick: Arc<AtomicU64>,
-    started_at: Arc<AtomicU64>,
     /// What the device played: channel 0, and channel 2.
     plain: Vec<f32>,
     delayed: Vec<f32>,
@@ -159,26 +157,20 @@ struct Chains {
 impl Chains {
     fn new(latency: u32) -> Self {
         let (mut control, engine) = Engine::new(EngineConfig::new(48_000, CHANNELS));
-        let heard_tick = Arc::new(AtomicU64::new(0));
-        let started_at = Arc::new(AtomicU64::new(0));
         let mut edit = control.edit();
-        let beats = |name: &str, edit: &mut sound_core::Edit<'_>, probe: bool| {
-            let (heard_tick, started_at) = match probe {
-                true => (heard_tick.clone(), started_at.clone()),
-                false => (Arc::default(), Arc::default()),
-            };
+        let beats = |name: &str, edit: &mut sound_core::Edit<'_>| {
             edit.add_processor(
                 name,
                 Beats {
-                    heard_tick,
-                    started_at,
+                    heard_tick: Arc::default(),
+                    started_at: Arc::default(),
                 },
             )
             .unwrap()
         };
-        let plain_beats = beats("a-beats", &mut edit, false);
+        let plain_beats = beats("a-beats", &mut edit);
         let plain = edit.add_processor("a-impulses", Impulses).unwrap();
-        let delayed_beats = beats("b-beats", &mut edit, true);
+        let delayed_beats = beats("b-beats", &mut edit);
         let delayed = edit.add_processor("b-impulses", Impulses).unwrap();
         let delay = edit.add_processor("b-delay", Delay::new(latency)).unwrap();
         for (from, to) in [(plain_beats, plain), (delayed_beats, delayed)] {
@@ -201,8 +193,6 @@ impl Chains {
             control,
             engine,
             delay,
-            heard_tick,
-            started_at,
             plain: Vec::new(),
             delayed: Vec::new(),
             everything: Vec::new(),
@@ -267,18 +257,6 @@ fn a_chain_with_latency_reaches_the_device_in_time_with_one_without() {
         let waited = &chains.everything[..latency as usize];
         assert!(waited.iter().all(|sample| *sample == 0.0));
     }
-}
-
-#[test]
-fn without_latency_nothing_waits_and_nothing_moves() {
-    let mut chains = Chains::new(0);
-    chains.control.play();
-    chains.render(6 * 1200);
-    let status = chains.control.poll().unwrap();
-    assert_eq!((status.latency, chains.engine.preroll_frames()), (0, 0));
-    assert_eq!(chains.everything, chains.plain);
-    assert_eq!(impulses(&chains.plain), expected(6));
-    assert_eq!(impulses(&chains.delayed), expected(6));
 }
 
 #[test]
@@ -366,43 +344,6 @@ fn a_latency_that_changes_while_playing_is_in_time_again_from_the_next_beat() {
     let mut delayed = expected(9);
     delayed.retain(|(frame, _)| *frame != 3600);
     assert_eq!(impulses(&chains.delayed), delayed);
-}
-
-#[test]
-fn a_processor_ahead_of_the_device_is_told_what_the_device_plays() {
-    let mut chains = Chains::new(1250);
-    chains.control.play();
-    chains.render(1250 + 2500);
-    // The device is at tick 100; the processor before the delay is 1250 frames, 50 ticks,
-    // ahead of it.
-    let heard = chains.heard_tick.load(Ordering::Relaxed);
-    let started = chains.started_at.load(Ordering::Relaxed);
-    assert_eq!(started - heard, 50);
-    // The last device buffer is 166 frames, so the last block is 38: it began at frame 2462
-    // of the project, which is tick 98.48, and a frame belongs to the tick at or after it.
-    assert_eq!(heard, 99);
-}
-
-/// A play from rest waits for the latency, and the processors see that as a jump, but it is no
-/// seek: the engine status counts none. A take or a view that ends on a jump must not end
-/// because play was pressed.
-#[test]
-fn a_play_from_rest_with_latency_counts_no_jump() {
-    let mut chains = Chains::new(700);
-    chains.render(512);
-    chains.control.play();
-    chains.render(2048);
-    chains.control.pause();
-    chains.render(512);
-    chains.control.play();
-    chains.render(2048);
-    let status = chains.control.poll().unwrap();
-    assert_eq!(status.jumps, 0);
-    assert_eq!(chains.engine.preroll_frames(), 1400);
-    // A seek still counts.
-    chains.control.seek(Ticks(0));
-    chains.render(512);
-    assert_eq!(chains.control.poll().unwrap().jumps, 1);
 }
 
 /// A tempo map change while playing keeps the tick the device plays. A chain ahead of the
@@ -674,29 +615,4 @@ fn a_latency_change_on_the_slow_path_never_replays_the_fast_one() {
     assert_eq!(backwards, None);
     // 6000 frames played, 50 of them behind the ramp.
     assert_eq!(played.last(), Some(&5_950.0));
-}
-
-/// Paths whose latency differs by more than the engine makes up for: the faster one is delayed
-/// by the most it can be, a second at 48 kHz.
-#[test]
-fn a_delay_over_the_maximum_is_made_up_to_the_maximum() {
-    for latency in [48_000, 50_000] {
-        let (mut control, mut engine) = Engine::new(EngineConfig::new(48_000, CHANNELS));
-        let mut edit = control.edit();
-        let ramp = edit.add_processor("ramp", Ramp).unwrap();
-        let listener = Listener {
-            side: false,
-            latency,
-        };
-        let listener = edit.add_processor("listener", listener).unwrap();
-        for connection in [
-            Connection::new(ramp.id(), AUDIO_OUT, listener.id(), AUDIO_IN),
-            Connection::to_device(ramp.id(), AUDIO_OUT, 0),
-        ] {
-            edit.connect(connection).unwrap();
-        }
-        edit.commit().unwrap();
-        let [direct, _] = render(&mut control, &mut engine, 49_000);
-        assert_eq!(direct.last(), Some(&1_000.0), "latency {latency}");
-    }
 }

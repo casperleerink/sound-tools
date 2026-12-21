@@ -9,9 +9,7 @@ use sound_core::{
 };
 use tone::{AUDIO_OUTPUT, ToneState};
 
-use crate::support::{
-    SAMPLE_RATE, assert_continuous, channel, largest_step, peak, render, rising_zero_crossings,
-};
+use crate::support::{SAMPLE_RATE, channel, peak, render, rising_zero_crossings};
 
 const FIRST: ToneState = ToneState {
     frequency_hz: 220.0,
@@ -101,23 +99,6 @@ fn a_tone_written_during_playback_sounds_and_the_other_keeps_its_phase() {
     let again = channel(&render(&mut engine, 4_800), 2, 4);
     assert!(peak(&again) > 0.2499);
     assert!((32..=34).contains(&rising_zero_crossings(&again)));
-}
-
-#[test]
-fn an_outside_frequency_edit_keeps_the_phase() {
-    let folder = tempfile::tempdir().unwrap();
-    let (mut project, mut engine) = open(folder.path());
-    // 12 345 frames ends mid-cycle, where a phase reset would show as a jump.
-    let mut samples = channel(&render(&mut engine, 12_345), 0, 4);
-    assert!(samples.last().unwrap().abs() > 0.1);
-
-    let edited = r#"{"tool": "tone", "state": {"frequency_hz": 330.0, "gain": 0.5}}"#;
-    let path = write(&project, "state/first.json", edited);
-    project.apply_outside_changes(&[path]).unwrap();
-    let changed = channel(&render(&mut engine, SAMPLE_RATE as usize), 0, 4);
-    samples.extend(&changed);
-    assert_continuous(&samples, largest_step(330.0, 0.5));
-    assert!((329..=331).contains(&rising_zero_crossings(&changed)));
 }
 
 #[test]

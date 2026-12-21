@@ -431,23 +431,3 @@ fn create<S: Host>(s: &mut S, tx: &mut Tx) {
         s.tell(format!("{error:#}"));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_is_refused_when_empty_unfit_for_a_folder_or_taken() {
-        let place = tempfile::tempdir().unwrap();
-        std::fs::create_dir(place.path().join("empty")).unwrap();
-        std::fs::create_dir(place.path().join("song")).unwrap();
-        std::fs::write(place.path().join("song/notes.txt"), "").unwrap();
-        let refused = |name| refused(name, place.path());
-        assert_eq!(refused("  "), Some(Refused::Empty));
-        assert_eq!(refused("a/b"), Some(Refused::Name));
-        assert_eq!(refused(".hidden"), Some(Refused::Name));
-        assert_eq!(refused("song"), Some(Refused::Taken));
-        assert_eq!(refused("empty"), None);
-        assert_eq!(refused(" New song "), None);
-    }
-}

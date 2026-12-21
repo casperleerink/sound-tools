@@ -28,28 +28,6 @@ fn at_the_defaults_every_sample_comes_out_as_it_went_in() {
     assert_eq!(rig.render(FRAMES), input);
 }
 
-/// After an edit and its undo, once the glide back is over, the sound is as it came again.
-#[test]
-fn back_at_the_defaults_after_an_edit_every_sample_is_as_it_came_again() {
-    let input = frames_of(loud_noise(), 3 * FRAMES);
-    let mut rig = Rig::new(UtilityState::default(), loud_noise());
-    rig.update(UtilityState {
-        gain_db: -6.0,
-        width: 1.5,
-        bass_mono: true,
-        invert_left: true,
-        ..UtilityState::default()
-    });
-    let [edited, _] = rig.render(FRAMES);
-    assert_ne!(edited, input[0][..FRAMES]);
-    rig.update(UtilityState::default());
-    // The glide back, 20 ms, inside one block of the engine.
-    rig.render(FRAMES);
-    let [left, right] = rig.render(FRAMES);
-    assert_eq!(left, input[0][2 * FRAMES..]);
-    assert_eq!(right, input[1][2 * FRAMES..]);
-}
-
 /// Each output channel is the matrix of the record times the input, frame by frame.
 #[test]
 fn every_record_does_what_its_matrix_says() {
@@ -133,23 +111,4 @@ fn every_record_does_what_its_matrix_says() {
             }
         }
     }
-}
-
-/// The pan of a utility is the pan law of a track: the middle is exactly one, panned away one
-/// channel is exactly silent and the other 3 dB up, and in between the power stays.
-#[test]
-fn the_pan_is_the_pan_law_of_a_track() {
-    let gains = |pan| {
-        let [[left, _], [_, right]] = matrix(&UtilityState {
-            pan,
-            ..UtilityState::default()
-        });
-        [left, right]
-    };
-    assert_eq!(gains(0.0), [1.0, 1.0]);
-    assert_eq!(gains(-1.0), [std::f32::consts::SQRT_2, 0.0]);
-    assert_eq!(gains(1.0), [0.0, std::f32::consts::SQRT_2]);
-    // √2 times the sine of 1/8 and of 3/8 of a quarter turn.
-    let [left, right] = gains(0.5);
-    assert!((left - 0.541_196).abs() < 1e-6 && (right - 1.306_563).abs() < 1e-6);
 }

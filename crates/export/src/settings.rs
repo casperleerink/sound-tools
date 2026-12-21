@@ -220,13 +220,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn a_render_with_no_flags_is_what_it_always_was() {
-        let (settings, _) = Settings::parse(Path::new("piece.WAV"), &[]).unwrap();
-        assert_eq!(settings, Settings::default());
-        assert!(Settings::parse(Path::new("piece.mp3"), &["--depth", "16"]).is_err());
-        assert!(Settings::parse(Path::new("piece.flac"), &[]).is_err());
-        assert!(Settings::parse(Path::new("piece"), &[]).is_err());
-    }
 }

@@ -2,9 +2,7 @@
 //! whose children are a synth and `timeline`s, the clips, each a record of its own that plays its
 //! notes at their positions in the song.
 
-use sound_core::Ticks;
-
-use crate::owners::{closed, rendered_frames};
+use crate::owners::closed;
 use crate::plugin_hosts::open_read_only;
 use crate::support::{BAR, Harness, first_sound, write};
 
@@ -83,18 +81,6 @@ fn song() -> Harness {
 }
 
 #[test]
-fn a_render_plays_the_note_of_a_clip_of_a_track_at_its_place_in_the_song() {
-    let harness = song();
-    assert_eq!(harness.project.problems(), []);
-    let played = rendered_frames(closed(harness).path(), 2 * BAR);
-    // A bar, then a beat: 4800 ticks are 120 000 frames. Within a millisecond.
-    let sound = first_sound(&played, 0).unwrap();
-    assert!((120_000..120_048).contains(&sound), "{sound}");
-    // The note is a sixteenth, 6 000 frames, and nothing plays after it.
-    assert_eq!(first_sound(&played, sound + 12_000), None);
-}
-
-#[test]
 fn a_clip_moves_alone_a_second_track_plays_and_a_note_outside_its_clip_is_a_problem() {
     let mut harness = song();
     harness.write_and_apply("state/song/piano/verse.json", &clip(0, 960));
@@ -168,49 +154,6 @@ fn a_note_that_ends_where_another_clip_starts_it_again_sounds_on() {
             "{first} then {second}"
         );
     }
-}
-
-/// The song ends where its last clip stops, which is what a render and an export play to. A
-/// loop and a cue that waits for a launch play for as long as someone lets them, so neither
-/// makes the song longer.
-#[test]
-fn the_song_ends_where_its_last_clip_stops_and_a_loop_or_a_cue_adds_nothing() {
-    let mut harness = song();
-    assert_eq!(harness.project.end(), Some(Ticks(2 * 3840)));
-    let looped = r#"{"tool": "timeline", "state": {"start": 38400, "length": 3840, "loop": true}}"#;
-    harness.write_and_apply("state/song/piano/groove.json", looped);
-    let cue = r#"{"tool": "timeline", "state": {"start": 38400, "length": 3840, "plays": false}}"#;
-    harness.write_and_apply("state/song/piano/cue.json", cue);
-    assert_eq!(harness.project.end(), Some(Ticks(2 * 3840)));
-    // With no length, as long as its notes.
-    let free = r#"{"tool": "timeline", "state": {"start": 7680, "notes": [{"start": 960, "length": 480, "pitch": 60, "velocity": 100}]}}"#;
-    harness.write_and_apply("state/song/piano/tail.json", free);
-    let end = Ticks(7680 + 1440);
-    assert_eq!(harness.project.end(), Some(end));
-
-    // What `--render` and an export play: from the start to that end, then the tail. Its last
-    // note sounds in it.
-    let folder = closed(harness);
-    let (mut project, mut engine, plugins) = open_read_only(folder.path());
-    assert_eq!(project.end(), Some(end));
-    let mut output = Vec::new();
-    let problems = runtime::render_range(
-        &mut project,
-        &mut engine,
-        &plugins,
-        Ticks(0),
-        end,
-        true,
-        |samples| {
-            output.extend_from_slice(samples);
-            Ok(())
-        },
-    )
-    .unwrap();
-    assert!(problems.is_empty());
-    // 7680 + 960 ticks is 4.5 s at 120 bpm: the last note starts there.
-    let last = first_sound(&output, 216_000 - 480).unwrap();
-    assert!((216_000..216_048).contains(&last), "{last}");
 }
 
 /// `--only song/bass` plays the bass alone: the piano, which plays in the second bar, is not

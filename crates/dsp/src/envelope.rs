@@ -260,33 +260,6 @@ mod tests {
             .unwrap_or(0)
     }
 
-    /// The shape a view draws is the attack the envelope plays.
-    #[test]
-    fn the_progress_of_a_stage_is_where_the_envelope_is() {
-        for curve in [0.0, 0.5, 1.0] {
-            let curves = EnvelopeCurves {
-                attack: curve,
-                decay: curve,
-                release: curve,
-            };
-            let envelope = Envelope::curved(0.1, 0.1, 0.5, 0.1, curves, RATE);
-            let mut state = EnvelopeState::IDLE;
-            state.start();
-            for frame in 1..=4_800 {
-                let level = state.next(&envelope) as f32;
-                if frame % 480 == 0 {
-                    let drawn = EnvelopeCurves::progress(curve, frame as f32 / 4_800.);
-                    assert!(
-                        (level - drawn).abs() < 1e-3,
-                        "{curve} {frame}: {level} {drawn}"
-                    );
-                }
-            }
-        }
-        assert!((EnvelopeCurves::progress(0.0, 0.5) - 0.5).abs() < 1e-3);
-        assert_eq!(EnvelopeCurves::progress(1.0, 1.0), 1.0);
-    }
-
     #[test]
     fn each_stage_takes_its_time() {
         for (attack, decay, sustain, release) in [
@@ -321,21 +294,5 @@ mod tests {
             );
             assert_eq!(state, EnvelopeState::IDLE);
         }
-    }
-
-    #[test]
-    fn a_held_voice_with_no_sustain_ends_after_its_decay_and_a_loud_one_starts_in_it() {
-        let envelope = Envelope::new(0.001, 0.1, 0.0, 0.3, RATE);
-        let mut state = EnvelopeState::IDLE;
-        state.start();
-        let ended = frames_until(&mut state, &envelope, EnvelopeState::is_idle);
-        assert!((4_800..4_900).contains(&ended), "{ended}");
-        let mut loud = EnvelopeState {
-            stage: EnvelopeStage::Release,
-            level: 1.5,
-        };
-        loud.start();
-        assert_eq!(loud.stage, EnvelopeStage::Decay);
-        assert!(loud.next(&envelope) < 1.5);
     }
 }

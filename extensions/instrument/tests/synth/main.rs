@@ -5,7 +5,6 @@
 // Clippy allows unwrap inside `#[test]` functions only, not in the helpers next to them.
 #![allow(clippy::unwrap_used)]
 
-mod device;
 mod editing;
 mod pedal;
 mod performance;

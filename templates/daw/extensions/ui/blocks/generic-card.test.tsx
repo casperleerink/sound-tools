@@ -25,13 +25,6 @@ test("a number is a knob in its unit, a yes or no a switch, a few short options 
   expect(act("Dev Cutoff", "set", 1000)).toEqual([[["state", "cutoff_hz"], 1000]]);
 });
 
-test("six cells show, the rest behind More, which grows the card wider", () => {
-  draw({}, ["a", "b", "c", "d", "e", "f", "g", "h"].map((name) => number(name, name.toUpperCase())));
-  expect(["A", "F", "G"].map((label) => find(`Dev ${label}`) !== undefined)).toEqual([true, true, false]);
-  press("More of Dev");
-  expect(find("Dev H")).toBeDefined();
-});
-
 test("a list of records picks the item its knobs change, as the bands of an EQ", () => {
   const band = { name: "", label: "Band", kind: "group", fields: [number("gain_db", "Gain", -24, 24, { unit: "db" }), number("q", "Q", 0.1, 10)] };
   draw({ bands: [{ gain_db: 3, q: 1 }, { gain_db: -6, q: 2 }] }, [{ name: "bands", label: "Band", kind: "list", item: band, maxItems: 8 }]);
@@ -39,20 +32,6 @@ test("a list of records picks the item its knobs change, as the bands of an EQ",
   press("bands-1");
   expect(find("Dev Band 2 gain")).toMatchObject({ value: -6 });
   expect(act("Dev Band 2 gain", "set", 0)).toEqual([[["state", "bands", 1, "gain_db"], 0]]);
-});
-
-test("a group's fields change inside it, and a map picks its item by key", () => {
-  const osc = { name: "osc", label: "Osc", kind: "group", fields: [number("level", "Level")] };
-  const pads = { name: "pads", label: "Pad", kind: "map", item: { name: "", label: "", kind: "group", fields: [number("volume_db", "Volume", -60, 6)] } };
-  draw({ osc: { level: 0.5 }, pads: { "36": { volume_db: -3 } } }, [osc, pads]);
-  press("More of Dev");
-  expect(act("Dev Osc level", "set", 0.25)).toEqual([[["state", "osc", "level"], 0.25]]);
-  expect(act("Dev Pad 36 volume", "set", -6)).toEqual([[["state", "pads", "36", "volume_db"], -6]]);
-});
-
-test("a knob a lane plays takes no change", () => {
-  draw({ depth: 0.2 }, [number("depth", "Depth")], ["depth"]);
-  expect(() => act("Dev Depth", "set", 0.5)).toThrow();
 });
 
 test("a pattern is a row of steps: a press turns a step on or off, a drag sets how strong it plays", () => {

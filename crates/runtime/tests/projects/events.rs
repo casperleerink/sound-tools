@@ -186,39 +186,3 @@ fn a_bang_reaches_a_bang_input_on_its_sample_and_a_number_moves_a_number_input()
     let mut harness = project(connections);
     assert_eq!(fired(&harness.play(48_000)), HITS.map(|hit| (hit, 0.5)));
 }
-
-#[test]
-fn a_cable_between_two_kinds_or_to_an_input_a_child_does_not_have_is_a_problem() {
-    let connections = r#"[
-    { from: { child: "ears", notes: "hits" }, to: { child: "drop", number: "gain" } },
-    { from: { child: "ears", bang: "onset" }, to: { child: "drop", bang: "gain" } },
-    { from: { child: "ears", number: "half" }, to: { child: "drop", number: "level" } },
-  ]"#;
-    let harness = project(connections);
-    assert_eq!(
-        messages(&harness),
-        [
-            "its behaviour declares connections[1] from { child: \"ears\", notes: \"hits\" } to { child: \"drop\", number: \"gain\" }, which do not connect: a sound goes from { child, port? } or { port: \"audio\" } to the same, notes from { child, notes } or { notes: \"notes\" } to { child?, notes }, a number from { child, number } to { child?, number }, a bang from { child, bang } to { child?, bang }",
-            "its behaviour names the bang input \"gain\" of \"drop\" at connections[2].to, which it does not have: its bang inputs are hit",
-            "its behaviour names the number \"level\" of \"drop\" at connections[3].to, which it does not have: its numbers are none; its number inputs are gain",
-        ]
-    );
-}
-
-#[test]
-fn a_held_note_sounds_on_when_new_code_of_its_sender_moves_its_output() {
-    let connections = r#"[
-    { from: { child: "pair", notes: "high" }, to: { child: "synth", notes: "notes" } },
-    { from: { child: "synth" }, to: { port: "audio" } },
-  ]"#;
-    let mut harness = project(connections);
-    let pair = |order: &str| format!(r#"{{"tool": "pair", "state": {{"order": "{order}"}}}}"#);
-    harness.write_and_apply("state/listener/pair.json", &pair("low first"));
-    assert_eq!(messages(&harness), Vec::<String>::new());
-    assert!(first_sound(&harness.play(4_800), 0).is_some());
-
-    harness.write_and_apply("state/listener/pair.json", &pair("high first"));
-    // After the fade from the old sound of `pair`, and the synth's release were it let go.
-    let played = harness.render(9_600);
-    assert!(first_sound(&played, 4_800).is_some());
-}

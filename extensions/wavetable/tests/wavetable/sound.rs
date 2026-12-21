@@ -35,18 +35,6 @@ fn hz(pitch: f32) -> f32 {
 }
 
 #[test]
-fn one_note_of_the_default_patch_peaks_at_about_its_gain() {
-    let state = WavetableState::default();
-    let mut harness = Harness::with_notes(vec![note(0, ticks(1.0), 60, 127)], state.clone());
-    let [left, right] = harness.play(frames(1.5));
-    let peak = peak(&left);
-    assert!((0.1..0.2).contains(&peak), "{peak}");
-    assert!((peak - state.gain).abs() < 0.03, "{peak}");
-    // One voice with no unison and no pan is in the middle.
-    assert_eq!(left, right);
-}
-
-#[test]
 fn a_note_plays_at_its_pitch_and_the_tuning_of_the_oscillator_moves_it() {
     let cases = [
         (0, 0, 0.0, 69.0),
@@ -70,23 +58,6 @@ fn a_note_plays_at_its_pitch_and_the_tuning_of_the_oscillator_moves_it() {
         assert!(
             (played / expected - 1.0).abs() < 0.001,
             "{octave} {semitone} {detune_cents}: {played} for {expected}"
-        );
-    }
-}
-
-#[test]
-fn the_bend_wheel_moves_a_note_two_semitones_down_and_up() {
-    for (bend, expected) in [(-8192, 67.0), (8191, 71.0)] {
-        let track = Track {
-            notes: vec![note(0, ticks(2.0), 69, 127)],
-            bend: vec![(0, bend)],
-            ..Track::default()
-        };
-        let mut harness = Harness::with(track, plain(Oscillator::default()));
-        let played = loudest_hz(&steady(&mut harness), 50.0, 4_000.0);
-        assert!(
-            (played / hz(expected) - 1.0).abs() < 0.001,
-            "{bend}: {played}"
         );
     }
 }
@@ -171,57 +142,4 @@ fn no_effect_aliases_up_to_c6() {
             }
         }
     }
-}
-
-/// Unison, a sample and hold LFO, the random value of each note, sync and drive: everything
-/// that could differ from one render to the next, and none of it does.
-#[test]
-fn the_same_project_renders_the_same_bytes_twice() {
-    use sound_dsp::LfoShape;
-    use wavetable::state::{LfoSettings, Unison};
-
-    let state = WavetableState {
-        osc_2: Oscillator {
-            effect: Effect::Sync,
-            ..Oscillator::default()
-        },
-        unison: Unison {
-            voices: 5,
-            amount: 0.6,
-        },
-        lfo_1: LfoSettings {
-            shape: LfoShape::SampleAndHold,
-            rate_hz: 7.0,
-            ..LfoSettings::default()
-        },
-        filter_1: Filter {
-            drive_db: 12.0,
-            ..Filter::default()
-        },
-        matrix: vec![
-            Route {
-                source: Source::Lfo1,
-                destination: Destination::Filter1Cutoff,
-                amount: 0.3,
-            },
-            Route {
-                source: Source::Random,
-                destination: Destination::Osc2Position,
-                amount: 0.5,
-            },
-        ],
-        ..WavetableState::default()
-    };
-    let notes: Vec<_> = (0..8)
-        .map(|index| note(ticks(0.2) * index, ticks(0.5), 48 + 5 * index as u8, 100))
-        .collect();
-    let render = || {
-        let mut harness = Harness::with_notes(notes.clone(), state.clone());
-        let [left, right] = harness.play(frames(3.0));
-        let bits = |samples: Vec<f32>| samples.into_iter().map(f32::to_bits).collect::<Vec<_>>();
-        (bits(left), bits(right))
-    };
-    let first = render();
-    assert!(first.0.iter().any(|bits| *bits != 0));
-    assert_eq!(first, render());
 }

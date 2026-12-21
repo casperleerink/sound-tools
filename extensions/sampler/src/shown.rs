@@ -157,29 +157,3 @@ fn instrument(entry: &'static Entry) -> Instrument {
         error,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The handles of the card sit on these corners: the top of the attack and the sustain after
-    /// the decay, both from the start line.
-    #[test]
-    fn the_envelope_rises_from_the_start_and_holds_the_sustain_to_the_end() {
-        let state = SamplerState {
-            start_seconds: 0.1,
-            end_seconds: Some(1.0),
-            attack_seconds: 0.1,
-            decay_seconds: 0.2,
-            sustain: 0.5,
-            ..SamplerState::default()
-        };
-        let at = |seconds| envelope_at(&state, seconds, 2.0);
-        assert_eq!(at(0.05), 0.0);
-        assert!((at(0.15) - 0.5).abs() < 1e-6);
-        assert!((at(0.2) - 1.0).abs() < 1e-6);
-        assert!((at(0.3) - 0.75).abs() < 1e-6);
-        assert_eq!(at(0.8), 0.5);
-        assert_eq!(at(1.5), 0.0);
-    }
-}

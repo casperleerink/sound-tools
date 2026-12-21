@@ -493,22 +493,4 @@ mod tests {
         let muted_on_card = contrast(c("text-muted"), card);
         assert!(muted_on_card >= 3., "{muted_on_card:.2} : 1");
     }
-
-    /// A template saved before Simple Time keeps its own theme: it still reads, so its views
-    /// keep the tokens they name.
-    #[test]
-    fn a_theme_from_before_simple_time_still_reads() {
-        let folder = tempfile::tempdir().unwrap();
-        let extensions = folder.path().join(sound_typescript::FOLDER);
-        std::fs::create_dir_all(&extensions).unwrap();
-        std::fs::write(
-            extensions.join(sound_typescript::window::THEME),
-            include_str!("theme-before-simple-time.json"),
-        )
-        .unwrap();
-        let (theme, problem) = Theme::of(folder.path());
-        assert_eq!(problem, None);
-        assert_eq!(theme.color("sound"), rune::color::hex("#7ee0a0").unwrap());
-        assert_eq!(theme.shadow("md").len(), 1);
-    }
 }

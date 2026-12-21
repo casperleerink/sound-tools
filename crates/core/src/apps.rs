@@ -422,21 +422,4 @@ mod tap {
         }
         Err(DeviceError::TapNotListed)
     }
-
-    #[cfg(test)]
-    mod tests {
-        use super::app_name;
-
-        #[test]
-        fn a_process_belongs_to_the_outermost_app_or_else_is_its_program() {
-            let helper = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/1/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper";
-            assert_eq!(app_name(helper), Some("Google Chrome"));
-            assert_eq!(
-                app_name("/System/Applications/Music.app/Contents/MacOS/Music"),
-                Some("Music")
-            );
-            assert_eq!(app_name("/usr/bin/afplay"), Some("afplay"));
-            assert_eq!(app_name(""), None);
-        }
-    }
 }

@@ -22,18 +22,6 @@ pub(crate) fn step(before: f32, at: usize, after: f32) -> Signal {
     })
 }
 
-/// Silence for `frames`, then another signal from its start.
-pub(crate) fn after_silence(frames: usize, mut then: Signal) -> Signal {
-    let mut frame = 0_usize;
-    Box::new(move || {
-        frame += 1;
-        match frame > frames {
-            true => then(),
-            false => [0.0; 2],
-        }
-    })
-}
-
 /// A source, a compressor and the device, rendering offline.
 pub(crate) struct Rig {
     pub control: EngineControl,
@@ -106,16 +94,6 @@ impl Rig {
     pub(crate) fn render(&mut self, frames: usize) -> [Vec<f32>; 2] {
         let mut output = vec![0.0; frames * 2];
         for buffer in output.chunks_mut(480 * 2) {
-            self.engine.process_block(buffer);
-        }
-        let channel = |channel: usize| output.iter().skip(channel).step_by(2).copied().collect();
-        [channel(0), channel(1)]
-    }
-
-    /// The same in device buffers of `block` frames.
-    pub(crate) fn render_in_blocks(&mut self, frames: usize, block: usize) -> [Vec<f32>; 2] {
-        let mut output = vec![0.0; frames * 2];
-        for buffer in output.chunks_mut(block * 2) {
             self.engine.process_block(buffer);
         }
         let channel = |channel: usize| output.iter().skip(channel).step_by(2).copied().collect();

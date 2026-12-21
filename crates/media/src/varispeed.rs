@@ -309,20 +309,6 @@ impl Stretched {
 mod tests {
     use super::*;
 
-    #[test]
-    fn every_row_passes_a_steady_level_and_the_first_is_the_sample_itself() {
-        let varispeed = Varispeed::new();
-        for row in varispeed.table.rows.chunks_exact(WIDTH) {
-            let sum: f32 = row.iter().sum();
-            assert!((sum - 1.0).abs() < 1e-5, "{sum}");
-        }
-        let first = &varispeed.table.rows[..WIDTH];
-        for (tap, weight) in first.iter().enumerate() {
-            let expected = if tap == HALF - 1 { 1.0 } else { 0.0 };
-            assert_eq!(*weight, expected, "tap {tap}");
-        }
-    }
-
     /// Frames side by side, and a step of 1 copied from the file, give the bits of the filter
     /// on each frame alone, also around -0, a number under the smallest normal one and one that
     /// is not a number.

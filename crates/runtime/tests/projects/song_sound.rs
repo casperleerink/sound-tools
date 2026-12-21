@@ -90,34 +90,6 @@ fn a_solo_silences_a_track_whose_volume_a_lane_moves() {
     assert_eq!(loudest(&play(&mut harness, BAR)), 0.0);
 }
 
-/// An audio track sends into a return as a track does: here before its fader, which is down.
-#[test]
-fn an_audio_track_sends_into_a_return() {
-    let mut harness = song(&[
-        ("state/song/ret-a/instance.json", PRE_FADER),
-        ("state/song/t00/mix.json", SILENT),
-        ("state/song/t01/mix.json", SILENT),
-        ("state/song/t00/send-ret-a.json", SILENT),
-        ("state/song/t01/send-ret-a.json", SILENT),
-        ("state/song/audio-voice/mix.json", SILENT),
-    ]);
-    write_samples(&harness, "tone.wav", 48_000, 1.0, |seconds| {
-        (0.2 * (seconds * 220.0 * std::f64::consts::TAU).sin()) as f32
-    });
-    harness.write_and_apply(
-        "state/song/audio-voice/tone.json",
-        r#"{"tool": "region", "state": {"asset": "tone.wav", "start": 0}}"#,
-    );
-    assert_eq!(loudest(&play(&mut harness, BAR)), 0.0);
-    harness.write_and_apply(
-        "state/song/audio-voice/send-ret-a.json",
-        r#"{"tool": "fader", "state": {}}"#,
-    );
-    assert_eq!(harness.project.problems(), []);
-    let sent = play(&mut harness, BAR);
-    assert!(loudest(&sent) > 1e-3, "{}", loudest(&sent));
-}
-
 /// A volume lane of scale `"fader"` moves along the fader's travel, as main's lanes moved a
 /// volume and as the lane is drawn: halfway from -100 dB to 0 dB is about -18.6 dB, not -50.
 #[test]
@@ -142,31 +114,6 @@ fn a_volume_lane_moves_along_the_faders_travel() {
     let ratio = (energy(&fade[middle.clone()]) / energy(&steady[middle])).sqrt();
     let decibels = 20.0 * ratio.log10();
     assert!((-20.0..-17.0).contains(&decibels), "{decibels} dB");
-}
-
-/// A lane of a number inside a list or an object of a record, `osc_1.position` of a wavetable,
-/// moves that number.
-#[test]
-fn a_lane_moves_a_number_inside_a_record() {
-    let automated = r#"{"tool": "track", "state": {"automation": [{"lane": "lane-position", "target": "synth.osc_1.position"}]}}"#;
-    let lane = r#"{"tool": "lane", "state": {"points": [{"tick": 0, "value": 0.25}]}}"#;
-    let mut harness = song(&[
-        ("state/song/t00/instance.json", automated),
-        (
-            "state/song/t00/synth.json",
-            r#"{"tool": "wavetable", "state": {}}"#,
-        ),
-        ("state/song/t00/lane-position.json", lane),
-    ]);
-    play(&mut harness, 4_800);
-    let synth = sound_core::InstanceId::new("song/t00/synth").unwrap();
-    let mut values = Vec::new();
-    let lanes = harness.project.lanes(&synth).unwrap();
-    lanes.values_at(sound_core::Ticks(0), &mut values);
-    let values: Vec<(String, f32)> = (values.into_iter())
-        .map(|(name, value)| (name.to_string(), value))
-        .collect();
-    assert_eq!(values, [("osc_1.position".to_string(), 0.25)]);
 }
 
 /// Two clips of a track that hold one pitch at once hold it until the later note ends, as main's

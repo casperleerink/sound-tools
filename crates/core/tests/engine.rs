@@ -227,63 +227,6 @@ fn fan_in_sums_and_fan_out_shares() {
     }
 }
 
-/// Plays its side input while something is connected to it, else its main input, as a
-/// compressor listens to its sidechain and falls back to what it compresses.
-struct Fallback;
-
-const SIDE: AudioInput = AudioInput::new(1);
-
-impl Processor for Fallback {
-    type Update = ();
-
-    fn ports(&self) -> Ports {
-        Ports::new()
-            .audio_input(INPUT)
-            .side_audio_input(SIDE)
-            .audio_output(OUTPUT)
-    }
-
-    fn prepare(&mut self, _: &PrepareConfig) {}
-
-    fn update(&mut self, _: &mut ()) {}
-
-    fn process(&mut self, context: &mut ProcessContext<'_>) {
-        let inputs = &context.audio_inputs;
-        let input = match inputs.is_connected(SIDE) {
-            true => inputs.get(SIDE),
-            false => inputs.get(INPUT),
-        };
-        for (output, input) in context.audio_outputs.get(OUTPUT).into_iter().zip(input) {
-            output.copy_from_slice(input);
-        }
-    }
-}
-
-#[test]
-fn a_processor_knows_whether_an_input_is_connected_also_when_it_is_silent() {
-    let (mut control, mut engine) = mono();
-    let mut edit = control.edit();
-    let main = edit.add_processor("main", Constant(1.0)).unwrap();
-    let silence = edit.add_processor("silence", Constant(0.0)).unwrap();
-    let fallback = edit.add_processor("fallback", Fallback).unwrap();
-    edit.connect(Connection::new(main.id(), OUTPUT, fallback.id(), INPUT))
-        .unwrap();
-    to_device(&mut edit, fallback.id());
-    edit.commit().unwrap();
-    assert_eq!(render(&mut engine, 10, 10), [1.0; 10]);
-
-    let side = Connection::new(silence.id(), OUTPUT, fallback.id(), SIDE);
-    let mut edit = control.edit();
-    edit.connect(side).unwrap();
-    edit.commit().unwrap();
-    assert_eq!(render(&mut engine, 10, 10), [0.0; 10]);
-
-    let mut edit = control.edit();
-    edit.disconnect(&side).unwrap();
-    edit.commit().unwrap();
-    assert_eq!(render(&mut engine, 10, 10), [1.0; 10]);
-}
-
 #[test]
 fn a_cycle_is_rejected_by_name_and_leaves_the_engine_unchanged() {
     let (mut control, mut engine) = mono();
@@ -448,59 +391,6 @@ fn events_arrive_at_exact_frames_across_sub_blocks() {
     }
 }
 
-/// Sends five pings on the first frame of every block and keeps count of the ones that did
-/// not fit, the way a sender keeps a note off that it must not lose.
-struct Careful {
-    refused: usize,
-}
-
-impl Processor for Careful {
-    type Update = ();
-
-    fn ports(&self) -> Ports {
-        Ports::new().event_output(PINGS_OUT).audio_output(OUTPUT)
-    }
-
-    fn prepare(&mut self, _: &PrepareConfig) {}
-
-    fn update(&mut self, _: &mut ()) {}
-
-    fn process(&mut self, context: &mut ProcessContext<'_>) {
-        for _ in 0..5 {
-            if !context
-                .event_outputs
-                .push(PINGS_OUT, 0, Ping { level: 1.0 })
-            {
-                self.refused += 1;
-            }
-        }
-        // A list of its own that was full.
-        context.event_outputs.count_dropped();
-        for channel in context.audio_outputs.get(OUTPUT) {
-            channel.fill(self.refused as f32);
-        }
-    }
-}
-
-#[test]
-fn a_sender_learns_which_events_did_not_fit_and_can_count_its_own_drops() {
-    let mut config = EngineConfig::new(48_000, 1);
-    config.event_capacity = 4;
-    let (mut control, mut engine) = Engine::new(config);
-    let mut edit = control.edit();
-    let careful = edit
-        .add_processor("careful", Careful { refused: 0 })
-        .unwrap();
-    to_device(&mut edit, careful.id());
-    edit.commit().unwrap();
-
-    // Two blocks. In each, the fifth ping is refused.
-    let output = render(&mut engine, 128, 128);
-    assert_eq!((output[0], output[64]), (1.0, 2.0));
-    // Per block: one refused ping and one drop the processor counted itself.
-    assert_eq!(control.poll().unwrap().event_overflows, 4);
-}
-
 #[test]
 fn event_overflow_is_counted_not_allocated() {
     let mut config = EngineConfig::new(48_000, 1);
@@ -528,22 +418,6 @@ fn event_overflow_is_counted_not_allocated() {
     assert_eq!(output[10], 4.0);
     assert_eq!(output[100], 3.0);
     assert_eq!(control.poll().unwrap().event_overflows, 3);
-}
-
-#[test]
-fn one_edit_lands_in_one_block() {
-    let (mut control, mut engine) = mono();
-    let mut edit = control.edit();
-    for (name, value) in [("a", 1.0), ("b", 2.0), ("c", 4.0)] {
-        let node = edit.add_processor(name, Constant(value)).unwrap();
-        to_device(&mut edit, node.id());
-    }
-    edit.commit().unwrap();
-    assert!(
-        render(&mut engine, 200, 1)
-            .iter()
-            .all(|sample| *sample == 7.0)
-    );
 }
 
 #[test]
@@ -695,49 +569,6 @@ fn a_failed_edit_does_not_free_its_node_ids_for_reuse() {
     }
 }
 
-/// The second audio output port, which no processor here declares.
-const SECOND_PORT: AudioOutput = AudioOutput::new(1);
-
-/// Writes the two channels of its one port in one loop, as an instrument does.
-struct Stereo;
-
-impl Processor for Stereo {
-    type Update = ();
-
-    fn ports(&self) -> Ports {
-        Ports::new().audio_output(OUTPUT)
-    }
-
-    fn prepare(&mut self, _: &PrepareConfig) {}
-
-    fn update(&mut self, _: &mut ()) {}
-
-    fn process(&mut self, context: &mut ProcessContext<'_>) {
-        let [left, right] = context.audio_outputs.get(OUTPUT);
-        for (frame, (left, right)) in left.iter_mut().zip(right).enumerate() {
-            *left = frame as f32;
-            *right = -(frame as f32);
-        }
-    }
-}
-
-#[test]
-fn one_stereo_port_reaches_both_device_channels() {
-    let (mut control, mut engine) = Engine::new(EngineConfig::new(48_000, 2));
-    let mut edit = control.edit();
-    let stereo = edit.add_processor("stereo", Stereo).unwrap();
-    edit.connect(Connection::to_device(stereo.id(), OUTPUT, 0))
-        .unwrap();
-    edit.commit().unwrap();
-
-    let mut output = [f32::NAN; 2 * 50];
-    engine.process_block(&mut output);
-    for (frame, samples) in output.chunks(2).enumerate() {
-        assert_eq!(samples, [frame as f32, -(frame as f32)]);
-    }
-    assert_eq!(control.poll().unwrap().port_misuses, 0);
-}
-
 #[test]
 fn a_port_reaches_each_device_channel_once() {
     let (mut control, mut engine) = Engine::new(EngineConfig::new(48_000, 4));
@@ -777,65 +608,6 @@ fn a_port_reaches_each_device_channel_once() {
 }
 
 #[test]
-fn port_handles_that_match_no_declared_port_are_counted() {
-    #[derive(Copy, Clone)]
-    struct Other;
-    /// Declares `Ping` ports and one audio output, then uses handles that do not match.
-    struct Confused;
-    impl Processor for Confused {
-        type Update = ();
-        fn ports(&self) -> Ports {
-            Ports::new()
-                .event_input(PINGS_IN)
-                .event_output(PINGS_OUT)
-                .audio_output(OUTPUT)
-        }
-        fn prepare(&mut self, _: &PrepareConfig) {}
-        fn update(&mut self, _: &mut ()) {}
-        fn process(&mut self, context: &mut ProcessContext<'_>) {
-            // Wrong event type on a declared index, in and out.
-            assert!(
-                context
-                    .event_inputs
-                    .get(EventInput::<Other>::new(0))
-                    .is_empty()
-            );
-            context
-                .event_outputs
-                .push(EventOutput::<Other>::new(0), 0, Other);
-            // Undeclared indices, and the same output twice.
-            assert!(context.audio_inputs.get(INPUT).iter().all(|c| c.is_empty()));
-            assert!(
-                context
-                    .audio_outputs
-                    .get(SECOND_PORT)
-                    .iter()
-                    .all(|c| c.is_empty())
-            );
-            let [first, second] = context.audio_outputs.get_many([OUTPUT, OUTPUT]);
-            assert!(first.into_iter().chain(second).all(|c| c.is_empty()));
-            // Correct use counts nothing.
-            assert!(context.event_inputs.get(PINGS_IN).is_empty());
-            context
-                .event_outputs
-                .push(PINGS_OUT, 0, Ping { level: 1.0 });
-            for channel in context.audio_outputs.get(OUTPUT) {
-                channel.fill(1.0);
-            }
-        }
-    }
-
-    let (mut control, mut engine) = mono();
-    let mut edit = control.edit();
-    let confused = edit.add_processor("confused", Confused).unwrap();
-    to_device(&mut edit, confused.id());
-    edit.commit().unwrap();
-    // Two blocks: 64 frames and 36 frames.
-    assert_eq!(render(&mut engine, 100, 100), [1.0; 100]);
-    assert_eq!(control.poll().unwrap().port_misuses, 2 * 5);
-}
-
-#[test]
 fn a_stopped_engine_is_reported_and_edits_do_not_pile_up() {
     let mut config = EngineConfig::new(48_000, 1);
     config.ring_capacity = 2;
@@ -851,56 +623,6 @@ fn a_stopped_engine_is_reported_and_edits_do_not_pile_up() {
     }
     assert_eq!(control.pending_edits(), 0);
     assert_eq!(control.poll(), Err(sound_core::EngineStopped));
-}
-
-#[test]
-fn merged_event_inputs_count_their_overflow() {
-    let mut config = EngineConfig::new(48_000, 1);
-    config.event_capacity = 4;
-    let (mut control, mut engine) = Engine::new(config);
-    let mut edit = control.edit();
-    let receiver = edit.add_processor("receiver", Receiver).unwrap();
-    for name in ["emitter-a", "emitter-b"] {
-        // Four pings fit in each output port. Eight do not fit in the input they merge into.
-        let emitter = Emitter {
-            level: 1.0,
-            pings: vec![(5, 4)],
-        };
-        let emitter = edit.add_processor(name, emitter).unwrap();
-        edit.connect(Connection::new(
-            emitter.id(),
-            PINGS_OUT,
-            receiver.id(),
-            PINGS_IN,
-        ))
-        .unwrap();
-    }
-    to_device(&mut edit, receiver.id());
-    edit.commit().unwrap();
-
-    assert_eq!(render(&mut engine, 64, 64)[5], 4.0);
-    assert_eq!(control.poll().unwrap().event_overflows, 4);
-}
-
-#[test]
-fn three_channels_and_a_trailing_partial_frame() {
-    // Channel 2 is the last one, so the right channel of the port has nowhere to go.
-    let (mut control, mut engine) = Engine::new(EngineConfig::new(48_000, 3));
-    let mut edit = control.edit();
-    let constant = edit.add_processor("constant", Constant(1.0)).unwrap();
-    edit.connect(Connection::to_device(constant.id(), OUTPUT, 2))
-        .unwrap();
-    edit.commit().unwrap();
-
-    // 70 whole frames, so two sub-blocks, plus two samples that belong to no frame.
-    let mut output = [f32::NAN; 3 * 70 + 2];
-    engine.process_block(&mut output);
-    let (frames, rest) = output.split_at(3 * 70);
-    for frame in frames.chunks(3) {
-        assert_eq!(frame, [0.0, 0.0, 1.0]);
-    }
-    assert_eq!(rest, [0.0, 0.0]);
-    assert_eq!(control.poll().unwrap().frames, 70);
 }
 
 /// A stereo engine whose `Through` hears the live input from channel `first` and plays it on

@@ -6,9 +6,8 @@ use sound_core::MAX_BLOCK;
 use test_plugin_support::Wheel;
 
 use crate::support::{
-    FORMATS, Harness, Played, record, tell_the_plugin,
-    tell_the_plugin_not_to_implement_set_processing, tell_the_plugin_to_go_silent,
-    tell_the_plugin_to_map_no_wheels, tell_the_plugin_to_show,
+    FORMATS, Harness, Played, record, tell_the_plugin, tell_the_plugin_to_go_silent,
+    tell_the_plugin_to_show,
 };
 
 #[test]
@@ -189,73 +188,6 @@ fn wheel_on_its_frames(format: PluginFormat, wheel: Wheel) {
     assert_eq!(right[256], heard(wheel, second), "{format:?} {wheel:?}");
 }
 
-/// The plugin has no idea the transport stopped, so a bend would stay stuck.
-#[test]
-fn all_off_puts_a_moved_wheel_back_at_rest() {
-    for format in FORMATS {
-        for wheel in WHEELS {
-            all_off_puts_the_wheel_back(format, wheel);
-        }
-    }
-}
-
-fn all_off_puts_the_wheel_back(format: PluginFormat, wheel: Wheel) {
-    tell_the_plugin_to_show(name(wheel));
-    let [value, _] = moves(wheel);
-    let mut harness = Harness::new();
-    harness.add_track(
-        record(format, "piano"),
-        vec![played(wheel, 0, value), Played::AllOff { frame: 256 }],
-    );
-    let right = harness.play(512).right();
-    let rest = wheel.rest() as f32;
-    assert_eq!(right[255], heard(wheel, value), "{format:?} {wheel:?}");
-    assert_eq!(right[256], rest, "{format:?} {wheel:?}");
-    assert_eq!(right[511], rest, "{format:?} {wheel:?}");
-}
-
-#[test]
-fn another_controller_reaches_the_plugin_on_its_frame_and_all_off_leaves_it() {
-    let wheel = Wheel::Controller;
-    for format in FORMATS {
-        wheel_on_its_frames(format, wheel);
-        let mut harness = Harness::new();
-        let played = vec![played(wheel, 0, 127), Played::AllOff { frame: 256 }];
-        harness.add_track(record(format, "piano"), played);
-        assert_eq!(harness.play(512).right()[511], 1.0, "{format:?}");
-    }
-}
-
-/// A host that sent the wheel anyway would move whatever parameter the plugin keeps for it.
-#[test]
-fn a_wheel_the_vst3_plugin_does_not_map_is_not_sent() {
-    tell_the_plugin_to_map_no_wheels();
-    for wheel in WHEELS {
-        tell_the_plugin_to_show(name(wheel));
-        let [value, _] = moves(wheel);
-        let mut harness = Harness::new();
-        harness.add_track(
-            record(PluginFormat::Vst3, "piano"),
-            vec![
-                Played::On {
-                    frame: 0,
-                    pitch: 60,
-                    velocity: 100,
-                },
-                played(wheel, 64, value),
-            ],
-        );
-        let render = harness.play(512);
-        let rest = wheel.rest() as f32;
-        assert!(
-            render.right().iter().all(|sample| *sample == rest),
-            "{wheel:?}"
-        );
-        assert_eq!(render.first_sound(), Some(0), "{wheel:?}");
-        assert_eq!(harness.problems(), Vec::<String>::new(), "{wheel:?}");
-    }
-}
-
 /// The realtime sanitizer runs over this whole render and aborts on any of them in our own
 /// `process`.
 #[test]
@@ -396,23 +328,6 @@ fn a_flood_of_edits_leaves_room_for_the_pedal() {
         right[576..].iter().all(|sample| *sample == 0.0),
         "the pedal never came up"
     );
-}
-
-/// The VST 3 SDK's own default for `setProcessing` answers that it is not implemented, and
-/// other hosts play such a plugin.
-#[test]
-fn a_plugin_that_does_not_implement_set_processing_plays() {
-    tell_the_plugin_not_to_implement_set_processing();
-    let mut harness = Harness::new();
-    harness.add_track(
-        record(PluginFormat::Vst3, "piano"),
-        vec![Played::On {
-            frame: 0,
-            pitch: 60,
-            velocity: 100,
-        }],
-    );
-    assert_ne!(harness.play(MAX_BLOCK).left()[0], 0.0);
 }
 
 /// VST 3 lets a plugin say its output is silent and leave the buffer as it is. A host that

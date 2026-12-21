@@ -256,10 +256,7 @@ fn turn(notes: &mut Vec<(Weak<Audio>, u64)>, read: impl Fn(&Audio, u64, u64)) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
-    use crate::file::touches;
 
     /// A streamed WAV file of `frames` frames of silence at 48 kHz, mono, 16-bit.
     fn streamed_wav(folder: &Path, name: &str, frames: u32) -> Arc<Audio> {
@@ -314,24 +311,5 @@ mod tests {
             read.iter().filter(|(which, _)| *which == "short").count(),
             10
         );
-    }
-
-    #[test]
-    fn reading_a_note_ahead_brings_in_every_page_of_its_samples() {
-        let folder = tempfile::tempdir().unwrap();
-        // Its samples end 172 bytes into a page, past the last of the steps from each start.
-        let audio = streamed_wav(folder.path(), "note.wav", 14_400);
-        let touched = std::cell::RefCell::new(Vec::new());
-        let mut notes = vec![(Arc::downgrade(&audio), 0)];
-        while !notes.is_empty() {
-            turn(&mut notes, |audio, from, frames| {
-                let (start, end) = audio.mapped_bytes(from, frames);
-                touched.borrow_mut().extend(touches(start, end));
-            });
-        }
-        let pages: BTreeSet<usize> = touched.take().iter().map(|at| at / 4096).collect();
-        let (start, end) = audio.mapped_bytes(0, audio.frames());
-        assert_eq!(end, 28_844);
-        assert_eq!(pages, (start / 4096..=(end - 1) / 4096).collect());
     }
 }

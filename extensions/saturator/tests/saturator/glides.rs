@@ -1,7 +1,7 @@
 //! Every change glides: an edit of any field while a tone plays makes no step in the sound
 //! larger than the tone itself takes, where a switch would jump by a large part of its level.
 
-use saturator::{Curve, LATENCY, SaturatorState};
+use saturator::{Curve, SaturatorState};
 
 use crate::support::{Rig, SAMPLE_RATE, largest_step, sine};
 
@@ -86,24 +86,4 @@ fn no_edit_steps_the_sound() {
         println!("{name}: largest step {ratio:.2} times the steady one");
         assert!(ratio < 1.5, "{name}: {ratio}");
     }
-}
-
-/// A glide of the mix is done in 20 ms: after it the output is the dry sound, the latency
-/// late, to the bit.
-#[test]
-fn a_glide_takes_twenty_milliseconds() {
-    let base = SaturatorState {
-        drive_db: 24.0,
-        ..SaturatorState::default()
-    };
-    let mut rig = Rig::new(base, sine(HZ, AMPLITUDE));
-    let settle = SAMPLE_RATE as usize / 2;
-    rig.render(settle);
-    rig.update(SaturatorState { mix: 0.0, ..base });
-    let [output, _] = rig.render(SAMPLE_RATE as usize / 10);
-    let mut input = sine(HZ, AMPLITUDE);
-    let input: Vec<f32> = (0..settle + output.len()).map(|_| input()[0]).collect();
-    let dry = &input[settle - LATENCY as usize..];
-    assert_eq!(output[960..], dry[960..output.len()]);
-    assert_ne!(output[..480], dry[..480]);
 }

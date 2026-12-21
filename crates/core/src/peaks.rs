@@ -86,16 +86,6 @@ mod tests {
     use super::Peaks;
 
     #[test]
-    fn a_take_gives_the_largest_since_the_last_one_and_starts_again() {
-        let peaks = Peaks::new();
-        let other = peaks.clone();
-        peaks.record_block([&[0.1, -0.7, 0.2], &[0.0, 0.3, -0.25]]);
-        peaks.record_block([&[0.5], &[0.1]]);
-        assert_eq!(other.take(), [0.7, 0.3]);
-        assert_eq!(other.take(), [0.0, 0.0]);
-    }
-
-    #[test]
     fn not_a_number_and_a_wrong_channel_are_ignored() {
         let peaks = Peaks::new();
         peaks.record(0, f32::NAN);

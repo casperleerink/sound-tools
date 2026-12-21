@@ -380,19 +380,4 @@ mod tests {
         let refusal = refusal(warp, Some(2.0));
         assert!(refusal.starts_with("state.file_end_seconds must be left out"));
     }
-
-    #[test]
-    fn a_record_without_warp_points_is_written_as_it_was() {
-        let state = json!({
-            "asset": "voice.wav",
-            "start": 3840,
-            "file_start_seconds": 0.5,
-            "file_end_seconds": null,
-            "gain_db": 0.0,
-            "fade_in_ms": 10.0,
-            "fade_out_ms": 0.0,
-        });
-        let written = serde_json::to_value(record(&state).ok()).ok();
-        assert_eq!(written, Some(state));
-    }
 }

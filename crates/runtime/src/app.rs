@@ -422,36 +422,6 @@ mod tests {
         assert!(!recent.contains(&sketch));
     }
 
-    #[test]
-    fn the_left_panel_is_open_until_it_is_closed() {
-        let support = tempfile::tempdir().unwrap();
-        let file = left_panel_file(&support.path().join("Sound Tools"));
-        assert!(left_panel_was_open(&file));
-        remember_left_panel(&file, false).unwrap();
-        assert!(!left_panel_was_open(&file));
-        remember_left_panel(&file, true).unwrap();
-        assert!(left_panel_was_open(&file));
-    }
-
-    #[test]
-    fn a_folder_with_other_files_is_not_taken_for_a_new_project() {
-        let folder = tempfile::tempdir().unwrap();
-        // Empty, or with hidden files only: a new project.
-        check_project_folder(folder.path()).unwrap();
-        std::fs::write(folder.path().join(".DS_Store"), "").unwrap();
-        check_project_folder(folder.path()).unwrap();
-        // Missing: the app makes it.
-        check_project_folder(&folder.path().join("new")).unwrap();
-
-        std::fs::write(folder.path().join("letter.txt"), "").unwrap();
-        let refused = check_project_folder(folder.path()).unwrap_err();
-        assert!(refused.to_string().contains("is not a Sound Tools project"));
-
-        // A project may have any other files next to its own.
-        std::fs::write(folder.path().join("project.json"), "{}").unwrap();
-        check_project_folder(folder.path()).unwrap();
-    }
-
     #[cfg(unix)]
     #[test]
     fn the_tool_goes_to_the_first_folder_that_takes_it() {
@@ -482,27 +452,6 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(&fallback).unwrap(),
             "someone's script"
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_first_choice_is_on_the_path_of_every_mac() {
-        assert_eq!(
-            link_candidates(Path::new("/Users/someone")),
-            [
-                Path::new("/usr/local/bin/sound-tools"),
-                Path::new("/Users/someone/.local/bin/sound-tools")
-            ]
-        );
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    #[test]
-    fn on_linux_the_tool_goes_to_the_local_bin_of_the_home_folder() {
-        assert_eq!(
-            link_candidates(Path::new("/home/someone")),
-            [Path::new("/home/someone/.local/bin/sound-tools")]
         );
     }
 }

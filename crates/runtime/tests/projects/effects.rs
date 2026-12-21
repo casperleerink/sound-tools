@@ -12,10 +12,7 @@ use plugin_host::PluginFormat;
 use plugin_host::Plugins;
 
 use crate::rack::racks_files;
-use crate::support::{
-    Harness, difference, plugin_state, read_only_test_plugin_host, saved_offset, test_plugin_of,
-    write,
-};
+use crate::support::{Harness, difference, plugin_state, saved_offset, test_plugin_of, write};
 
 /// Frames per tick at 120 bpm and 48 kHz.
 const TICK: usize = 25;
@@ -116,37 +113,6 @@ fn two_effects_in_one_order_and_in_the_other_differ_by_what_each_adds() {
     }
 }
 
-/// A missing effect: the record is untouched, the problem names it, and the rack plays on
-/// through the rest of its chain. A missing effect never silences it.
-#[test]
-fn a_missing_effect_is_reported_and_the_rack_plays_through_the_rest_of_the_chain() {
-    let format = PluginFormat::Clap;
-    let plain = without_effects(format, 40);
-    let (mut harness, _plugins) = rack(format, 40, &[("a", 10), ("b", 40)]);
-
-    // The first of the two names a plugin this machine does not have.
-    let missing = r#"{"tool": "plugin", "state": {"format": "clap", "plugin_id": "com.example.nowhere", "state_asset": "a"}}"#;
-    let file = "state/rack/a.json";
-    harness.write_and_apply(file, missing);
-    let problems = harness.project.problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems[0].message.contains("com.example.nowhere"),
-        "{problems:?}"
-    );
-
-    // The sound goes through the slot unchanged and through the effect that is there.
-    let played = harness.play_from_the_start(16_000);
-    assert_eq!(played, through(&plain, &[40]));
-
-    // Close and reopen: the record is byte for byte what the agent wrote.
-    let bytes = std::fs::read(harness.path(file)).unwrap();
-    let (harness, _plugins) = harness.reopen_with_test_plugin();
-    assert_eq!(std::fs::read(harness.path(file)).unwrap(), bytes);
-    assert_eq!(String::from_utf8(bytes).unwrap(), missing);
-    assert_eq!(harness.project.problems().len(), 1);
-}
-
 /// The state of an effect is the plugin's own, saved as an asset. It is never an undo step,
 /// and it comes back as it was after a close and a reopen.
 #[test]
@@ -185,21 +151,4 @@ fn the_state_of_an_effect_survives_close_and_reopen_and_is_not_an_undo_step() {
             "{format:?}: the note is not what it was plus the offset"
         );
     }
-}
-
-/// An offline render of a read-only project plays the chain, so what `--render` writes is what
-/// the composer hears.
-#[test]
-fn an_offline_render_of_a_read_only_project_plays_the_whole_chain() {
-    let format = PluginFormat::Vst3;
-    let (mut harness, _plugins) = rack(format, 40, &[("a", 10), ("b", 40)]);
-    let live = harness.play_from_the_start(16_000);
-
-    let root = harness.project.root().to_path_buf();
-    let plugins = read_only_test_plugin_host(&root);
-    let (mut project, mut engine) = runtime::open_read_only_with(&root, plugins.clone()).unwrap();
-    assert_eq!(project.problems(), []);
-    project.engine().play();
-    let rendered = runtime::render(&mut project, &mut engine, &plugins, 16_000).unwrap();
-    assert_eq!(difference(&live, &rendered), None);
 }

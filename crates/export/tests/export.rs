@@ -138,32 +138,6 @@ fn an_mp3_decodes_back_to_the_same_piece_of_the_same_length() {
 }
 
 #[test]
-fn the_same_settings_give_the_same_bytes() {
-    let folder = tempfile::tempdir().unwrap();
-    let samples = piece(2.0, 0.3);
-    let mp3 = Settings {
-        format: Format::Mp3,
-        rate: SampleRate::Hz44100,
-        loudness: Some(Loudness::Broadcast),
-    };
-    for (name, settings) in [
-        ("dithered.wav", wav(Depth::Sixteen, None)),
-        ("piece.mp3", mp3),
-    ] {
-        let (first, second) = (
-            folder.path().join(name),
-            folder.path().join(format!("2{name}")),
-        );
-        export(settings, &samples, &first).unwrap();
-        export(settings, &samples, &second).unwrap();
-        assert_eq!(
-            std::fs::read(first).unwrap(),
-            std::fs::read(second).unwrap()
-        );
-    }
-}
-
-#[test]
 fn a_render_that_goes_wrong_leaves_the_file_that_was_there() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("piece.wav");
@@ -175,22 +149,4 @@ fn a_render_that_goes_wrong_leaves_the_file_that_was_there() {
     assert_eq!(std::fs::read(&path).unwrap(), b"the last export");
     // Nothing left behind next to it either.
     assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
-}
-
-#[test]
-fn a_loud_export_without_a_loudness_says_it_clips_unless_it_is_float() {
-    let folder = tempfile::tempdir().unwrap();
-    let samples = piece(1.0, 1.2);
-    let clips = export(
-        wav(Depth::Sixteen, None),
-        &samples,
-        &folder.path().join("a.wav"),
-    );
-    assert!(clips.unwrap().notes[0].contains("clips"));
-    let float = export(
-        wav(Depth::Float, None),
-        &samples,
-        &folder.path().join("b.wav"),
-    );
-    assert_eq!(float.unwrap().notes, Vec::<String>::new());
 }

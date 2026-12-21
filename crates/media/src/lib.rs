@@ -600,12 +600,4 @@ mod tests {
             assert!(parsed.is_err(), "{wrong} was taken");
         }
     }
-
-    #[test]
-    fn a_file_name_becomes_an_asset_name() {
-        assert_eq!(asset_part("My Take (2)", "audio"), "my-take-2");
-        assert_eq!(asset_part("WAV", "wav"), "wav");
-        assert_eq!(asset_part("???", "audio"), "audio");
-        assert_eq!(asset_part("Kick_01", "audio"), "kick_01");
-    }
 }

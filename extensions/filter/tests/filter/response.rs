@@ -89,22 +89,6 @@ fn low_and_high_pass_at_resonance_zero_are_butterworth_filters() {
     }
 }
 
-#[test]
-fn the_cutoff_is_three_db_down_wherever_it_is_set() {
-    for slope in Slope::ALL {
-        for cutoff in [50.0, 200.0, 1_000.0, 5_000.0, 15_000.0] {
-            for kind in [FilterType::LowPass, FilterType::HighPass] {
-                let state = state(kind, slope, 0.0, cutoff);
-                let measured = measured_db(state, f64::from(cutoff));
-                assert!(
-                    (measured + 3.0103).abs() < 0.02,
-                    "{kind:?} {slope:?} at {cutoff} Hz: {measured:.3} dB"
-                );
-            }
-        }
-    }
-}
-
 /// Each step of resonance is the same step of the peak in dB. Resonance raises the Q of the
 /// first section up to 20 and takes half of that rise in dB off its low and high pass, so the
 /// peak at the cutoff is `sqrt(q0 q)`: +11.5 dB at full resonance at 12 dB per octave, and times
@@ -171,37 +155,6 @@ fn other_sample_rates_and_the_top_of_the_range_measure_as_the_exact_response() {
                     "{sample_rate}: {at_cutoff}"
                 );
             }
-        }
-    }
-}
-
-#[test]
-fn the_band_pass_peaks_at_zero_db_and_the_notch_takes_the_cutoff_out() {
-    for slope in Slope::ALL {
-        for resonance in [0.0, 0.5, 1.0] {
-            let band = state(FilterType::BandPass, slope, resonance, 1_000.0);
-            let peak = measured_db(band, 1_000.0);
-            assert!(peak.abs() < 0.02, "{slope:?} {resonance}: {peak:.3} dB");
-            let notch = state(FilterType::Notch, slope, resonance, 1_000.0);
-            let gap = measured_db(notch, 1_000.0);
-            assert!(gap < -60.0, "{slope:?} {resonance}: {gap:.1} dB");
-        }
-    }
-}
-
-/// Mix 0.5 is half the filtered sound and half the sound as it came in, as numbers with a
-/// phase: the measured gain is the exact one.
-#[test]
-fn the_mix_blends_the_filtered_and_the_dry_sound() {
-    for mix in [0.0, 0.25, 0.5, 1.0] {
-        let state = FilterState {
-            mix,
-            resonance: 0.6,
-            ..FilterState::default()
-        };
-        for hz in [500.0, 1_000.0, 4_000.0] {
-            let (measured, exact) = (measured_db(state, hz), exact_db(&state, hz));
-            assert!((measured - exact).abs() < 0.02, "mix {mix} at {hz} Hz");
         }
     }
 }

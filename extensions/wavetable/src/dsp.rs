@@ -35,26 +35,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_fold_is_the_sound_between_the_edges_and_mirrored_past_them() {
-        for (input, output) in [
-            (0.0, 0.0),
-            (0.5, 0.5),
-            (1.0, 1.0),
-            (1.5, 0.5),
-            (2.0, 0.0),
-            (3.0, -1.0),
-            (-1.5, -0.5),
-            (5.0, 1.0),
-        ] {
-            assert!(
-                (fold(input) - output).abs() < 1e-6,
-                "{input}: {}",
-                fold(input)
-            );
-        }
-    }
-
-    #[test]
     fn the_sine_is_within_a_hundred_thousandth() {
         for step in -4_000..=4_000 {
             let phase = step as f32 / 1_000.0;

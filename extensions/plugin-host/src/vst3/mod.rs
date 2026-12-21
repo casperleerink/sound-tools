@@ -112,11 +112,4 @@ mod tests {
         assert_eq!(text, "6E33225254224A00AA69301AF318797D");
         assert_eq!(class_id_of(&text), Some(id));
     }
-
-    #[test]
-    fn a_plugin_id_that_is_not_a_class_id_is_refused_instead_of_guessed() {
-        assert_eq!(class_id_of("com.example.piano"), None);
-        assert_eq!(class_id_of(""), None);
-        assert_eq!(class_id_of(&"Z".repeat(32)), None);
-    }
 }

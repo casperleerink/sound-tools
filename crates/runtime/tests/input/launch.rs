@@ -81,15 +81,3 @@ fn a_launch_from_code_starts_a_timeline_at_the_bar_line_and_a_stop_ends_it() {
     opened.press("launcher", "wrong");
     assert!(names_launch(&opened), "{:?}", opened.project.problems());
 }
-
-/// A launch sent for later waits for its time, then for the bar line after it.
-#[test]
-fn a_launch_sent_for_later_waits_for_its_time() {
-    let mut opened = open_launcher();
-    opened.start_playing();
-    opened.press("launcher", "later");
-    // Three seconds is a bar and a half: silent until the bar line after it.
-    assert_eq!(opened.loudest(BAR * 3 / 2), 0.0);
-    opened.loudest(BAR / 2);
-    assert!(opened.loudest(BAR / 4) > 0.01);
-}

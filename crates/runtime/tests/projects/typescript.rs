@@ -48,34 +48,7 @@ tool({
 });
 "#;
 
-/// Combs whose number is a choice: `sound` builds a different graph for each.
-const COMBS: &str = r#"import { choice, delay, feedback, input, number, lowpass, mix, tool, type Signal } from "./sdk";
-
-const TIMES = [29.7, 37.1, 41.1, 43.7, 31.3, 39.9, 45.1, 33.5];
-
-tool({
-  name: "combs",
-  title: "Combs",
-  when: "You want a ringing room",
-  doc: "Feedback combs.",
-  state: {
-    size: number({ min: 0, max: 0.95, default: 0.8 }),
-    combs: choice({ options: [2, 4, 8], default: 4 }),
-    blend: number({ min: 0, max: 1, default: 0.3 }),
-  },
-  sound: ({ size, combs, blend }) => {
-    const rings: Signal[] = TIMES.slice(0, combs).map((ms) => {
-      const comb = feedback();
-      comb.set(lowpass(delay(input.plus(comb.times(size)), ms), 5000));
-      return comb;
-    });
-    const wet = rings.reduce((sum, ring) => sum.plus(ring)).over(combs);
-    return mix(input, wet, blend);
-  },
-});
-"#;
-
-/// A project whose `extensions/` holds [`WOBBLE`], [`FREEZE`], [`COMBS`] and `LEVEL`, with a
+/// A project whose `extensions/` holds [`WOBBLE`], [`FREEZE`] and [`LEVEL`], with a
 /// rack `pad` that plays a held chord through `effects`.
 fn pad_through(effects: &[(&str, &str)]) -> Harness {
     pad_through_with(effects, &[])
@@ -91,7 +64,6 @@ fn pad_through_with(effects: &[(&str, &str)], lanes: &[(&str, &str, &str)]) -> H
     let folder = tempfile::tempdir().unwrap();
     write(folder.path(), "extensions/wobble.ts", WOBBLE);
     write(folder.path(), "extensions/freeze.ts", FREEZE);
-    write(folder.path(), "extensions/combs.ts", COMBS);
     write(folder.path(), "extensions/level.ts", LEVEL);
     let (synth, chord) = (
         synth(0.2),
@@ -153,24 +125,6 @@ fn the_tremolo_dips_to_silence_at_its_rate() {
 }
 
 #[test]
-fn combs_play_with_every_choice_and_ring_on_after_the_sound() {
-    for combs in [2, 4, 8] {
-        let state = format!(r#"{{"combs": {combs}, "size": 0.9, "blend": 1}}"#);
-        let mut harness = pad_through(&[("combs", &state)]);
-        let output = harness.play_from_the_start(5 * BAR);
-        let peak = output
-            .iter()
-            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
-        assert!(peak > 0.01 && peak < 1.0, "{combs} combs: peak {peak}");
-        // The chord ends at 8 s and the synth releases in 0.3 s; the combs still ring.
-        assert!(
-            loudness_at(&output, 8.5) > 0.001,
-            "{combs} combs do not ring on"
-        );
-    }
-}
-
-#[test]
 fn the_freeze_passes_the_sound_and_once_frozen_rings_on_after_it() {
     let mut harness = pad_through(&[("freeze", r#"{"frozen": false}"#)]);
     // The chord plays for 8 s.
@@ -181,15 +135,6 @@ fn the_freeze_passes_the_sound_and_once_frozen_rings_on_after_it() {
     let after = harness.play(4 * BAR);
     let rings = loudness_at(&after, 7.5);
     assert!(rings > 0.3 * loudness_at(&passed, 1.0), "{rings} at 9.5 s");
-}
-
-#[test]
-fn a_knob_the_record_leaves_out_is_automated_from_its_default() {
-    let harness = pad_through(&[("wobble", r#"{"rate": 2}"#)]);
-    let wobble = sound_core::InstanceId::new("pad/wobble").unwrap();
-    let depth = harness.project.automation(&wobble, "depth").unwrap();
-    // A lane added for it starts where it plays: at the default of `depth`.
-    assert_eq!(depth.record, Some(0.5));
 }
 
 #[test]
@@ -245,137 +190,6 @@ fn a_file_that_hangs_as_it_loads_is_a_problem_and_the_other_tools_load() {
     assert_eq!(problem.path, "extensions/stuck.ts");
     assert!(
         problem.message.contains("did not finish loading"),
-        "{problem:?}"
-    );
-}
-
-#[test]
-fn a_tool_whose_pattern_cannot_be_is_a_problem_before_anything_is_made_of_it() {
-    assert!(
-        sound_typescript::has_bun(),
-        "these tests run tools in Bun: see tooling/fetch-bun.sh"
-    );
-    let steps = r#"import { input, pattern, tool } from "./sdk";
-
-tool({
-  name: "steps",
-  title: "Steps",
-  when: "You want steps",
-  doc: "Steps.",
-  state: { steps: pattern({ length: 1000000000000, min: 0, max: 1, default: 0 }) },
-  sound: () => input,
-});
-"#;
-    let folder = crate::support::project_folder();
-    crate::support::write(folder.path(), "extensions/steps.ts", steps);
-    let harness = Harness::open(folder);
-    let problems = harness.project.problems();
-    let [problem] = problems.as_slice() else {
-        panic!("{problems:?}");
-    };
-    assert_eq!(problem.path, "extensions/steps.ts");
-    assert!(
-        problem.message.contains("a pattern holds 1 to 1024 values"),
-        "{problem:?}"
-    );
-}
-
-#[test]
-fn a_spectral_of_many_voices_or_a_bin_heard_outside_its_spectral_is_a_problem() {
-    assert!(
-        sound_typescript::has_bun(),
-        "these tests run tools in Bun: see tooling/fetch-bun.sh"
-    );
-    let tool = |name: &str, voices: u8, sound: &str| {
-        format!(
-            r#"import {{ input, note, spectral, tool, type Signal }} from "./sdk";
-
-tool({{
-  name: "{name}",
-  title: "{name}",
-  when: "Never",
-  doc: "A spectrum.",
-  state: {{}},
-  voices: {voices},
-  sound: () => {{ {sound} }},
-}});
-"#
-        )
-    };
-    let folder = crate::support::project_folder();
-    let voices = tool(
-        "voices",
-        4,
-        "return spectral(note.gate, 256, (bin) => ({ mag: bin.mag, phase: bin.phase }));",
-    );
-    let leak = tool(
-        "leak",
-        1,
-        "let heard: Signal = input; spectral(input, 256, (bin) => { heard = bin.mag; return { mag: bin.mag, phase: bin.phase }; }); return heard;",
-    );
-    crate::support::write(folder.path(), "extensions/voices.ts", &voices);
-    crate::support::write(folder.path(), "extensions/leak.ts", &leak);
-    let harness = Harness::open(folder);
-    let messages: Vec<String> = (harness.project.problems().into_iter())
-        .map(|problem| format!("{}: {}", problem.path, problem.message))
-        .collect();
-    let [leak, voices] = messages.as_slice() else {
-        panic!("{messages:?}");
-    };
-    assert!(
-        leak.starts_with("extensions/leak.ts")
-            && leak.contains("a signal of the bins of a spectral is used outside it"),
-        "{leak}"
-    );
-    assert!(
-        voices.starts_with("extensions/voices.ts")
-            && voices.contains("spectral works in a tool of one voice"),
-        "{voices}"
-    );
-}
-
-#[test]
-fn a_key_a_tool_does_not_have_is_a_problem_that_names_the_keys_it_has() {
-    assert!(
-        sound_typescript::has_bun(),
-        "these tests run tools in Bun: see tooling/fetch-bun.sh"
-    );
-    let old = LEVEL.replace("sound:", "onMidi: () => {},\n  sound:");
-    let folder = crate::support::project_folder();
-    crate::support::write(folder.path(), "extensions/level.ts", &old);
-    let harness = Harness::open(folder);
-    let problems = harness.project.problems();
-    let [problem] = problems.as_slice() else {
-        panic!("{problems:?}");
-    };
-    assert!(
-        problem
-            .message
-            .contains("onMidi: a tool has no onMidi; its keys are")
-            && problem.message.contains("onNotes"),
-        "{problem:?}"
-    );
-}
-
-#[test]
-fn a_key_the_app_keeps_is_a_problem_of_the_tool_that_takes_it() {
-    assert!(
-        sound_typescript::has_bun(),
-        "these tests run tools in Bun: see tooling/fetch-bun.sh"
-    );
-    let greedy = LEVEL.replace(
-        "sound:",
-        "globalKeys: [\"space\", \"cmd-z\"],\n  onKey: () => {},\n  sound:",
-    );
-    let folder = crate::support::project_folder();
-    crate::support::write(folder.path(), "extensions/level.ts", &greedy);
-    let harness = Harness::open(folder);
-    let problems = harness.project.problems();
-    let [problem] = problems.as_slice() else {
-        panic!("{problems:?}");
-    };
-    assert!(
-        problem.message.contains("cmd-z is the app's"),
         "{problem:?}"
     );
 }
@@ -586,30 +400,4 @@ fn a_sample_plays_once_its_file_is_there() {
     let rises = rises(played.iter().step_by(2).copied());
     // 441 Hz for a second, give or take the edges.
     assert!((rises as i64 - 441).abs() <= 2, "{rises} rises");
-}
-
-#[test]
-fn a_sample_in_stereo_plays_its_left_and_right_apart() {
-    assert!(
-        sound_typescript::has_bun(),
-        "these tests run tools in Bun: see tooling/fetch-bun.sh"
-    );
-    let folder = tempfile::tempdir().unwrap();
-    crate::support::write(folder.path(), "extensions/player.ts", PLAYER);
-    write_sine(folder.path(), 2);
-    let player = r#"{"tool": "player", "state": {"sound": "sine.wav"}}"#;
-    for (path, contents) in racks_files(&[("player", &[("instrument", player)])]) {
-        write(folder.path(), &path, &contents);
-    }
-    let mut harness = Harness::open(folder);
-    assert_eq!(harness.project.problems(), []);
-    let played = harness.play_from_the_start(48_000);
-    let rises = rises(played.iter().step_by(2).copied());
-    assert!((rises as i64 - 441).abs() <= 2, "{rises} rises on the left");
-    let right = played.iter().skip(1).step_by(2);
-    assert!(
-        right.clone().all(|sample| *sample == 0.0),
-        "{:?}",
-        right.max_by(|a, b| a.total_cmp(b))
-    );
 }

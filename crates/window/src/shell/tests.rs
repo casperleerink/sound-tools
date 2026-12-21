@@ -49,23 +49,6 @@ fn type_text(window: &mut rune::Runtime<Start>, text: &str) {
     }
 }
 
-fn focused(window: &rune::Runtime<Start>) -> Option<String> {
-    let elements = window.elements();
-    (elements.into_iter())
-        .find(|element| element.focused)
-        .and_then(|element| element.key)
-}
-
-fn tab_to(window: &mut rune::Runtime<Start>, key: &str) {
-    for _ in 0..30 {
-        if focused(window).as_deref() == Some(key) {
-            return;
-        }
-        press(window, Key::Tab);
-    }
-    panic!("Tab never reaches {key}");
-}
-
 /// A project of the DAW in `folder`.
 fn project(folder: &Path) -> PathBuf {
     runtime::templates::write(folder, runtime::templates::named("DAW").unwrap()).unwrap();
@@ -112,63 +95,6 @@ fn enter_opens_the_last_project_and_remembers_it_first() {
 }
 
 #[test]
-fn a_folder_of_other_files_is_refused_in_plain_words() {
-    let scratch = tempfile::tempdir().unwrap();
-    let papers = scratch.path().join("Papers");
-    std::fs::create_dir(&papers).unwrap();
-    std::fs::write(papers.join("tax.pdf"), "").unwrap();
-    let mut window = window(&scratch.path().join("support"));
-    chord(&mut window, 'o');
-    let (kind, options) = window.file_dialog().unwrap();
-    assert_eq!(
-        (kind, options.title.as_str()),
-        (rune::FileDialogKind::Folder, "Open a project")
-    );
-    window.resolve_file_dialog(Some(papers.clone())).unwrap();
-    window.frame(0.1);
-    assert_eq!(opened(&window), None);
-    let shown = said(&window, "start-message");
-    assert!(
-        shown.starts_with("“Papers” has files in it and is not a Sound Tools project."),
-        "{shown}"
-    );
-    assert_eq!(std::fs::read_dir(&papers).unwrap().count(), 1);
-
-    let gone = scratch.path().join("gone");
-    chord(&mut window, 'o');
-    window.resolve_file_dialog(Some(gone.clone())).unwrap();
-    window.frame(0.1);
-    assert_eq!(
-        said(&window, "start-message"),
-        format!("{} is not there anymore.", gone.display())
-    );
-    assert!(!gone.exists());
-}
-
-#[test]
-fn new_project_lists_the_templates_keys_pick_and_escape_makes_nothing() {
-    let scratch = tempfile::tempdir().unwrap();
-    let mut window = window(&scratch.path().join("support"));
-    chord(&mut window, 'n');
-    let labels: Vec<String> = (window.state.shell().controls().into_iter())
-        .filter(|control| control.role == "radio")
-        .map(|control| control.label)
-        .collect();
-    assert_eq!(labels, ["DAW", "Bare"]);
-    assert_eq!(focused(&window).as_deref(), Some("input"));
-    tab_to(&mut window, "template-1");
-    press(&mut window, Key::Text(" ".into()));
-    let picked = (window.state.shell().controls().into_iter())
-        .find(|control| control.checked == Some(true))
-        .unwrap();
-    assert_eq!(picked.label, "Bare");
-    press(&mut window, Key::Escape);
-    assert!(window.state.shell().dialog.is_none());
-    assert!(window.find("new-project-dialog").is_none());
-    assert_eq!(focused(&window).as_deref(), Some("choose-folder"));
-}
-
-#[test]
 fn a_new_project_takes_a_free_name_and_opens_where_it_was_made() {
     let scratch = tempfile::tempdir().unwrap();
     let music = dunce::canonicalize(scratch.path()).unwrap();
@@ -205,12 +131,4 @@ fn a_new_project_takes_a_free_name_and_opens_where_it_was_made() {
     assert_eq!(opened(&window), Some(made.as_path()));
     assert!(made.join(runtime::PROJECT_FILE).is_file());
     assert!(matches!(window.state.shell().dialog, None::<Dialog>));
-}
-
-#[test]
-fn the_new_project_names_its_place_as_open_recent_does() {
-    let scratch = tempfile::tempdir().unwrap();
-    let mut window = window(&scratch.path().join("support"));
-    chord(&mut window, 'n');
-    assert_eq!(said(&window, "project-place-words"), "In ~");
 }

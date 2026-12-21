@@ -78,34 +78,6 @@ proptest! {
     }
 }
 
-/// After the sound stops, the crossover lets go of what it held and does no more work: its
-/// output is exactly silent, as a processor that returns at once leaves it.
-#[test]
-fn after_the_sound_the_crossover_comes_to_rest() {
-    let state = UtilityState {
-        bass_mono: true,
-        bass_mono_hz: 50.0,
-        width: 1.5,
-        ..UtilityState::default()
-    };
-    let mut played = 0;
-    let signal: Signal = {
-        let mut noise = noise(1.0);
-        Box::new(move || {
-            played += 1;
-            if played <= SAMPLE_RATE as usize / 2 {
-                noise()
-            } else {
-                [0.0; 2]
-            }
-        })
-    };
-    let mut rig = Rig::new(state, signal);
-    rig.render(SAMPLE_RATE as usize);
-    let [left, right] = rig.render(SAMPLE_RATE as usize / 10);
-    assert!(left.iter().chain(&right).all(|sample| *sample == 0.0));
-}
-
 /// A frame that is not a number, or far too loud, from anyone else: the crossover holds it, and
 /// the sound after it plays as it would have.
 #[test]

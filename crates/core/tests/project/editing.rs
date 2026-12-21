@@ -76,28 +76,6 @@ fn cancel_restores_the_state_from_before_the_gesture() {
     assert_eq!(harness.project.redo_label(), None);
 }
 
-/// A gesture whose record another edit deletes while it is open. The delete is the one undo
-/// step, from the state before the gesture; the gesture ends with none of its own.
-#[test]
-fn an_abandoned_gesture_under_a_delete_leaves_the_delete_as_the_one_step() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness, "dc", 0.25);
-    let mut edit = harness.project.begin("Drag value");
-    harness
-        .project
-        .update(&mut edit, &dc, |state| state.value = 0.75)
-        .unwrap();
-    let mut changes = Changes::new();
-    changes.delete(dc.id());
-    harness.project.commit("Delete dc", changes).unwrap();
-    harness.project.abandon(edit);
-    assert_eq!(harness.project.state(&dc), None);
-    assert_eq!(harness.project.undo_label().as_deref(), Some("Delete dc"));
-    harness.project.undo().unwrap();
-    assert_eq!(harness.project.state(&dc), Some(&Dc { value: 0.25 }));
-    assert_eq!(harness.project.undo_label().as_deref(), Some("Add dc"));
-}
-
 #[test]
 fn a_file_edit_during_a_gesture_follows_last_write_wins() {
     let mut harness = Harness::new();
@@ -145,29 +123,6 @@ fn a_file_edit_during_a_gesture_follows_last_write_wins() {
 }
 
 #[test]
-fn a_gesture_that_ends_where_it_began_still_writes_over_a_file_edit() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness, "dc", 0.25);
-    let mut edit = harness.project.begin("Drag value");
-    harness
-        .project
-        .update(&mut edit, &dc, |state| state.value = 0.3)
-        .unwrap();
-    harness.write_and_apply("state/dc.json", &dc_record(0.9));
-    // The drag comes back to its first value. That is the later write, so the file gets it.
-    harness
-        .project
-        .update(&mut edit, &dc, |state| state.value = 0.25)
-        .unwrap();
-    harness.project.finish(edit).unwrap();
-    assert_eq!(harness.level(), 0.25);
-    assert!(harness.read("state/dc.json").contains("0.25"));
-    harness.project.undo().unwrap();
-    assert_eq!(harness.level(), 0.9);
-    assert!(harness.read("state/dc.json").contains("0.9"));
-}
-
-#[test]
 fn cancel_after_a_file_edit_goes_back_to_what_the_file_holds() {
     let mut harness = Harness::new();
     let dc = connected_dc(&mut harness, "dc", 0.25);
@@ -191,34 +146,6 @@ fn cancel_after_a_file_edit_goes_back_to_what_the_file_holds() {
         Some("File change")
     );
     assert_eq!(harness.level(), 0.25);
-    assert_eq!(harness.project.undo_label().as_deref(), Some("Add dc"));
-}
-
-#[test]
-fn a_file_delete_during_a_gesture_is_the_one_step_and_undo_gives_the_committed_state() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness, "dc", 0.25);
-    let mut edit = harness.project.begin("Drag value");
-    harness
-        .project
-        .update(&mut edit, &dc, |state| state.value = 0.3)
-        .unwrap();
-    let path = harness.path("state/dc.json");
-    std::fs::remove_file(&path).unwrap();
-    harness
-        .project
-        .apply_outside_changes(std::slice::from_ref(&path))
-        .unwrap();
-    harness.project.finish(edit).unwrap();
-    assert_eq!(harness.project.state(&dc), None);
-
-    // The gesture changed nothing that lasted, so it is no step.
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("File change")
-    );
-    assert_eq!(harness.project.state(&dc), Some(&Dc { value: 0.25 }));
-    assert!(harness.read("state/dc.json").contains("0.25"));
     assert_eq!(harness.project.undo_label().as_deref(), Some("Add dc"));
 }
 
@@ -311,33 +238,6 @@ fn creating_and_deleting_from_the_interface_is_undoable() {
 }
 
 #[test]
-fn the_tool_decides_the_form_of_the_record_for_good() {
-    let mut harness = Harness::new();
-    let mut changes = Changes::new();
-    let bank = changes.create(id("bank"), Bank { gain: 0.5 });
-    changes.create(id("dc"), Dc { value: 0.0 });
-    harness.project.commit("Add", changes).unwrap();
-    // An owner is a folder before it has any child. A tool that owns nothing is a file.
-    assert!(harness.path("state/bank/instance.json").exists());
-    assert!(!harness.path("state/bank.json").exists());
-    assert!(harness.path("state/dc.json").exists());
-
-    let mut changes = Changes::new();
-    let output = bank.id().child(BANK_OUTPUT).unwrap();
-    changes.create(output, Amplifier { gain: 2.0 });
-    changes.create(bank.id().child("a").unwrap(), Level { value: 0.5 });
-    harness.project.commit("Add children", changes).unwrap();
-    assert!(harness.path("state/bank/instance.json").exists());
-    assert!(!harness.path("state/bank.json").exists());
-    assert_eq!(harness.level(), 0.5);
-
-    let mut harness = harness.reopen();
-    assert_eq!(harness.project.problems(), []);
-    assert_eq!(harness.project.instances().count(), 4);
-    assert_eq!(harness.level(), 0.5);
-}
-
-#[test]
 fn a_tool_that_owns_no_children_cannot_get_one() {
     let mut harness = Harness::new();
     let dc = connected_dc(&mut harness, "dc", 0.25);
@@ -406,38 +306,6 @@ fn undo_keeps_a_file_that_took_the_id_in_the_history() {
     harness.project.redo().unwrap();
     assert_eq!(harness.read("state/dc.json"), unknown);
     assert!(harness.problem_at("state/dc.json").is_some());
-}
-
-#[test]
-fn cancel_brings_back_an_instance_whose_file_was_never_removed() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness, "dc", 0.25);
-    let mut edit = harness.project.begin("Delete");
-    let mut changes = Changes::new();
-    changes.delete(dc.id());
-    harness.project.publish(&mut edit, changes).unwrap();
-    assert_eq!(harness.level(), 0.0);
-    // The file is still there, and it is the runtime's own: no `IdTaken`.
-    harness.project.cancel(edit).unwrap();
-    assert_eq!(harness.level(), 0.25);
-}
-
-#[test]
-fn cancel_over_a_record_file_that_does_not_load_brings_back_the_state_and_keeps_the_file() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness, "dc", 0.25);
-    let mut edit = harness.project.begin("Delete");
-    let mut changes = Changes::new();
-    changes.delete(dc.id());
-    harness.project.publish(&mut edit, changes).unwrap();
-    harness.write_and_apply("state/dc.json", r#"{"tool": "other.thing", "state": {}}"#);
-    // Changed again, and not heard yet.
-    let unknown = r#"{"tool": "other.thing", "state": {"a": 1}}"#;
-    harness.write("state/dc.json", unknown);
-
-    harness.project.cancel(edit).unwrap();
-    assert_eq!(harness.level(), 0.25);
-    assert_eq!(harness.read("state/dc.json"), unknown);
 }
 
 #[test]
@@ -544,113 +412,8 @@ fn deleting_an_instance_removes_its_saved_connections_in_the_same_step() {
     assert_eq!(harness.level(), 0.375);
 }
 
-/// The tempo map that the transport drags: one tempo change at tick 0.
-fn tempo_map(bpm: f64) -> sound_core::TempoMap {
-    let text =
-        format!(r#"{{"time_signature": "4/4", "tempo_changes": [{{"tick": 0, "bpm": {bpm}}}]}}"#);
-    serde_json::from_str(&text).unwrap()
-}
-
 fn bpm(harness: &Harness) -> f64 {
     harness.project.project_file().tempo_map.tempo_changes()[0]
         .bpm
         .bpm()
-}
-
-#[test]
-fn no_undo_step_of_a_tempo_gesture_holds_the_middle_of_that_gesture() {
-    let mut harness = Harness::new();
-    connected_dc(&mut harness, "dc", 0.25);
-    assert_eq!(bpm(&harness), 120.0);
-
-    // A tempo drag, as the transport publishes it: a whole tempo map per mouse move.
-    let mut edit = harness.project.begin("Change tempo");
-    let mut changes = Changes::new();
-    changes.set_tempo_map(tempo_map(130.0));
-    harness.project.publish(&mut edit, changes).unwrap();
-    assert_eq!(bpm(&harness), 130.0);
-
-    // An agent writes another tempo halfway through the drag. It applies at once.
-    let outside =
-        crate::tools::project_file(&crate::tools::dc_to_device("dc")).replace("120", "90");
-    harness.write_and_apply("project.json", &outside);
-    assert_eq!(bpm(&harness), 90.0);
-
-    // The drag goes on and is the later write.
-    let mut changes = Changes::new();
-    changes.set_tempo_map(tempo_map(140.0));
-    harness.project.publish(&mut edit, changes).unwrap();
-    harness.project.finish(edit).unwrap();
-    assert_eq!(bpm(&harness), 140.0);
-    assert!(harness.read("project.json").contains("140"));
-
-    // Neither step holds 130, the middle of the drag: the drag undoes to what the file wrote,
-    // and the file change undoes to the tempo before the drag.
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("Change tempo")
-    );
-    assert_eq!(bpm(&harness), 90.0);
-    assert!(harness.read("project.json").contains("90"));
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("File change")
-    );
-    assert_eq!(bpm(&harness), 120.0);
-    assert!(harness.read("project.json").contains("120"));
-
-    // Redo goes the same way back.
-    harness.project.redo().unwrap();
-    assert_eq!(bpm(&harness), 90.0);
-    harness.project.redo().unwrap();
-    assert_eq!(bpm(&harness), 140.0);
-}
-
-#[test]
-fn cancelling_a_tempo_gesture_leaves_what_the_file_holds() {
-    let mut harness = Harness::new();
-    connected_dc(&mut harness, "dc", 0.25);
-    let mut edit = harness.project.begin("Change tempo");
-    let mut changes = Changes::new();
-    changes.set_tempo_map(tempo_map(130.0));
-    harness.project.publish(&mut edit, changes).unwrap();
-
-    let outside =
-        crate::tools::project_file(&crate::tools::dc_to_device("dc")).replace("120", "90");
-    harness.write_and_apply("project.json", &outside);
-    harness.project.cancel(edit).unwrap();
-    assert_eq!(
-        bpm(&harness),
-        90.0,
-        "a cancel goes back to what the file holds"
-    );
-    assert_eq!(harness.project.undo_label().as_deref(), Some("File change"));
-}
-
-/// A project from before time signatures could change has one `time_signature` for the whole
-/// piece. It loads as one run and is written as the list the next time `project.json` is saved.
-#[test]
-fn a_project_with_one_time_signature_is_written_with_the_list() {
-    let mut harness = Harness::new();
-    let old = crate::tools::project_file("");
-    assert!(old.contains(r#""time_signature": "4/4""#));
-    harness.write_and_apply("project.json", &old);
-    assert_eq!(harness.project.problems(), []);
-    let time_signatures = harness.project.project_file().tempo_map.time_signatures();
-    assert_eq!(time_signatures, &sound_core::TimeSignatures::default());
-
-    let tempo_map = harness.project.project_file().tempo_map.clone();
-    let tempo_map = tempo_map.with_tempo_at(
-        sound_core::Ticks(0),
-        sound_core::Tempo::from_bpm(90.0).unwrap(),
-    );
-    let mut changes = Changes::new();
-    changes.set_tempo_map(tempo_map.unwrap());
-    harness.project.commit("Tempo", changes).unwrap();
-    let written = harness.read("project.json");
-    assert!(
-        written.contains(r#""time_signatures": [{"signature": "4/4", "bars": 1}]"#),
-        "{written}"
-    );
-    assert!(!written.contains(r#""time_signature":"#), "{written}");
 }

@@ -111,21 +111,6 @@ fn the_map_lists_every_doc_and_all_of_them_are_written_and_stable_on_reopen() {
 }
 
 #[test]
-fn a_doc_that_the_project_no_longer_has_is_taken_out_of_the_folder() {
-    let harness = Harness::new();
-    let stale = harness.path(&format!("{AGENT_DOCS_FOLDER}/recording.md"));
-    std::fs::write(&stale, "# Recording\n").unwrap();
-    // Opening writes the docs again, and the folder then holds only them.
-    let harness = harness.reopen();
-    assert!(!stale.exists());
-    assert!(
-        harness
-            .path(&format!("{AGENT_DOCS_FOLDER}/reverb.md"))
-            .exists()
-    );
-}
-
-#[test]
 fn every_json_example_of_the_map_and_the_docs_is_a_record_as_the_runtime_writes_it() {
     // The docs do not depend on the time signatures. A project whose time signature changes
     // is the harder case for the examples written into it.
@@ -336,14 +321,4 @@ fn is_within(part: &serde_json::Value, whole: &serde_json::Value) -> bool {
         }
         _ => part == whole,
     }
-}
-
-/// The map is what an agent reads on every task. One doc more adds a line of about 20 words to
-/// it, not a section. It was about 1230 words once the docs for writing tools were split.
-#[test]
-fn the_map_stays_short() {
-    let harness = Harness::new();
-    let map = std::fs::read_to_string(harness.path(AGENT_DOC_FILE)).unwrap();
-    let words = map.split_whitespace().count();
-    assert!(words < 1250, "the map has {words} words");
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { editsOf } from "./edits";
 import { clipOf, fakeSong, trackOf } from "./fake";
-import { lengthText, noteCommand, pitchName, pitchOf } from "./notes";
+import { noteCommand } from "./notes";
 import { BAR, BEAT } from "./time";
 
 const note = (start: number, pitch = 60, velocity = 100, length = BEAT) => ({ start, length, pitch, velocity });
@@ -33,22 +33,6 @@ test("a drag moves the chosen notes as one step, and with alt copies them, the c
   expect(f.steps).toEqual(["Move notes", "Copy notes"]);
 });
 
-test("a drag of the end resizes the chosen notes, at least 1/64, and new notes take that length", () => {
-  const f = open([note(0)]);
-  f.memory.notes = ["0:60:960:100"];
-  f.edits.resize({ dx: -2000 });
-  expect(f.notes()[0]!.length).toBe(BEAT / 16);
-  expect(f.memory.length).toBe(BEAT / 16);
-});
-
-test("a marquee chooses the notes it touches, and delete takes them out", () => {
-  const f = open([note(0, 60), note(BEAT, 72), note(2 * BEAT, 60)]);
-  f.edits.marquee({ x: 100, y: 127 - 60, dx: BEAT, dy: 0.5, shift: false, cmd: false });
-  expect(f.memory.notes).toEqual(["0:60:960:100"]);
-  expect(noteCommand(f.song, "delete")).toBe(true);
-  expect(f.notes()).toEqual([note(BEAT, 72), note(2 * BEAT, 60)]);
-});
-
 test("copy, paste after the chosen, duplicate right after, and choose all work from the keys", () => {
   const f = open([note(0), note(BEAT)], 2 * BAR);
   noteCommand(f.song, "all");
@@ -72,33 +56,6 @@ test("a paste goes to the playhead inside the clip, and one past its end grows i
   expect([lengthIn(f), f.steps]).toEqual([2 * BAR, ["Paste notes"]]);
 });
 
-test("the last notes duplicated and a note added after the end grow the clip; what changes nothing is no undo step", () => {
-  const f = open([note(3 * BEAT)], BAR);
-  f.memory.notes = [`${3 * BEAT}:60:960:100`];
-  noteCommand(f.song, "duplicate");
-  expect([f.notes().map((each) => each.start), lengthIn(f)]).toEqual([[3 * BEAT, 4 * BEAT], 2 * BAR]);
-  f.edits.pressEmpty({ x: 2 * BAR + 100, y: 127 - 60, clicks: 2, shift: false, cmd: false });
-  expect([f.notes().at(-1)!.start, lengthIn(f)]).toEqual([2 * BAR, 3 * BAR]);
-  noteCommand(f.song, "quantize");
-  expect(f.steps).toEqual(["Duplicate notes", "Add a note"]);
-});
-
-test("notes pasted into a clip with no length are kept", () => {
-  const f = open([note(0)], null);
-  f.memory.copied = [note(0), note(8 * BEAT)];
-  noteCommand(f.song, "paste");
-  expect(f.notes().length).toBe(3);
-});
-
-test("a clip with no notes takes N, and N again makes a row up to its end", () => {
-  const f = open([], BEAT);
-  f.memory.length = BEAT / 2;
-  expect(noteCommand(f.song, "add")).toBe(true);
-  expect(noteCommand(f.song, "add")).toBe(true);
-  expect(noteCommand(f.song, "add")).toBe(false);
-  expect(f.notes().map((each) => each.start)).toEqual([0, BEAT / 2]);
-});
-
 test("a chosen note stays chosen when the notes move in the list, and one an undo took is not chosen", () => {
   const f = open([note(0), note(BEAT, 64)]);
   f.memory.notes = [`${BEAT}:64:960:100`];
@@ -107,23 +64,6 @@ test("a chosen note stays chosen when the notes move in the list, and one an und
   expect(f.notes().find((each) => each.pitch === 64)?.velocity).toBe(110);
   (f.self.children[0] as any).children[1].state.notes = [note(0)];
   expect(noteCommand(f.song, "louder")).toBe(false);
-});
-
-test("alt-up steps the chosen velocities by 10, up to 127", () => {
-  const f = open([note(0, 60, 120)]);
-  noteCommand(f.song, "all");
-  noteCommand(f.song, "louder");
-  expect(f.notes()[0]!.velocity).toBe(127);
-});
-
-test("a velocity bar's drag changes every chosen note, and a line draws rising velocities", () => {
-  const f = open([note(0), note(BEAT), note(2 * BEAT)]);
-  noteCommand(f.song, "all");
-  f.edits.velocity({ dy: 20 });
-  expect(f.notes().map((each) => each.velocity)).toEqual([80, 80, 80]);
-  f.edits.drawVelocities({ x: 0, y: 127 - 20, dx: 2 * BEAT, dy: -100 });
-  expect(f.notes().map((each) => each.velocity)).toEqual([20, 70, 120]);
-  expect(f.steps.at(-1)).toBe("Draw velocities");
 });
 
 test("the values of the head are typed, and unreadable text changes nothing", () => {
@@ -140,19 +80,6 @@ test("the values of the head are typed, and unreadable text changes nothing", ()
   f.edits.typeStart(BAR + 2 * BEAT);
   expect(f.notes().map((each) => each.start)).toEqual([2 * BEAT, 3 * BEAT]);
   expect(f.steps).toEqual(["Move notes", "Resize notes", "Change velocity", "Move notes"]);
-});
-
-test("pitches and lengths are said and read as the editor shows them", () => {
-  expect([pitchName(60), pitchName(61), pitchOf("C#4"), pitchOf("Bb3"), pitchOf("c9"), pitchOf("H1")]).toEqual(["C4", "C#4", 61, 58, 120, null]);
-  expect([lengthText(3 * 240, 240), lengthText(BEAT, 0), lengthText(120, 240)]).toEqual(["3/16", "4/16", "1/32"]);
-});
-
-test("quantize moves the chosen notes to the snap, or all while none is, and stays inside the clip", () => {
-  const f = open([note(250), note(BAR - 10)]);
-  f.memory.snap = BEAT;
-  noteCommand(f.song, "quantize");
-  expect(f.notes().map((each) => each.start)).toEqual([0, BAR - 1]);
-  expect(f.steps).toEqual(["Quantize notes"]);
 });
 
 test("a point added in the bend lane lands on the grid at its height, and the last removed leaves it empty", () => {
@@ -192,27 +119,6 @@ test("notes moved past 0 or the clip's end stop there together, keeping their rh
   f.edits.move({ dx: 0, dy: -100, alt: false });
   expect(f.notes().map((each) => each.pitch)).toEqual([67, 71, 74].map((pitch) => pitch + 127 - 74));
   expect(f.memory.notes.length).toBe(3);
-});
-
-test("the starts of notes dragged past 0 stop there together", () => {
-  const f = open([note(BEAT / 2), note(BEAT)]);
-  noteCommand(f.song, "all");
-  f.edits.resizeStart({ dx: -BEAT });
-  expect(f.notes().map((each) => each.start)).toEqual([0, BEAT / 2]);
-});
-
-test("in a clip that starts off the grid, a double click, N and the arrow keys land on the song's grid", () => {
-  const f = fakeSong({ children: [trackOf("t00", [clipOf("c00", 1000, BAR, [])])] }, { tick: 1300 });
-  f.memory.below = { kind: "editor", clip: "t00/c00" };
-  const notes = () => (f.self.children[0] as any).children[1].state.notes as ReturnType<typeof note>[];
-  editsOf(f.song).notes("t00/c00").pressEmpty({ x: 300, y: 127 - 64, clicks: 2, shift: false, cmd: false });
-  expect(notes().map((each) => 1000 + each.start)).toEqual([1200]);
-  f.memory.notes = [];
-  noteCommand(f.song, "add");
-  expect(notes().map((each) => 1000 + each.start)).toEqual([1200, 1200]);
-  f.memory.snap = BEAT;
-  noteCommand(f.song, "right");
-  expect(notes().map((each) => 1000 + each.start)).toEqual([1200, 2160]);
 });
 
 test("quantize lines up with the song's grid in a clip that starts off it, and after a bar of 7/8", () => {

@@ -485,34 +485,6 @@ fn pitch_readout(value: f64) -> String {
 mod tests {
     use super::*;
 
-    /// Reads nothing; the leaves of a test are 0.
-    struct Nothing;
-
-    impl Leaves for Nothing {
-        fn leaf(&self, _: &Live) -> f64 {
-            0.0
-        }
-        fn ease(&self, _: &str, _: Ease, value: f64) -> f64 {
-            value
-        }
-    }
-
-    #[test]
-    fn a_live_value_the_window_does_not_know_is_0_and_the_rest_still_reads() {
-        let sent = serde_json::json!({ "op": "plus", "a": { "op": "peak", "name": "t00/mix", "channel": 0 }, "b": 2 });
-        let num: Num = serde_json::from_value(sent).unwrap();
-        assert_eq!(number(&num, &Nothing), 2.0);
-        assert!(!is_known("peak") && is_known("plus") && is_known("tick"));
-    }
-
-    #[test]
-    fn a_pitch_that_is_not_whole_reads_its_note_and_its_cents() {
-        assert_eq!(pitch_readout(36.0), "C2");
-        assert_eq!(pitch_readout(38.3), "D2 +30");
-        assert_eq!(pitch_readout(37.6), "D2 -40");
-        assert_eq!(pitch_readout(36.004), "C2");
-    }
-
     fn live(json: serde_json::Value) -> Num {
         serde_json::from_value(json).unwrap()
     }

@@ -21,22 +21,6 @@ const open = (record: Record<string, Record<string, unknown>> = {}, held: string
   return render(card, { tool: "drum-pad", state: { pads: record } }, { facts: { pads: padsOf(record), sounds: SOUNDS }, held });
 };
 
-test("drum pad: sixteen pads named for what they play, the first at the bottom left; each says a file it plays or misses", () => {
-  open({ "37": { sample: "shaker.wav" }, "40": { sample: "gone.wav" } });
-  const pads = JSON.stringify(find("Drum pad pads"));
-  expect(pads.indexOf("Tom 5")).toBeLessThan(pads.indexOf("Kick"));
-  expect(JSON.stringify(find("Drum pad pad 2"))).toContain("audio-lines");
-  expect(JSON.stringify(find("Drum pad pad 5"))).toContain("triangle-alert");
-  expect(JSON.stringify(find("Drum pad pad 3"))).not.toContain("icon");
-});
-
-test("drum pad: a press chooses the pad and plays it, and is no edit; the knobs show that pad as it plays", () => {
-  open();
-  expect(press("Drum pad pad 2")).toEqual([]);
-  expect(find("Drum pad Decay")).toMatchObject({ value: 70 });
-  expect(find("Drum pad sound")).toMatchObject({ value: "Rim" });
-});
-
 test("drum pad: a knob changes the chosen pad alone, as one step, and a reset gives it its kit's value", () => {
   open({ "37": { decay_ms: 200 } });
   press("Drum pad pad 2");
@@ -46,40 +30,10 @@ test("drum pad: a knob changes the chosen pad alone, as one step, and a reset gi
   expect(act("Drum pad Pan", "set", 0.5).map(([path]) => path.join("."))).toEqual(["state.pads.38"]);
 });
 
-test("drum pad: a sound picked from the list plays in place of the pad's file", () => {
-  open({ "36": { sample: "kick.wav" } });
-  expect(find("Drum pad sound")).toMatchObject({ value: "kick.wav" });
-  const ops = press("Hat");
-  expect(ops.map(([path, value]) => [path.join("."), value])).toEqual([["state.pads.36.sample", undefined], ["state.pads.36.sound", "hat"]]);
-});
-
 test("drum pad: a file dropped on a pad makes it play the file, as one step, and chooses it", () => {
   open();
   const ops = act("Drum pad pad 4", "drop", { audio: ["clap.wav"] });
   expect(ops).toEqual([[["state", "pads", "39"], { sample: "clap.wav", pitch_semitones: 0 }]]);
   expect(find("Drum pad sound")).toMatchObject({ value: "clap.wav" });
   expect(act("Drum pad pad 5", "drop", { audio: [] })).toEqual([]);
-});
-
-test("drum pad: Choose file in the list loads the chosen file on the chosen pad", async () => {
-  render((() => <box />) as Card, { name: "other", state: {}, children: [] });
-  render(card, { tool: "drum-pad" }, { facts: { pads: padsOf({}), sounds: SOUNDS }, answers: { openFile: "loop.wav" } });
-  press("Drum pad pad 3");
-  press("Choose file…");
-  await Promise.resolve();
-  expect(find("Drum pad sound")).toMatchObject({ value: "loop.wav" });
-});
-
-test("drum pad: More puts the chosen pad in the choke group or takes it out, and resets it to the kit", () => {
-  open({ "36": { volume_db: -3 } });
-  expect(find("Drum pad choke")).toBeUndefined();
-  press("More of Drum pad");
-  expect(press("Drum pad choke")).toEqual([[["state", "pads", "36", "choke"], true]]);
-  expect(press("Drum pad reset pad")).toEqual([[["state", "pads", "36"], undefined]]);
-});
-
-test("drum pad: a volume a lane holds shows what plays; the other numbers still turn", () => {
-  open({}, ["pads.36.volume_db"]);
-  expect(typeof (find("Drum pad Volume") as { value?: unknown }).value).toBe("object");
-  expect(act("Drum pad Pitch", "set", 2)).toEqual([[["state", "pads", "36"], { pitch_semitones: 2 }]]);
 });

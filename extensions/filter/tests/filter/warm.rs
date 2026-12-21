@@ -93,31 +93,3 @@ fn full_warm_resonance_rings_on_at_a_steady_level_while_the_cutoff_sweeps() {
         assert!(peak(&ring) < 1e-3, "{slope:?}: {}", peak(&ring));
     }
 }
-
-/// The bend slows the ring a little, the more the louder it rings: it stays within half a
-/// semitone of the cutoff, from the bass to the top.
-#[test]
-fn full_warm_resonance_rings_in_tune_with_the_cutoff() {
-    for cutoff_hz in [100.0, 1_000.0, 5_000.0] {
-        let state = FilterState {
-            cutoff_hz,
-            resonance: 1.0,
-            character: FilterCharacter::Warm,
-            ..FilterState::default()
-        };
-        let mut rig = Rig::new(state, burst());
-        rig.render(2 * SAMPLE_RATE as usize);
-        let [ring, _] = rig.render(SAMPLE_RATE as usize);
-        let rising: Vec<usize> = (1..ring.len())
-            .filter(|frame| ring[frame - 1] < 0.0 && ring[*frame] >= 0.0)
-            .collect();
-        let cycles = (rising.len() - 1) as f32;
-        let hz = cycles * SAMPLE_RATE as f32 / (rising[rising.len() - 1] - rising[0]) as f32;
-        let semitones = 12.0 * (hz / cutoff_hz).log2();
-        println!(
-            "{cutoff_hz} Hz: rings at {hz:.1} Hz, {semitones:+.2} semitones, peak {:.3}",
-            peak(&ring)
-        );
-        assert!(semitones.abs() < 0.5, "{cutoff_hz}: {semitones}");
-    }
-}

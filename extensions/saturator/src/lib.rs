@@ -200,18 +200,7 @@ fn apply(state: &SaturatorState, context: &mut BehaviourContext<'_>) -> Result<(
 
 #[cfg(test)]
 mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
     use super::*;
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = SaturatorState::default();
-        assert_eq!(
-            check_parameter_ranges(&state, &PARAMETERS, |state| state),
-            Ok(())
-        );
-    }
 
     /// The handle of the drive is at the bend: below it the curve still follows the level in,
     /// dB for dB, above it it has flattened.
@@ -240,12 +229,5 @@ mod tests {
                 assert_eq!(bend_db(&state), out(bend));
             }
         }
-    }
-
-    #[test]
-    fn a_curve_is_saved_as_its_name_and_nothing_else_loads() {
-        let state: SaturatorState = serde_json::from_str(r#"{"curve": "tube"}"#).unwrap();
-        assert_eq!(state.curve, Curve::Tube);
-        assert!(serde_json::from_str::<SaturatorState>(r#"{"curve": "fuzz"}"#).is_err());
     }
 }

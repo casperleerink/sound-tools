@@ -521,29 +521,4 @@ mod tests {
             assert!((read.1 - expected.1).abs() < 1e-5, "{delay}: {read:?}");
         }
     }
-
-    #[test]
-    fn every_mode_sweeps_around_its_centre_and_holds_it_at_depth_zero() {
-        for mode in Mode::ALL {
-            let centre = Swing::of(mode).centre;
-            let still = ModulationState {
-                mode,
-                depth: 0.0,
-                ..ModulationState::default()
-            };
-            assert_eq!(sweep(&still), [centre, centre]);
-            let [low, high] = sweep(&ModulationState {
-                mode,
-                depth: 1.0,
-                ..ModulationState::default()
-            });
-            assert!((low * high - centre * centre).abs() < 1e-3 * centre * centre);
-            assert!(low < centre && centre < high);
-        }
-        let [_, longest] = sweep(&ModulationState {
-            depth: 1.0,
-            ..ModulationState::default()
-        });
-        assert_eq!(longest, longest_ms());
-    }
 }

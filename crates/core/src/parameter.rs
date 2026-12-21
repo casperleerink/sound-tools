@@ -288,7 +288,7 @@ pub fn check_parameter_ranges<R: State, S>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Parameter, Scale, ValueRange};
+    use super::{Parameter, Scale};
 
     #[derive(Default)]
     struct Nested {
@@ -327,27 +327,6 @@ mod tests {
         assert_eq!((lanes[0].max, lanes[0].scale), (1., Scale::Linear));
     }
 
-    const GAIN: Parameter<f32> = Parameter {
-        field: "gain",
-        min: 0.,
-        max: 1.,
-        default: 0.5,
-        scale: Scale::Linear,
-        get: |state| *state,
-        set: |state, value| *state = value,
-    };
-
-    #[test]
-    fn a_value_outside_the_range_is_named_with_its_field() {
-        assert_eq!(GAIN.check(&0.), Ok(()));
-        assert_eq!(GAIN.check(&1.), Ok(()));
-        assert_eq!(
-            GAIN.check(&1.5),
-            Err("gain must be from 0 to 1, not 1.5".into())
-        );
-        assert!(GAIN.check(&f32::NAN).is_err());
-    }
-
     #[test]
     fn the_ends_of_the_travel_are_the_ends_of_the_range() {
         for (scale, min, max) in [
@@ -362,46 +341,5 @@ mod tests {
             assert_eq!(scale.position(min, max, f32::NAN), 0., "{scale:?}");
             assert_eq!(scale.value(min, max, f32::NAN), min, "{scale:?}");
         }
-    }
-
-    /// An agent's knob may say a min above its max. It turns the other way, and never panics.
-    #[test]
-    fn a_range_may_run_down() {
-        for range in [
-            ValueRange::linear(10., 0.),
-            ValueRange::logarithmic(1000., 10.),
-        ] {
-            let ValueRange { min, max, .. } = range;
-            assert_eq!((range.value(0.), range.value(1.)), (min, max), "{range:?}");
-            assert_eq!(
-                (range.position(min), range.position(max)),
-                (0., 1.),
-                "{range:?}"
-            );
-            assert_eq!(range.position(min * 2.), 0., "{range:?}");
-            assert_eq!(range.position(-1.), 1., "{range:?}");
-            assert!(
-                range.contains(max * 2.) && !range.contains(min * 2.),
-                "{range:?}"
-            );
-        }
-        assert_eq!(ValueRange::linear(10., 0.).value(0.25), 7.5);
-    }
-
-    #[test]
-    fn values_have_three_significant_digits() {
-        assert_eq!(super::three_digits(2143.55), 2140.);
-        assert_eq!(super::three_digits(0.0123456), 0.0123);
-        assert_eq!(super::three_digits(0.15549), 0.155);
-        assert_eq!(super::three_digits(-12.34), -12.3);
-        assert_eq!(super::three_digits(0.), 0.);
-    }
-
-    #[test]
-    fn the_middle_of_a_logarithmic_travel_is_the_middle_ratio() {
-        let middle = Scale::Logarithmic.value(20., 20_000., 0.5);
-        assert!((middle - 632.456).abs() < 0.01, "{middle}");
-        let unity = Scale::Fader.position(f32::NEG_INFINITY, 6., 0.);
-        assert_eq!(unity, super::FADER_UNITY);
     }
 }

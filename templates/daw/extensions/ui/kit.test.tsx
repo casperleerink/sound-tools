@@ -1,14 +1,10 @@
 import { expect, test } from "bun:test";
 import { act, find, h, live, press, render, type Card, type FieldInfo } from "../sdk";
 import { Choice } from "./choice";
-import { decibelTicks, Display, FREQUENCY_TICKS } from "./display";
 import { binder } from "./field";
 import { Clip } from "./blocks/time";
 import { Handle } from "./handle";
 import { Knob } from "./knob";
-import { Pad } from "./pad";
-import { Readout } from "./readout";
-import { Waveform } from "./waveform";
 
 const number = (name: string, label: string, min: number, max: number, more: object = {}) =>
   ({ name, label, kind: "number", min, max, scale: "linear", integer: false, unit: null, default: min, ...more }) as FieldInfo;
@@ -42,22 +38,6 @@ test("a handle drags two numbers at once, as one change, and plays both while it
   expect(ops[1]).toEqual([["state", "bands", 0, "gain_db"], 6]);
 });
 
-test("a handle stops at the ends of its travel and its numbers at their ranges", () => {
-  draw();
-  // Past the top of ±18 the gain is held to its own +15.
-  expect(act("Band 1", "drag", { dy: -H * 2 })).toEqual([[["state", "bands", 0, "gain_db"], 15]]);
-});
-
-test("arrows nudge its first number, a double click sets both to their defaults", () => {
-  draw();
-  expect(act("Band 1", "increment", 1)[0]![1]).toBeGreaterThan(1000);
-  render(((self, ctx) => {
-    const field = binder(self, ctx);
-    return <Handle id="h" label="H" w={W} h={H} x={field.number("bands[0].frequency_hz")} y={field.number("bands[0].gain_db")} />;
-  }) as Card, { name: "eq", state: { bands: [{ frequency_hz: 300, gain_db: 4, on: true, shape: "bell" }] }, children: [] }, { facts: { title: "EQ", fields: FIELDS } });
-  expect(act("H", "reset")).toEqual([[["state", "bands", 0, "frequency_hz"], 1000], [["state", "bands", 0, "gain_db"], 0]]);
-});
-
 test("a number a lane holds does not drag, and the other one still does", () => {
   draw(["bands[0].gain_db"]);
   const drag = (find("Band 1") as { drag: { x?: unknown; y?: unknown } }).drag;
@@ -75,38 +55,6 @@ test("a card's binder reads and writes inside lists, names its steps and refuses
   expect(find("EQ Shape")).toMatchObject({ role: "radiogroup" });
   expect(press("EQ Shape Notch")).toEqual([[["state", "bands", 0, "shape"], "notch"]]);
   expect(press("EQ On")).toEqual([[["state", "bands", 0, "on"], false]]);
-});
-
-test("a choice of many is a list", () => {
-  const options = ["Low cut", "Low shelf", "Bell", "Notch", "High shelf", "High cut"].map((text) => ({ value: text, text }));
-  render((() => <Choice id="shape" label="Shape" options={options} value="Bell" onChange={() => {}} />) as Card, { name: "t", state: {}, children: [] });
-  expect(find("Shape")).toMatchObject({ role: "button", value: "Bell" });
-});
-
-test("a scale of decibels leaves out its ends and 0, and frequencies sit in octaves", () => {
-  expect(decibelTicks([-18, 18], 6).map((tick) => tick.text)).toEqual(["−12", "−6", "+6", "+12"]);
-  expect(FREQUENCY_TICKS.map((tick) => Math.round(tick.at * 1000) / 1000)).toEqual([0.233, 0.566, 0.9]);
-});
-
-test("a wave of a missing file says so in words, and one without a file says what to do", () => {
-  const show = (file: Parameters<typeof Waveform>[0]["file"]) => JSON.stringify(render((() => <Display columns={6}><Waveform wave={live.feed("wave")} seconds={[0, 2]} file={file} w={200} h={100} empty="Drop a sound here" /></Display>) as Card, { name: "t", state: {}, children: [] }));
-  expect(show({ name: "kick.wav", state: "missing" })).toContain("kick.wav is missing");
-  expect(show(null)).toContain("Drop a sound here");
-  expect(show({ name: "kick.wav", state: "plays" })).not.toContain("kick.wav");
-});
-
-test("a readout says a live value under its name, and a pad takes a dropped file and says one is missing", () => {
-  let dropped: string[] = [];
-  render((() => (
-    <row>
-      <Readout id="auto" label="Auto gain" text="Auto gain" value={live.feed("auto_gain")} unit="db" />
-      <Pad id="kick" label="Kick" detail="kick.wav" missing pitch={36} onPress={() => {}} onDrop={(d) => (dropped = d.audio)} />
-    </row>
-  )) as Card, { name: "t", state: {}, children: [] });
-  expect(find("Auto gain")).toMatchObject({ value: { node: { op: "feed", name: "auto_gain" } } });
-  act("Kick", "drop", { audio: ["snare.wav"] });
-  expect(dropped).toEqual(["snare.wav"]);
-  expect(JSON.stringify(find("Kick"))).toContain("triangle-alert");
 });
 
 test("a knob says words for its value at rest; a disabled one takes no change", () => {

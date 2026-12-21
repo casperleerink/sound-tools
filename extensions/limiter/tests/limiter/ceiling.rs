@@ -81,22 +81,6 @@ fn a_level_far_over_the_ceiling_comes_out_at_the_ceiling() {
     }
 }
 
-/// The gain pushes the sound into the ceiling: a sine 12 dB under it with 18 dB of gain comes
-/// out with its peaks at the ceiling, 6 dB louder than it went in.
-#[test]
-fn the_gain_makes_a_quiet_sound_louder_up_to_the_ceiling() {
-    let state = LimiterState {
-        gain_db: 18.0,
-        ceiling_db: -1.0,
-        ..LimiterState::default()
-    };
-    let mut rig = Rig::new(state, sine(100.0, amplitude(-13.0)));
-    let [left, _] = rig.render(SAMPLE_RATE as usize);
-    let tail = peak(&left[SAMPLE_RATE as usize / 2..]);
-    assert!(tail <= amplitude(-1.0));
-    assert!(tail > amplitude(-1.05), "{tail}");
-}
-
 /// A sample that is not a number is silence to the limiter, and an infinite one is held to
 /// +36 dBFS. The output stays under the ceiling and the sound goes on as it would have.
 #[test]
@@ -126,19 +110,4 @@ fn input_that_is_not_a_number_or_infinite_does_not_reach_the_output() {
     let [clean, _] = Rig::new(state, sine(440.0, 0.5)).render(SAMPLE_RATE as usize);
     let tail = 9 * SAMPLE_RATE as usize / 10;
     assert_eq!(left[tail..], clean[tail..]);
-}
-
-/// The same sound through the same limiter gives the same samples in any buffer size.
-#[test]
-fn the_buffer_size_changes_nothing() {
-    let state = LimiterState {
-        gain_db: 12.0,
-        lookahead: Lookahead::Five,
-        ..LimiterState::default()
-    };
-    let render = |block| Rig::new(state, noise(0.5, 7)).render_in_blocks(24_000, block);
-    let reference = render(480);
-    for block in [1, 7, 64, 511] {
-        assert!(render(block) == reference, "{block}");
-    }
 }

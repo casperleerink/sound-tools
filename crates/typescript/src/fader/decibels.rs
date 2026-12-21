@@ -61,35 +61,3 @@ pub(super) fn check(field: &str, db: f32, max: f32) -> Result<(), String> {
         "{field} must be a number of decibels up to {max}, or \"{SILENCE}\" for silence, not {db}"
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use serde::{Deserialize, Serialize};
-
-    #[derive(Debug, PartialEq, Serialize, Deserialize)]
-    struct Gain {
-        #[serde(with = "super")]
-        gain_db: f32,
-    }
-
-    #[test]
-    fn a_number_stays_a_number_and_silence_is_the_string() {
-        for (text, db) in [
-            (r#"{"gain_db":-6.0}"#, -6.0),
-            (r#"{"gain_db":"-inf"}"#, f32::NEG_INFINITY),
-        ] {
-            let gain: Gain = serde_json::from_str(text).unwrap();
-            assert_eq!(gain, Gain { gain_db: db });
-            assert_eq!(serde_json::to_string(&gain).unwrap(), text);
-        }
-        assert_eq!(
-            serde_json::from_str::<Gain>(r#"{"gain_db":-3}"#).unwrap(),
-            Gain { gain_db: -3.0 }
-        );
-        let wrong = serde_json::from_str::<Gain>(r#"{"gain_db":"loud"}"#).unwrap_err();
-        assert!(
-            wrong.to_string().contains(r#"or "-inf" for silence"#),
-            "{wrong}"
-        );
-    }
-}

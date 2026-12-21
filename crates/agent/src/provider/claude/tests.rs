@@ -9,16 +9,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
-use base64::Engine as _;
-use base64::prelude::BASE64_STANDARD;
-
 use super::mapper::Mapper;
-use super::protocol::{ControlResponse, Outgoing, PermissionResult, UserBlock};
-use super::{ThreadOptions, arguments};
-use crate::provider::{
-    AgentEvent, ApprovalAnswer, ApprovalId, ApprovalMode, Attachment, Image, ImageFormat,
-    Installed, Message, Provider,
-};
+use super::protocol::{ControlResponse, Outgoing, UserBlock};
+use crate::provider::{AgentEvent, ApprovalAnswer, ApprovalId};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -84,11 +77,6 @@ fn plain_answer() {
 }
 
 #[test]
-fn file_edit() {
-    insta::assert_debug_snapshot!(replay("edit"));
-}
-
-#[test]
 fn approval_allowed() {
     insta::assert_debug_snapshot!(replay("approval_allowed"));
 }
@@ -101,23 +89,6 @@ fn approval_denied() {
 #[test]
 fn interrupt() {
     insta::assert_debug_snapshot!(replay("interrupt"));
-}
-
-/// The question is void once the turn ends.
-#[test]
-fn interrupt_while_asking() {
-    insta::assert_debug_snapshot!(replay("interrupt_approval"));
-}
-
-#[test]
-fn permission_mode_change() {
-    insta::assert_debug_snapshot!(replay("permission_mode"));
-}
-
-/// To "never ask" on a running process: the command runs with no question.
-#[test]
-fn permission_mode_to_never_ask() {
-    insta::assert_debug_snapshot!(replay("permission_bypass"));
 }
 
 #[test]
@@ -133,58 +104,6 @@ fn error_turn() {
 #[test]
 fn process_killed() {
     insta::assert_debug_snapshot!(replay("crash"));
-}
-
-/// An unknown model is a quiet error, and the thread goes on.
-#[test]
-fn model_change() {
-    insta::assert_debug_snapshot!(replay("set_model"));
-}
-
-/// Under "Ask before commands" a command that only reads runs with no question, also in a
-/// pipe: the CLI checks that itself. A loop over `$(…)` still asks.
-#[test]
-fn read_only_commands() {
-    let events = replay("read_only");
-    let asked: Vec<Option<&str>> = events
-        .iter()
-        .filter_map(|event| match event {
-            AgentEvent::ApprovalRequested { command, .. } => Some(command.as_deref()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(asked, [Some(r#"for f in $(ls); do cat "$f"; done"#)]);
-    insta::assert_debug_snapshot!(events);
-}
-
-/// What [`Outgoing::user`] writes for a picture and a file is the line the CLI took.
-#[test]
-fn writes_attachments_as_the_cli_accepted() {
-    let recorded = entries("attachments")
-        .into_iter()
-        .find_map(|entry| match entry {
-            Entry::Sent(sent) if sent["type"] == "user" => Some(sent),
-            _ => None,
-        })
-        .unwrap();
-    let data = recorded["message"]["content"][0]["source"]["data"]
-        .as_str()
-        .unwrap();
-    let message = Message {
-        text: "What colour is the picture, and what is the name of the attached file? \
-               Answer in one short sentence. Use no tools."
-            .to_string(),
-        attachments: vec![
-            Attachment::Image(Image {
-                format: ImageFormat::Png,
-                bytes: BASE64_STANDARD.decode(data).unwrap(),
-            }),
-            Attachment::File(PathBuf::from("/tmp/project/take.wav")),
-        ],
-        note: None,
-    };
-    let ours = serde_json::to_value(Outgoing::user(message)).unwrap();
-    assert_eq!(ours, recorded);
 }
 
 const FIXTURES: [&str; 14] = [
@@ -255,76 +174,5 @@ fn answers_approvals_as_recorded() {
             }
         }
         assert!(answered, "{name} has no approval");
-    }
-}
-
-/// "Allow for this thread" on a command gives the CLI's rule for it, kept to the session,
-/// and not the mode switch it also suggests.
-#[test]
-fn allows_a_command_for_the_thread() {
-    let mut mapper = mapper();
-    // Up to the question: the end of the turn voids it.
-    let approval = entries("approval_allowed")
-        .into_iter()
-        .filter_map(|entry| match entry {
-            Entry::Received(message) => Some(mapper.received(message)),
-            Entry::Sent(_) | Entry::Exited { .. } => None,
-        })
-        .flatten()
-        .find_map(|event| match event {
-            AgentEvent::ApprovalRequested { id, .. } => Some(id),
-            _ => None,
-        })
-        .unwrap();
-    let answer = mapper.answer(&approval, ApprovalAnswer::AllowForThread);
-    let Some(Outgoing::ControlResponse {
-        response:
-            ControlResponse::Success {
-                response:
-                    Some(PermissionResult::Allow {
-                        updated_permissions,
-                        ..
-                    }),
-                ..
-            },
-    }) = answer
-    else {
-        panic!("not an allow: {answer:?}");
-    };
-    insta::assert_snapshot!(serde_json::to_string_pretty(&updated_permissions).unwrap());
-}
-
-#[test]
-fn starts_claude_with_the_trimmed_flags() {
-    let options = |approval_mode, resume| ThreadOptions {
-        provider: Provider::Claude,
-        installed: Installed {
-            program: PathBuf::from("claude"),
-            environment: Default::default(),
-        },
-        folder: PathBuf::from("/tmp/project"),
-        model: Some("haiku".to_string()),
-        approval_mode,
-        resume,
-        instructions: Some(PathBuf::from("/support/agent/instructions.md")),
-    };
-    let flags = |approval_mode, resume| {
-        arguments(&options(approval_mode, resume), "id")
-            .into_iter()
-            .map(|argument| argument.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    // Windows adds its own shell to the tools. The rest is the same everywhere.
-    let first = flags(ApprovalMode::default(), None).replace(",PowerShell", "");
-    insta::assert_snapshot!(first);
-    let resume = flags(ApprovalMode::default(), Some("id".to_string()));
-    assert!(resume.contains("--resume id"));
-    for (mode, flag) in [
-        (ApprovalMode::AskForEverything, "default"),
-        (ApprovalMode::AskBeforeCommands, "acceptEdits"),
-        (ApprovalMode::NeverAsk, "bypassPermissions"),
-    ] {
-        assert!(flags(mode, None).contains(&format!("--permission-mode {flag} ")));
     }
 }

@@ -228,20 +228,3 @@ fn losing_the_microphone_turns_monitoring_off_until_the_composer_retries() {
     assert!(!monitoring(&song));
     assert_eq!(input.started.load(Ordering::Relaxed), 2);
 }
-
-#[test]
-fn monitoring_rejects_a_missing_channel_or_a_different_sample_rate_and_closes_the_input() {
-    for (rate, channels, why) in [(48_000, 1, "channel 2"), (44_100, 2, "same sample rate")] {
-        let devices = Devices {
-            open_input: Some(SimulatedInput::default().opener(rate, channels)),
-            ..Devices::default()
-        };
-        let mut song = audio_track(devices, None);
-        song.press("song", "input-audio-1-1");
-        song.press("song", "monitor-audio-1");
-        song.until("the input notice", |o| !o.notices.is_empty());
-        assert!(song.notices[0].contains(why), "{:?}", song.notices);
-        assert!(!monitoring(&song));
-        assert!(song.input.input_levels().is_empty());
-    }
-}

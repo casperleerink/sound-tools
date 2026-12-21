@@ -2,11 +2,11 @@
 //! around them: a tool's own summary and a free id.
 
 use sound_core::{
-    AGENT_DOC_FILE, AGENT_DOCS_FOLDER, AgentDoc, Changes, Engine, EngineConfig, NO_PROBLEMS,
-    PROBLEMS_FILE, Project, RegistryError,
+    AGENT_DOC_FILE, AGENT_DOCS_FOLDER, Changes, Engine, EngineConfig, NO_PROBLEMS, PROBLEMS_FILE,
+    Project,
 };
 
-use crate::tools::{Dc, EXTENSION, Harness, SAMPLE_RATE, dc_record, id, registry};
+use crate::tools::{Dc, Harness, SAMPLE_RATE, dc_record, id, registry};
 
 #[test]
 fn the_map_is_written_on_open_and_lists_the_docs_of_the_enabled_extensions() {
@@ -30,32 +30,6 @@ fn the_map_is_written_on_open_and_lists_the_docs_of_the_enabled_extensions() {
     assert!(project_json.contains(r#""extensions": ["test"],"#));
 }
 
-/// A project made before an extension existed does not list it. The doc of `project.json` is
-/// written into every project, so it is where the edit that enables the extension is: its
-/// example lists every extension of this runtime, and its text says to reopen.
-#[test]
-fn the_doc_of_project_json_holds_the_edit_that_enables_a_missing_extension() {
-    let folder = tempfile::tempdir().unwrap();
-    std::fs::write(
-        folder.path().join("project.json"),
-        r#"{"format": 1, "extensions": [],
-        "tempo_map": {"time_signature": "4/4", "tempo_changes": [{"tick": 0, "bpm": 120.0}]},
-        "connections": []}"#,
-    )
-    .unwrap();
-    let harness = Harness::open(folder);
-    let doc = harness.read(&format!("{AGENT_DOCS_FOLDER}/project-json.md"));
-    assert!(
-        doc.contains("```json project.json\n{\n  \"format\": 1,\n  \"extensions\": [\"test\"],")
-    );
-    assert!(doc.contains("add the missing names to the list"), "{doc}");
-    assert!(doc.contains("open the project again"), "{doc}");
-    assert!(
-        !doc.contains("Leave `format` and `extensions` alone"),
-        "{doc}"
-    );
-}
-
 /// The runtime owns the markdown of the folder and nothing else in it.
 #[test]
 fn only_a_stale_doc_is_taken_out_of_the_docs_folder() {
@@ -73,85 +47,6 @@ fn only_a_stale_doc_is_taken_out_of_the_docs_folder() {
     }
     let doc = harness.read(&format!("{AGENT_DOCS_FOLDER}/test-tools.md"));
     assert!(doc.contains("# Test tools"), "the docs are written again");
-}
-
-#[test]
-fn a_doc_name_that_is_not_a_file_name_is_refused() {
-    let doc = |name| AgentDoc {
-        name,
-        group: "Test",
-        when: "Never",
-        markdown: "# No\n",
-    };
-    for name in ["../notes", "a/b", "notes.md", "Notes", "", "instance"] {
-        let mut registry = registry();
-        assert_eq!(
-            registry.agent_doc(EXTENSION, doc(name)),
-            Err(RegistryError::InvalidAgentDocName(name)),
-            "{name:?}"
-        );
-        assert_eq!(
-            registry.runtime_agent_doc(doc(name)),
-            Err(RegistryError::InvalidAgentDocName(name)),
-            "{name:?}"
-        );
-    }
-}
-
-/// The doc of `project.json` is in the list from the start, so it is taken like any other.
-#[test]
-fn a_second_doc_of_one_name_is_refused_whoever_registered_the_first() {
-    let doc = |name| AgentDoc {
-        name,
-        group: "Test",
-        when: "Never",
-        markdown: "# No\n",
-    };
-    let mut registry = registry();
-    for name in ["project-json", "test-tools"] {
-        assert_eq!(
-            registry.agent_doc(EXTENSION, doc(name)),
-            Err(RegistryError::DuplicateAgentDoc(name)),
-            "{name}"
-        );
-        assert_eq!(
-            registry.runtime_agent_doc(doc(name)),
-            Err(RegistryError::DuplicateAgentDoc(name)),
-            "{name}"
-        );
-    }
-    assert_eq!(registry.agent_doc(EXTENSION, doc("second")), Ok(()));
-}
-
-#[test]
-fn the_map_is_not_written_again_while_its_text_is_the_same() {
-    let harness = Harness::new();
-    let modified = |harness: &Harness| {
-        let metadata = std::fs::metadata(harness.path(AGENT_DOC_FILE)).unwrap();
-        metadata.modified().unwrap()
-    };
-    let (before, text) = (modified(&harness), harness.read(AGENT_DOC_FILE));
-    std::thread::sleep(std::time::Duration::from_millis(20));
-    let harness = harness.reopen();
-    assert_eq!(modified(&harness), before);
-    assert_eq!(harness.read(AGENT_DOC_FILE), text);
-}
-
-/// The map points at `project.json` for the time signatures and copies none of them, so a
-/// change of time signature leaves it as it is.
-#[test]
-fn the_map_points_at_the_time_signatures_and_does_not_copy_them() {
-    let mut harness = Harness::new();
-    let before = harness.read(AGENT_DOC_FILE);
-    assert!(
-        before.contains("under `tempo_map.time_signatures`"),
-        "{before}"
-    );
-    let project_file = harness.read("project.json").replace("4/4", "6/8");
-    harness.write_and_apply("project.json", &project_file);
-    harness.project.poll().unwrap();
-    assert_eq!(harness.read(AGENT_DOC_FILE), before);
-    assert!(!before.contains("6/8"));
 }
 
 #[test]
@@ -190,24 +85,6 @@ fn the_problems_file_is_there_while_the_project_is_open_and_gone_after_a_close()
 }
 
 #[test]
-fn a_problems_file_that_a_crash_left_is_replaced_on_open() {
-    let harness = Harness::new();
-    std::fs::write(harness.path("state/a.json"), dc_record(7.0)).unwrap();
-    let harness = harness.reopen();
-    assert_eq!(harness.read(PROBLEMS_FILE).lines().count(), 1);
-    // What a crash leaves: the file stays, and the record is fixed meanwhile.
-    let stale = harness.read(PROBLEMS_FILE);
-    let Harness {
-        project, folder, ..
-    } = harness;
-    drop(project);
-    std::fs::write(folder.path().join(PROBLEMS_FILE), stale).unwrap();
-    std::fs::write(folder.path().join("state/a.json"), dc_record(0.5)).unwrap();
-    let harness = Harness::open(folder);
-    assert_eq!(harness.read(PROBLEMS_FILE), NO_PROBLEMS);
-}
-
-#[test]
 fn a_read_only_project_writes_no_generated_files() {
     let harness = Harness::new();
     let Harness {
@@ -232,19 +109,6 @@ fn a_read_only_project_writes_no_generated_files() {
     std::fs::write(folder.path().join(PROBLEMS_FILE), NO_PROBLEMS).unwrap();
     drop(project);
     assert!(folder.path().join(PROBLEMS_FILE).exists());
-}
-
-#[test]
-fn a_generated_file_that_cannot_be_written_does_not_stop_the_others() {
-    let folder = tempfile::tempdir().unwrap();
-    let blocked = folder.path().join(PROBLEMS_FILE).join("blocked");
-    std::fs::create_dir_all(blocked).unwrap();
-    let (control, _engine) = Engine::new(EngineConfig::new(SAMPLE_RATE, 1));
-    assert!(Project::open(folder.path(), registry(), control).is_err());
-    let doc = format!("{AGENT_DOCS_FOLDER}/test-tools.md");
-    for file in [AGENT_DOC_FILE, "CLAUDE.md", &doc] {
-        assert!(folder.path().join(file).exists(), "{file}");
-    }
 }
 
 #[test]

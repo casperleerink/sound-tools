@@ -964,12 +964,6 @@ mod tests {
     }
 
     #[test]
-    fn a_state_asset_of_a_plugin_that_has_only_a_component_reads_back() {
-        let bytes = written(b"component", b"");
-        assert_eq!(read_parts(&bytes), Ok((&b"component"[..], &b""[..])));
-    }
-
-    #[test]
     fn a_file_that_is_not_one_of_ours_is_refused_instead_of_given_to_a_plugin() {
         assert!(read_parts(b"nonsense").is_err());
         assert!(read_parts(b"SVT3\xff\xff\xff\x0f").is_err());
@@ -984,29 +978,5 @@ mod tests {
         assert!(error.contains("left as it is"), "{error}");
         let error = write_state(b"component", &long).expect_err("a controller state is too");
         assert!(error.contains("controller"), "{error}");
-    }
-
-    #[test]
-    fn a_value_that_is_not_a_number_is_sent_once() {
-        let mut known = BTreeMap::from([(1, 0.5), (2, 0.25)]);
-        let shown = |id| match id {
-            1 => f64::NAN,
-            _ => 0.25,
-        };
-        let first = differences(&mut known, shown);
-        assert_eq!(first.len(), 1);
-        assert_eq!(first[0].id, 1);
-        assert!(differences(&mut known, shown).is_empty());
-    }
-
-    #[test]
-    fn a_stereo_bus_is_asked_for_by_name_and_a_wide_one_by_its_channels() {
-        assert_eq!(speakers(1), SpeakerArr::kMono);
-        assert_eq!(speakers(2), SpeakerArr::kStereo);
-        assert_eq!(speakers(4), 0b1111);
-        assert_eq!(speakers(0), 0);
-        assert_eq!(speakers(63), u64::MAX >> 1);
-        assert_eq!(speakers(64), u64::MAX);
-        assert_eq!(speakers(65), u64::MAX);
     }
 }

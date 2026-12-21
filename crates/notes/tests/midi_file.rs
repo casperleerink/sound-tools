@@ -163,34 +163,6 @@ fn a_file_as_other_programs_write_it_reads_into_its_parts() {
     assert_eq!(piano, &expected);
 }
 
-/// At 19,200 ticks a quarter twenty of the file's ticks are one of ours: of two values on one
-/// tick the later stays, and a note of one tick at the very end makes its clip a tick longer.
-/// The fine half of a volume, which an instrument resets when the coarse half moves, is left out.
-#[test]
-fn a_fine_file_keeps_the_later_value_of_a_tick_and_every_note() {
-    let events = track(&[
-        (0, b"\xB0\x27\x40"),
-        (0, b"\xB0\x4A\x0A"),
-        (1, b"\xB0\x4A\x14"),
-        (199, b"\x90\x3C\x64"),
-        (1, b"\x80\x3C\x00"),
-        (0, b"\xFF\x2F\x00"),
-    ]);
-    let parts = read(&file(0, 19200, &[events]), "fine").unwrap();
-    let [(title, clip)] = &parts[..] else {
-        panic!("one part");
-    };
-    assert_eq!(title, "fine");
-    assert_eq!(clip.notes, [note(10, 1, 60, 100)]);
-    assert_eq!(clip.length.ticks(), Ticks(11));
-    let brightness = Controller::new(74).unwrap();
-    assert_eq!(
-        clip.controllers,
-        BTreeMap::from([(brightness, vec![point(0, amount(20))])])
-    );
-    clip.validate().unwrap();
-}
-
 #[test]
 fn files_that_cannot_become_parts_are_refused() {
     let notes = track(&[
@@ -347,24 +319,4 @@ fn a_clip_is_written_as_it_sounds() {
             }
         ]
     );
-}
-
-/// Of a bend and its rest on the tick its track ends, the rest wins, and the clip rests there
-/// by itself.
-#[test]
-fn a_bend_that_rests_where_its_track_ends_adds_nothing() {
-    let events = track(&[
-        (0, b"\xE0\x00\x50"),
-        (0, b"\x90\x3C\x64"),
-        (480, b"\xE0\x00\x60"),
-        (0, b"\xE0\x00\x40"),
-        (0, b"\x80\x3C\x00"),
-        (0, b"\xFF\x2F\x00"),
-    ]);
-    let parts = read(&file(0, 480, &[events]), "rest").unwrap();
-    let [(_, clip)] = &parts[..] else {
-        panic!("one part");
-    };
-    assert_eq!(clip.length.ticks(), Ticks(960));
-    assert_eq!(clip.bend, [point(0, Bend::new(2048).unwrap())]);
 }

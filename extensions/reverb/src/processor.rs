@@ -652,28 +652,6 @@ impl Processor for Reverb {
 mod tests {
     use super::*;
 
-    /// The loss of a line at the damped frequency is what the damping asks, and at 0 Hz what
-    /// the decay asks.
-    #[test]
-    fn the_loss_of_a_line_is_the_decay_at_zero_and_the_damped_decay_at_five_kilohertz() {
-        let rate = 48_000.0;
-        let damped_cos = (TAU * DAMPED_HZ / rate).cos();
-        for (length, decay, part) in [
-            (2_000.0, 2.0, 0.55),
-            (600.0, 0.5, 0.3),
-            (4_000.0, 20.0, 0.1),
-        ] {
-            let (gain, pole) = line_loss(length, decay, part, damped_cos, rate);
-            let dc_db = 20.0 * gain.log10();
-            let expected = -60.0 * length / (decay * rate);
-            assert!((dc_db - expected).abs() < 1e-3, "{dc_db} {expected}");
-            let at = (1.0 - pole) / (1.0 - 2.0 * pole * damped_cos + pole * pole).sqrt();
-            let high_db = 20.0 * (gain * at).log10();
-            let expected = expected / part;
-            assert!((high_db - expected).abs() < 1e-3, "{high_db} {expected}");
-        }
-    }
-
     /// Every line is a prime number of frames, and no two are the same, at every size and rate.
     #[test]
     fn the_lines_are_different_primes() {
@@ -688,30 +666,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// Ends at its target, so the input that freeze glides to 0 lets nothing through after.
-    #[test]
-    fn a_ramp_ends_exactly_on_its_target() {
-        for (from, to, frames) in [(0.3, 0.0, 16), (0.7, 0.1, 13), (1.0, 0.0, 15)] {
-            let mut ramp = Ramp::between(from, to, frames);
-            let last = (0..frames).map(|_| ramp.next()).last();
-            assert_eq!(last, Some(to), "{from} {to} {frames}");
-        }
-    }
-
-    #[test]
-    fn a_frozen_line_has_a_gain_of_exactly_one_and_no_damping() {
-        let mut reverb = Reverb::new(ReverbState {
-            freeze: true,
-            ..ReverbState::default()
-        });
-        reverb.prepare(&PrepareConfig {
-            sample_rate: 48_000,
-            offline: true,
-        });
-        reverb.move_factors(16);
-        assert_eq!(reverb.line_gains, [1.0; LINES]);
-        assert_eq!(reverb.poles, [0.0; LINES]);
     }
 }

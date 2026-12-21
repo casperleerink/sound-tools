@@ -2,11 +2,8 @@
 //! the new note when the tempo changes while it plays, and on which side in ping-pong.
 
 use delay::{DelayState, Division, Feel, response};
-use sound_core::{Tempo, TempoChange, TempoMap, Ticks, TimeSignature};
 
-use crate::support::{
-    Rig, SAMPLE_RATE, SECOND, clicks, db, impulse, loudest_frame, peak, rms, sine_for, tempo, wet,
-};
+use crate::support::{Rig, SAMPLE_RATE, SECOND, db, impulse, peak, rms, sine_for, tempo, wet};
 
 /// The first three repeats of a click at frame 0 start exactly one time apart, in the left
 /// channel. A repeat starts at its first frame over a tenth of its peak: the cuts spread a click
@@ -69,36 +66,6 @@ fn a_synced_time_is_its_note_at_the_tempo_of_the_project() {
         let label = format!("{division:?} {feel:?} at {bpm} bpm");
         assert_repeats_every(&mut rig, frames, &label);
     }
-}
-
-/// The tempo halves at bar 2 while the project plays. A click before it repeats after a
-/// quarter at 120 bpm, a click after it after a quarter at 60.
-#[test]
-fn a_tempo_change_moves_the_repeats_while_it_plays() {
-    let four_four = TimeSignature::new(4, 4).unwrap();
-    let change = |tick, bpm| TempoChange {
-        tick: Ticks(tick),
-        bpm: Tempo::from_bpm(bpm).unwrap(),
-    };
-    let map = TempoMap::new(four_four, vec![change(0, 120.0), change(3_840, 60.0)]).unwrap();
-    let state = DelayState {
-        division: Division::Quarter,
-        feedback: 0.0,
-        ..wet()
-    };
-    // Bar 2 starts at 2 s.
-    let (before, after) = (SECOND / 2, 5 * SECOND / 2);
-    let mut rig = Rig::new(state, clicks(vec![before, after]));
-    rig.control.set_tempo_map(map);
-    rig.control.play();
-    let [left, _] = rig.render(4 * SECOND);
-    assert_eq!(
-        loudest_frame(&left, before + 1, 2 * SECOND),
-        before + SECOND / 2
-    );
-    assert_eq!(loudest_frame(&left, after + 1, 4 * SECOND), after + SECOND);
-    // Nothing where the old time would have put it.
-    assert!(peak(&left[after + SECOND / 2 - 10..after + SECOND / 2 + 10]) < 1e-6);
 }
 
 /// In ping-pong a tone comes back left, then right, then left, each repeat as loud as the

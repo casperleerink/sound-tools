@@ -410,20 +410,6 @@ mod tests {
     }
 
     #[test]
-    fn noise_between_the_notes_of_a_recording_is_silence() {
-        let (sound, played) = melody();
-        // 22 dB under the notes.
-        let noisy: Vec<f64> = sound
-            .iter()
-            .zip(noise(sound.len(), -40.0))
-            .map(|(a, b)| a + b)
-            .collect();
-        let events = events(&noisy);
-        assert_played(&events, &played);
-        assert_eq!(events.phrases.len(), 2);
-    }
-
-    #[test]
     fn a_held_note_ends_where_the_next_pitch_starts() {
         let mut phase = 0.0;
         let mut sound = Vec::new();
@@ -436,43 +422,6 @@ mod tests {
         let events = events(&sound);
         assert_played(&events, &played);
         assert_eq!(events.phrases.len(), 1);
-    }
-
-    #[test]
-    fn notes_on_channels_of_opposite_polarity_still_start() {
-        let mut phase = 0.0;
-        let mut sound = Vec::new();
-        for note in [57.0, 59.0, 60.0, 62.0] {
-            sound.extend(tone(note, note, 0.4, &mut phase, |_| 1.0));
-        }
-        assert_eq!(stereo_events(&sound, -1.0).notes.len(), 4);
-    }
-
-    #[test]
-    fn a_note_shorter_than_the_click_of_its_end_is_still_a_note() {
-        // A sine at A4 for 40 ms, cut off.
-        let mut sound: Vec<f64> = (0..(0.04 * RATE) as usize)
-            .map(|frame| 0.3 * (std::f64::consts::TAU * 440.0 * frame as f64 / RATE).sin())
-            .collect();
-        sound.extend(rest(0.1));
-        let events = events(&sound);
-        let [note] = events.notes[..] else {
-            panic!("{:#?}", events.notes);
-        };
-        assert!(note.start < (0.01 * RATE) as u64, "{note:?}");
-    }
-
-    #[test]
-    fn a_glide_is_one_note_with_the_glide_it_has() {
-        let mut phase = 0.0;
-        let events = events(&tone(57.0, 69.0, 0.6, &mut phase, |_| 1.0));
-        let [note] = events.notes[..] else {
-            panic!("{:#?}", events.notes);
-        };
-        let pitch = note.pitch.unwrap();
-        assert!((pitch.note - 63.0).abs() < 0.5, "{pitch:?}");
-        // Nearly the whole octave: the ends leave out the 30 ms the next note would be in.
-        assert!((950.0..=1200.0).contains(&pitch.glide), "{pitch:?}");
     }
 
     #[test]

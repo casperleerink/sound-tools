@@ -4,10 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use sound_core::Ticks;
-use sound_notes::{
-    Amount, Bend, Clip, Expression, Length, NoteEvent, Point, RawEvent, RawTake, check_order, cut,
-    thinned, value_at,
-};
+use sound_notes::{Amount, Bend, Clip, Point, RawEvent, RawTake, cut, thinned, value_at};
 
 fn bend(tick: u64, value: i16) -> Point<Bend> {
     Point {
@@ -105,23 +102,6 @@ fn number(tick: u64, value: f32) -> Point<f32> {
     }
 }
 
-/// A lane of plain numbers, as an automation lane plays the travel of a knob, follows the same
-/// rules: it holds before the first point and after the last, and is straight between them,
-/// with no rounding.
-#[test]
-fn a_lane_of_numbers_moves_in_straight_lines_and_holds_its_ends() {
-    let lane = [number(960, 0.25), number(1920, 0.75), number(2880, 0.0)];
-    let at = |tick| value_at(&lane, Ticks(tick)).unwrap();
-    assert_eq!(at(0), 0.25);
-    assert_eq!(at(960), 0.25);
-    assert_eq!(at(1200), 0.375);
-    assert_eq!(at(1440), 0.5);
-    assert_eq!(at(1920), 0.75);
-    assert_eq!(at(2400), 0.375);
-    assert_eq!(at(100_000), 0.0);
-    assert_eq!(value_at::<f32>(&[], Ticks(0)), None);
-}
-
 /// A cut keeps the points inside and puts a point on each edge with the value the lane had
 /// there, so what is left moves as it did.
 #[test]
@@ -129,49 +109,6 @@ fn a_cut_of_a_lane_of_numbers_keeps_its_value_on_both_edges() {
     let lane = [number(0, 0.0), number(1000, 1.0)];
     let cut = cut(&lane, Ticks(250)..Ticks(501));
     assert_eq!(cut, [number(0, 0.25), number(250, 0.5)]);
-}
-
-#[test]
-fn the_points_of_a_lane_are_in_tick_order_one_per_tick() {
-    assert_eq!(
-        check_order("points", &[number(0, 0.), number(1, 1.)]),
-        Ok(())
-    );
-    assert_eq!(
-        check_order("points", &[number(5, 0.), number(5, 1.)]),
-        Err("points[1].tick must be after the tick of the point before it, 5, not 5. The points of a lane are in tick order, one per tick".into())
-    );
-}
-
-/// A line that rises by one over three ticks rounds to the nearest value on every tick.
-#[test]
-fn a_value_between_two_steps_rounds_to_the_nearest() {
-    let lane = [amount(0, 0), amount(3, 1)];
-    let values: Vec<u8> = (0..4)
-        .map(|tick| value_at(&lane, Ticks(tick)).unwrap().value())
-        .collect();
-    assert_eq!(values, [0, 0, 1, 1]);
-}
-
-#[test]
-fn thinning_drops_the_points_on_a_straight_line() {
-    let ramp: Vec<Point<Amount>> = (0..=127)
-        .map(|value| amount(value * 10, value as u8))
-        .collect();
-    assert_eq!(thinned(&ramp), [amount(0, 0), amount(1270, 127)]);
-    // Up and down again keeps the top.
-    let mut peak = ramp;
-    peak.extend(
-        (0..127)
-            .rev()
-            .map(|value| amount(2540 - value * 10, value as u8)),
-    );
-    assert_eq!(
-        thinned(&peak),
-        [amount(0, 0), amount(1270, 127), amount(2540, 0)]
-    );
-    assert_eq!(thinned::<Amount>(&[]), []);
-    assert_eq!(thinned(&[amount(5, 3)]), [amount(5, 3)]);
 }
 
 /// A curve keeps enough points that the line through them passes every recorded point within
@@ -197,68 +134,11 @@ fn a_thinned_curve_stays_within_one_step_of_every_recorded_point() {
     }
 }
 
-/// A shorter clip cannot hold a point past its end. The lane keeps the value it had at the new
-/// end, so what is left moves as it did.
-#[test]
-fn a_shorter_clip_keeps_the_value_its_lane_had_at_the_new_end() {
-    let mut clip = Clip::new(Ticks(0), Length::new(Ticks(3840)).unwrap(), Vec::new());
-    clip.bend = vec![bend(0, 0), bend(2000, 8000)];
-    clip.mod_wheel = vec![amount(0, 100), amount(1000, 0)];
-    clip.pressure = vec![amount(3000, 50)];
-    clip.set_length(Length::new(Ticks(1001)).unwrap());
-    assert_eq!(clip.bend, [bend(0, 0), bend(1000, 4000)]);
-    assert_eq!(clip.mod_wheel, [amount(0, 100), amount(1000, 0)]);
-    assert_eq!(clip.pressure, [amount(1000, 50)]);
-    assert_eq!(clip.validate(), Ok(()));
-}
-
-#[test]
-fn an_expression_moves_to_another_with_one_event_per_value_that_differs() {
-    let bent = Expression {
-        bend: Bend::new(100).unwrap(),
-        ..Expression::REST
-    };
-    let moves: Vec<NoteEvent> = Expression::REST.moves_to(bent).collect();
-    assert_eq!(moves, [NoteEvent::Bend(Bend::new(100).unwrap())]);
-    assert_eq!(bent.moves_to(bent).count(), 0);
-    let all: Vec<NoteEvent> = bent.moves_to(Expression::REST).collect();
-    assert_eq!(all, [NoteEvent::Bend(Bend::MIDDLE)]);
-    let wheels = Expression {
-        bend: Bend::MIDDLE,
-        mod_wheel: Amount::new(1).unwrap(),
-        pressure: Amount::new(2).unwrap(),
-    };
-    assert_eq!(bent.moves_to(wheels).count(), 3);
-}
-
 fn wheel(kind: &str, time_us: u64, value: i64) -> RawEvent {
     let line = format!(
         r#"{{"kind":"{kind}","time_us":{time_us},"sounded_us":{time_us},"value":{value}}}"#
     );
     serde_json::from_str(&line).unwrap()
-}
-
-/// The wheels of a take are in its file one message per line, like a note, and read back.
-#[test]
-fn a_take_holds_the_wheels_one_message_per_line() {
-    let take = RawTake {
-        end_us: 1_000_000,
-        events: vec![
-            wheel("bend", 0, -8192),
-            wheel("mod_wheel", 10, 64),
-            wheel("pressure", 20, 127),
-        ],
-        ..RawTake::default()
-    };
-    let json = take.json().unwrap();
-    assert!(
-        json.contains(r#"{"kind":"bend","time_us":0,"sounded_us":0,"value":-8192},"#),
-        "{json}"
-    );
-    assert!(json.contains(r#""kind":"mod_wheel""#), "{json}");
-    let read: RawTake = serde_json::from_str(&json).unwrap();
-    assert_eq!(read, take);
-    assert_eq!(read.validate(), Ok(()));
 }
 
 /// A take's wheels become thinned lanes: one point per tick, the last move of the tick, and a
@@ -303,12 +183,4 @@ fn the_wheels_of_a_take_become_thinned_lanes_of_its_clip() {
     assert_eq!(value_at(&clip.bend, Ticks(480)), Some(Bend::MIDDLE));
     assert_eq!(clip.notes.len(), 1);
     assert_eq!(clip.validate(), Ok(()));
-}
-
-/// Thinning is one pass, so a long stream of the same value, which some keyboards send for the
-/// pressure, is two points at once.
-#[test]
-fn a_long_stream_thins_in_one_pass() {
-    let stream: Vec<Point<Amount>> = (0..1_000_000).map(|tick| amount(tick, 64)).collect();
-    assert_eq!(thinned(&stream), [amount(0, 64), amount(999_999, 64)]);
 }

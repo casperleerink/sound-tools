@@ -32,29 +32,14 @@ pub(crate) fn sine(hz: f64, amplitude: f32) -> Signal {
     sine_for(hz, amplitude, usize::MAX, SAMPLE_RATE)
 }
 
-/// The same noise for `frames` frames, then silence.
-pub(crate) fn burst(amplitude: f32, frames: usize) -> Signal {
-    let mut sound = noise(amplitude);
-    let mut played = 0_usize;
-    Box::new(move || {
-        played += 1;
-        if played <= frames { sound() } else { [0.0; 2] }
-    })
-}
-
-/// One frame of full scale at each of these frames, in the left channel, and silence between.
-pub(crate) fn clicks(at: Vec<usize>) -> Signal {
+/// One click at the first frame, in the left channel.
+pub(crate) fn impulse() -> Signal {
     let mut frame = 0_usize;
     Box::new(move || {
-        let click = at.contains(&frame);
+        let click = frame == 0;
         frame += 1;
         [if click { 1.0 } else { 0.0 }, 0.0]
     })
-}
-
-/// One click at the first frame.
-pub(crate) fn impulse() -> Signal {
-    clicks(vec![0])
 }
 
 /// A tempo map of one tempo in 4/4.
@@ -123,21 +108,4 @@ pub(crate) fn wet() -> DelayState {
         mix: 1.0,
         ..DelayState::default()
     }
-}
-
-/// The frame of the loudest sample in `from..to`.
-pub(crate) fn loudest_frame(samples: &[f32], from: usize, to: usize) -> usize {
-    let window = &samples[from..to];
-    let (index, _) =
-        window
-            .iter()
-            .enumerate()
-            .fold((0, 0.0_f32), |(best, level), (index, sample)| {
-                if sample.abs() > level {
-                    (index, sample.abs())
-                } else {
-                    (best, level)
-                }
-            });
-    from + index
 }

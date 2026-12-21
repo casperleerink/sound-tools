@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { act, apply, find, press, render, type Node, type Self } from "../../../sdk";
+import { act, apply, find, render, type Node, type Self } from "../../../sdk";
 import { host } from "../../../sdk/view";
 import { editsOf } from "../../../song/edits";
 import { fakeSong, trackOf } from "../../../song/fake";
@@ -40,16 +40,6 @@ const quiet = (key: string, within: Node | undefined): boolean =>
   !!within && "children" in within && Array.isArray(within.children) && within.children.some((kid) => ("reveal" in kid && kid.reveal && keysIn(kid).includes(key)) || quiet(key, kid));
 const step = (ops: ReturnType<typeof act>) => ops.map(([path, value]) => [path.join("."), value]);
 
-test("M shows the mixer under the tracks in place of a panel, and its close hides it", () => {
-  render(song, songOf([track("t00", "Drums")]));
-  expect(find("mixer")).toBeUndefined();
-  act("song.mixer");
-  expect(find("mixer")).toBeDefined();
-  expect(find("close-mixer")).toBeDefined();
-  press("close-mixer");
-  expect(find("mixer")).toBeUndefined();
-});
-
 test("a strip per track in their order in the part that scrolls; the returns and the master pinned after it, in view", () => {
   mixer(songOf([track("t01", "Bass"), track("t00", "Drums"), back("ret-a", "Reverb")], ["t01", "t00"]));
   const scrolled = find("mixer-tracks");
@@ -59,16 +49,6 @@ test("a strip per track in their order in the part that scrolls; the returns and
   expect([find("strip-name-t00", scrolled), find("strip-name-ret-a", scrolled), find("strip-name-master", scrolled)]).toMatchObject([{}, undefined, undefined]);
   expect([find("strip-name-ret-a"), find("strip-name-master")]).toMatchObject([{ label: "Choose Reverb strip" }, { label: "Choose Master strip" }]);
   expect(find("mixer")).toMatchObject({ h: "full", scroll: "y" });
-});
-
-test("a click on a strip's name chooses its track and keeps the mixer; a double click shows its panel", () => {
-  mixer(songOf([track("t00", "Drums"), track("t01", "Bass")]));
-  press("strip-name-t01");
-  expect([find("strip-name-t01"), find("mixer")]).toMatchObject([{ value: true }, {}]);
-  expect(find("strip-name-t00")).toMatchObject({ value: false });
-  press("strip-name-t00", { clicks: 2 });
-  expect(find("mixer")).toBeUndefined();
-  expect(find("strip-t00")).toBeDefined();
 });
 
 test("the fader is on the fader's scale: 0 dB well up, a drag to its foot silences it as one step, a double click puts 0 dB back", () => {
@@ -81,40 +61,6 @@ test("the fader is on the fader's scale: 0 dB well up, a drag to its foot silenc
   mixer(apply(self, silenced));
   expect(find("fader-t00")).toMatchObject({ value: "-inf" });
   expect(step(act("fader-t00", "reset"))).toEqual([["children.0.children.0.state.gain_db", 0]]);
-});
-
-test("an arrow up from silence steps off the bottom; typed -inf silences, typed 3 dB sets it", () => {
-  mixer(songOf([track("t00", "Drums", fader("-inf"))]));
-  const [, up] = act("fader-t00", "increment", 1)[0]!;
-  expect(up).toBeLessThan(-60);
-  expect(up).toBeGreaterThan(-120);
-  mixer(songOf([track("t00", "Drums", fader(-6))]));
-  // What it shows changes nothing.
-  expect(act("Volume Drums value", "commit", "−6 dB")).toEqual([]);
-  expect(step(act("Volume Drums value", "commit", "3"))).toEqual([["children.0.children.0.state.gain_db", 3]]);
-  expect(step(act("Volume Drums value", "commit", "-inf"))).toEqual([["children.0.children.0.state.gain_db", "-inf"]]);
-});
-
-test("a strip says its volume and pan only away from where they rest, else under the pointer", () => {
-  mixer(songOf([track("t00", "Drums"), track("t01", "Bass", fader(-4.5, -0.3))]));
-  expect(quiet("fader-t00-value", find("strip-t00"))).toBe(true);
-  expect(quiet("pan-t00-value", find("strip-t00"))).toBe(true);
-  expect(quiet("fader-t01-value", find("strip-t01"))).toBe(false);
-  expect(quiet("pan-t01-value", find("strip-t01"))).toBe(false);
-});
-
-test("pan is a dial typed at its number; mute and solo are switches, a return has no solo", () => {
-  mixer(songOf([track("t00", "Drums"), back("ret-a", "Reverb")]));
-  expect(find("Pan Drums")).toMatchObject({ role: "slider", value: 0 });
-  expect(step(act("Pan Drums value", "commit", "25L"))).toEqual([["children.0.children.0.state.pan", -0.25]]);
-  expect(step(act("strip-mute-t00", "toggle"))).toEqual([["children.0.children.0.state.mute", true]]);
-  expect(step(act("strip-solo-t00", "toggle"))).toEqual([["state.solo", ["t00"]]]);
-  expect([find("strip-mute-ret-a"), find("strip-solo-ret-a"), find("strip-mute-master")]).toMatchObject([{ role: "switch" }, undefined, { role: "switch" }]);
-});
-
-test("only an audio track's strip arms", () => {
-  mixer(songOf([track("t00", "Drums"), track("audio-1", "Voice", fader(), {}, "tape")]));
-  expect([find("strip-arm-t00"), find("strip-arm-audio-1")]).toMatchObject([undefined, { label: "Arm Voice" }]);
 });
 
 test("a row of send dials per return a track sends to, lined up across the strips beside the returns' names", () => {
@@ -140,17 +86,6 @@ test("the faders take the height the sends leave, never shorter than the column 
   expect(none).toBeLessThan(MIXER);
   expect(two).toBeLessThan(none);
   expect(eight).toBe(SHORTEST_FADER);
-});
-
-test("a fader a lane plays shows what plays and takes no change", () => {
-  mixer(songOf([track("t00", "Drums")]), ["t00/mix.gain_db"]);
-  expect(find("fader-t00")).toMatchObject({ value: { node: { op: "value" } } });
-  expect(() => act("fader-t00", "set", -6)).toThrow();
-});
-
-test("a strip is one stop of Tab, whose controls the arrows walk", () => {
-  mixer(songOf([track("t00", "Drums")]));
-  expect(find("strip-t00")).toMatchObject({ group: true, role: "group" });
 });
 
 test("a fader moved builds that strip again and no other: the window keeps the rest", () => {

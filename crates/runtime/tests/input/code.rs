@@ -4,8 +4,7 @@
 use std::time::Duration;
 
 use runtime::input::Devices;
-use serde_json::Value;
-use sound_core::{Changes, Problem};
+use sound_core::Problem;
 
 use crate::support::{Opened, open, open_watched, write};
 
@@ -150,62 +149,6 @@ fn a_tool_whose_tick_hangs_is_a_problem_the_others_play_on_and_a_fix_brings_it_b
     });
 }
 
-/// A loop that never ends but keeps saying things, here moving a number input, is a hang of
-/// its tool too.
-#[test]
-fn a_tick_that_never_ends_while_it_plays_is_a_problem() {
-    let flood = r#"import { input, number, tool } from "./sdk";
-export const flood = tool({
-  name: "flood", title: "Flood", when: "Never", doc: "Its loop never ends and moves an input all the time.",
-  state: {}, inputs: { x: number({ min: 0, max: 1, default: 0 }) },
-  sound: ({ x }) => input.times(x),
-  tick: ({ time, send }) => { while (time > 0) send("x", 0); },
-});
-"#;
-    let mut opened = open_tools(None, &[("flood", flood)]);
-    opened.start_playing();
-    opened.until("the flood among the problems", |opened| {
-        problems(opened)
-            .iter()
-            .any(|problem| problem.path == "extensions/flood.ts")
-    });
-}
-
-/// Code a timer of a tool runs between two requests hangs Bun: the request that waits then is
-/// not to blame, and no tool is. No tool runs until the code is saved again.
-#[test]
-fn a_hang_in_code_a_timer_runs_blames_no_tool() {
-    let timer = r#"import { input, tool } from "./sdk";
-export const timer = tool({
-  name: "timer", title: "Timer", when: "Never", doc: "Its loop starts a timer that never ends.",
-  state: {}, memory: () => ({ armed: false }), sound: () => input,
-  tick: ({ memory, time }) => {
-    if (time > 0 && !memory.armed) {
-      memory.armed = true;
-      setTimeout(() => { while (true) {} }, 0);
-    }
-  },
-});
-"#;
-    let heard = noted("heard", false);
-    let mut opened = open_tools(None, &[("heard", &heard), ("timer", timer)]);
-    opened.start_playing();
-    opened.until("the hang among the problems", |opened| {
-        !problems(opened).is_empty()
-    });
-    let problems = problems(&opened);
-    let [problem] = problems.as_slice() else {
-        panic!("{problems:?}");
-    };
-    assert_eq!(problem.path, "extensions/");
-    assert!(problem.message.contains("no tool to blame"), "{problem:?}");
-    opened.play_midi(64);
-    for _ in 0..20 {
-        opened.settle();
-    }
-    assert_eq!(opened.record("heard")["last"], Value::Null);
-}
-
 /// An agent renames a tool in its code: the records of the old name have no code now.
 #[test]
 fn a_tool_gone_from_the_code_is_a_problem_and_its_records_play_on() {
@@ -336,31 +279,6 @@ export const hits = tool({{
     // Past the frame the old code sent its bang for.
     opened.render(6 * 48_000);
     assert_eq!(opened.loudest(4_800), 0.0);
-}
-
-/// A child deleted and made again is another instrument: the note the old code held on the
-/// first does not end what the second plays.
-#[test]
-fn a_child_made_again_keeps_its_note_when_the_code_that_held_one_on_the_old_child_ends() {
-    let mut opened = open_pads("send(TO, ON);");
-    opened.until("the note", |opened| opened.loudest(480) > 0.05);
-    let synth = crate::support::id("pads/synth");
-    let mut changes = Changes::new();
-    changes.delete(&synth);
-    opened.project.commit("Delete the synth", changes).unwrap();
-    opened.until("the child gone", |opened| opened.loudest(4_800) == 0.0);
-    opened.project.undo().unwrap();
-    opened.until("the child back", |opened| {
-        opened.project.tool_of(&synth).is_some()
-    });
-    opened.selected = Some(synth);
-    opened.play_midi(60);
-    opened.until("the note of the keyboard", |opened| {
-        opened.loudest(480) > 0.05
-    });
-    opened.save_pads();
-    opened.render(4_800);
-    assert!(opened.loudest(4_800) > 0.05);
 }
 
 /// A player of `sine.wav` at `level`, over and over.

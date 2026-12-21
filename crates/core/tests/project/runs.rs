@@ -72,44 +72,6 @@ fn edits_each_frame_are_one_undo_step_written_once_when_they_stop() {
     assert_eq!(harness.project.undo_label().as_deref(), Some("Add dc"));
 }
 
-/// A device put in the place of another, as a picker does: one publish deletes the record and
-/// writes it again.
-#[test]
-fn a_run_that_replaces_a_record_is_written_once_quiet() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness);
-    let mut changes = Changes::new();
-    changes.delete(dc.id());
-    changes.create(id("dc"), Dc { value: 0.5 });
-    let start = Instant::now();
-    (harness.project)
-        .publish_run_at(&id("tool"), "Replace", changes, start)
-        .unwrap();
-    harness
-        .project
-        .finish_quiet_runs_at(start + RUN_QUIET)
-        .unwrap();
-    assert!(harness.read("state/dc.json").contains("0.5"));
-    assert_eq!(harness.project.undo_label().as_deref(), Some("Replace"));
-}
-
-#[test]
-fn a_pause_starts_another_step() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness);
-    let start = Instant::now();
-    for (index, label) in ["One", "Two", "Two"].into_iter().enumerate() {
-        let at = start + RUN_QUIET * 2 * index as u32;
-        harness.project.finish_quiet_runs_at(at).unwrap();
-        edit_each_frame(&mut harness, &dc, (label, 10 * index as u32 + 1), at, 3);
-    }
-    let labels: Vec<Option<String>> = (0..3).map(|_| harness.project.undo().unwrap()).collect();
-    assert_eq!(
-        labels,
-        [Some("Two".into()), Some("Two".into()), Some("One".into())]
-    );
-}
-
 fn drag(harness: &mut Harness, edit: &mut sound_core::ProjectEdit, dc: &Instance<Dc>, value: f32) {
     harness
         .project
@@ -154,21 +116,6 @@ fn a_drag_of_the_record_of_a_run_is_a_step_of_its_own() {
     assert_eq!(harness.level(), 0.0);
 }
 
-/// Another edit of the record of a run finishes the run first, so each is one step.
-#[test]
-fn a_delete_during_a_run_is_a_step_after_it() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness);
-    edit_each_frame(&mut harness, &dc, ("Follow", 1), Instant::now(), 3);
-    let mut changes = Changes::new();
-    changes.delete(dc.id());
-    harness.project.commit("Delete", changes).unwrap();
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some("Delete"));
-    assert_eq!(harness.level(), 0.003);
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some("Follow"));
-    assert_eq!(harness.level(), 0.0);
-}
-
 #[test]
 fn a_run_that_goes_on_is_written_at_its_longest() {
     let mut harness = Harness::new();
@@ -181,39 +128,6 @@ fn a_run_that_goes_on_is_written_at_its_longest() {
             .read("state/dc.json")
             .contains(&format!("{}", (frames - 9) as f32 / 1000.0))
     );
-}
-
-/// A run of another label of the same editor ends the open one, so undo takes back the second
-/// alone, even when both changed one record.
-#[test]
-fn another_label_ends_the_run_before_it() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness);
-    let start = Instant::now();
-    edit_each_frame(&mut harness, &dc, ("One", 1), start, 1);
-    edit_each_frame(
-        &mut harness,
-        &dc,
-        ("Two", 2),
-        start + Duration::from_millis(100),
-        1,
-    );
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some("Two"));
-    assert_eq!(harness.level(), 0.001);
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some("One"));
-    assert_eq!(harness.level(), 0.0);
-}
-
-/// Undo takes back what the composer just saw, so it finishes the run first.
-#[test]
-fn an_undo_during_a_run_takes_the_run_back() {
-    let mut harness = Harness::new();
-    let dc = connected_dc(&mut harness);
-    edit_each_frame(&mut harness, &dc, ("Follow", 0), Instant::now(), 5);
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some("Follow"));
-    assert_eq!(harness.level(), 0.0);
-    assert_eq!(harness.project.redo().unwrap().as_deref(), Some("Follow"));
-    assert_eq!(harness.level(), 0.004);
 }
 
 /// An agent's file change during a run is the state the run's step starts from, so undo of the

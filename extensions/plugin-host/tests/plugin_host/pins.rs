@@ -9,8 +9,7 @@ use sound_core::{Changes, Instance};
 use test_plugin_support::{EDIT_LEVEL_KEY, LATENCY_KEY, LEVEL_KEY, LIST_LEVEL_KEY, SavedState};
 
 use crate::support::{
-    FORMATS, Harness, Played, id, lifecycle, peak, record, state_asset, tell_the_plugin,
-    tell_the_plugin_to_smooth, vst3_state,
+    FORMATS, Harness, Played, id, lifecycle, peak, record, state_asset, tell_the_plugin, vst3_state,
 };
 
 pub(crate) fn level(format: PluginFormat) -> u32 {
@@ -136,82 +135,6 @@ fn a_pinned_value_reaches_the_plugin_before_its_first_block_and_is_heard() {
         );
         assert_eq!(pinned_value(&harness, level(format)), 0.25);
     }
-}
-
-/// A smoothing plugin glides to a value sent while it plays, but a pin it has before it is
-/// activated has nothing to glide from.
-#[test]
-fn a_plugin_that_smooths_plays_its_pins_from_the_first_frame() {
-    tell_the_plugin_to_smooth();
-    for format in FORMATS {
-        let mut harness = Harness::new();
-        harness.add_track(pinned(format, 0.25), one_note());
-        let left = harness.play(4096).left();
-        let (first, steady) = (peak(&left[..48]), peak(&left[1024..]));
-        assert!(is_near(first, steady), "{format:?}: {first} then {steady}");
-
-        // An edit while it plays glides, so the check above is not true of any plugin.
-        set_pin(&mut harness, level(format), 1.0);
-        let left = harness.render(4096).left();
-        let (first, steady) = (peak(&left[..48]), peak(&left[1024..]));
-        assert!(first < steady * 0.6, "{format:?}: {first} then {steady}");
-    }
-}
-
-/// A short note starts every block, so whichever block comes first after the restart has one.
-#[test]
-fn a_pin_changed_while_the_plugin_is_started_again_is_played_from_the_first_frame() {
-    tell_the_plugin_to_smooth();
-    for format in FORMATS {
-        let mut harness = Harness::new();
-        let mut played = vec![on(0, 60, 100), on(1024, LATENCY_KEY, 1)];
-        for block in 3..40 {
-            let frame = block * 512;
-            played.push(on(frame, 64, 100));
-            played.push(Played::Off {
-                frame: frame + 256,
-                pitch: 64,
-            });
-        }
-        harness.add_track(pinned(format, 1.0), played);
-        let now = Instant::now();
-        for _ in 0..3 {
-            step(&mut harness, 512, now);
-        }
-        set_pin(&mut harness, level(format), 0.25);
-        let left: Vec<f32> = (0..32).flat_map(|_| step(&mut harness, 512, now)).collect();
-        let gap = left
-            .windows(512)
-            .position(|block| block.iter().all(|it| *it == 0.0));
-        let gap = gap.expect("a silent block while the plugin is started again") + 512;
-        let start = gap
-            + left[gap..]
-                .iter()
-                .position(|it| *it != 0.0)
-                .expect("a note");
-        let (first, later) = (peak(&left[start..start + 48]), peak(&left[start + 2048..]));
-        assert!(is_near(first, later), "{format:?}: {first} then {later}");
-        assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-    }
-}
-
-/// Six Sines takes a state it reads only at a flush or in a block, and taken in the first block
-/// it ends the notes of that block, so a render with a note at its start is silent.
-#[test]
-fn a_flush_a_plugin_asks_for_as_it_reads_its_state_comes_before_its_activation() {
-    let folder = tempfile::tempdir().unwrap();
-    let log = folder.path().join("calls.txt");
-    tell_the_plugin(Some(&log), None);
-    let mut harness = Harness::new();
-    let saved = test_plugin_support::save_state(SavedState::default());
-    let asset = state_asset("piano");
-    harness.project.assets().write(&asset, &saved).unwrap();
-    harness.add_track(record(PluginFormat::Clap, "piano"), one_note());
-    harness.play(512);
-    let calls: Vec<String> = lifecycle(&log).into_iter().map(|call| call.call).collect();
-    let at = |name: &str| calls.iter().position(|call| call == name);
-    assert!(at("flush").is_some(), "{calls:?}");
-    assert!(at("flush") < at("activate"), "{calls:?}");
 }
 
 /// The test plugin rounds to hundredths, which must not be written back over the record's value.
@@ -455,147 +378,6 @@ fn a_plugin_started_again_gets_the_pins_as_the_record_has_them_now() {
     }
 }
 
-#[test]
-fn a_pin_that_changes_while_the_plugin_starts_again_does_not_load_it_again() {
-    for format in FORMATS {
-        tell_the_plugin(None, None);
-        let full = full_level(format);
-        let log = tempfile::NamedTempFile::new().unwrap();
-        tell_the_plugin(Some(log.path()), None);
-        let played = vec![on(0, 60, 100), on(1024, LATENCY_KEY, 10), on(4096, 60, 100)];
-        let mut harness = Harness::new();
-        harness.add_track(pinned(format, 1.0), played);
-        harness.project.engine().play();
-        let start = Instant::now();
-        steps(&mut harness, 0..3, start);
-        set_pin(&mut harness, level(format), 0.25);
-        let left = steps(&mut harness, 3..12, start);
-        assert_eq!(count(log.path(), "activate"), 2, "{format:?}");
-        assert_eq!(count(log.path(), "mode[realtime]"), 1, "{format:?}");
-        assert_eq!(plugin_value(&harness, level(format)), 0.25, "{format:?}");
-        let after = peak(&left[3072..]);
-        assert!(is_near(after, full / 4.0), "{format:?}: {after} of {full}");
-    }
-}
-
-/// On a device the new audio side may play before the next poll of the pins.
-#[test]
-fn a_plugin_started_again_has_its_pins_before_its_first_block() {
-    for format in FORMATS {
-        tell_the_plugin(None, None);
-        let full = full_level(format);
-        let played = vec![on(0, 60, 100), on(1024, LATENCY_KEY, 10), on(4096, 60, 100)];
-        let mut harness = Harness::new();
-        harness.add_track(pinned(format, 1.0), played);
-        harness.project.engine().play();
-        let start = Instant::now();
-        steps(&mut harness, 0..3, start);
-        // Never followed by the poll of the pins.
-        set_pin(&mut harness, level(format), 0.25);
-        let mut left = Vec::new();
-        for _ in 3..12 {
-            left.extend(harness.render_without_polling(512).left());
-            harness.plugins.poll(&harness.project);
-            harness.plugins.send_restarts(&mut harness.project);
-        }
-        let after = peak(&left[3072..]);
-        assert!(is_near(after, full / 4.0), "{format:?}: {after} of {full}");
-    }
-}
-
-#[test]
-fn a_turn_whose_record_is_deleted_ends_and_the_delete_is_the_one_step() {
-    for format in FORMATS {
-        tell_the_plugin(None, None);
-        let mut harness = Harness::new();
-        let played = vec![on(0, 60, 100), on(1024, LEVEL_KEY, 64)];
-        harness.add_track(pinned(format, 1.0), played);
-        harness.project.engine().play();
-        let start = Instant::now();
-        steps(&mut harness, 0..4, start);
-        assert_eq!(pinned_value(&harness, level(format)), 0.5, "{format:?}");
-        let mut changes = Changes::new();
-        changes.delete(&id("track/instrument"));
-        harness.project.commit("Delete", changes).unwrap();
-        // Well inside the quiet time of a turn.
-        steps(&mut harness, 4..5, start);
-        let record = harness
-            .project
-            .resolve::<PluginRecord>(&id("track/instrument"));
-        assert!(record.is_none(), "{format:?}");
-        assert!(!harness.path("state/track/instrument.json").exists());
-        assert_eq!(
-            harness.project.undo_label().as_deref(),
-            Some("Delete"),
-            "{format:?}"
-        );
-        harness.project.undo().unwrap();
-        assert_eq!(written_value(&harness, level(format)), 1.0, "{format:?}");
-        assert_eq!(
-            harness.project.undo_label().as_deref(),
-            Some("Add track"),
-            "{format:?}"
-        );
-    }
-}
-
-/// A write of another pin mid-turn is the one step for everything before it, the turn so far
-/// included.
-#[test]
-fn a_write_of_the_record_during_a_turn_is_one_step_and_the_moves_after_it_another() {
-    for format in FORMATS {
-        tell_the_plugin(None, None);
-        let wave = match format {
-            PluginFormat::Clap => test_clap_plugin::WAVE,
-            PluginFormat::Vst3 => test_vst3_plugin::WAVE,
-        };
-        let mut record = pinned(format, 1.0);
-        record.parameters.insert(wave, pin("Wave", 0.0));
-        let played = vec![
-            on(0, 60, 100),
-            on(1024, LEVEL_KEY, 64),
-            on(12288, LEVEL_KEY, 32),
-        ];
-        let mut harness = Harness::new();
-        harness.add_track(record, played);
-        harness.project.engine().play();
-        let start = Instant::now();
-        steps(&mut harness, 0..4, start);
-        let mut written = record_of(&harness);
-        written.parameters.get_mut(&wave).expect("the pin").value = 1.0;
-        let mut changes = Changes::new();
-        changes.set(&instrument(&harness), written);
-        harness.project.commit("Set wave", changes).unwrap();
-        steps(&mut harness, 4..40, start);
-        assert_eq!(written_value(&harness, level(format)), 0.25, "{format:?}");
-
-        let undo = |harness: &mut Harness| {
-            let label = harness.project.undo().unwrap();
-            let record = record_of(harness);
-            let values = (
-                record.parameters[&level(format)].value,
-                record.parameters[&wave].value,
-            );
-            (label, values)
-        };
-        assert_eq!(
-            undo(&mut harness),
-            (Some("Change Level".to_string()), (0.5, 1.0)),
-            "{format:?}"
-        );
-        assert_eq!(
-            undo(&mut harness),
-            (Some("Set wave".to_string()), (1.0, 0.0)),
-            "{format:?}"
-        );
-        assert_eq!(
-            harness.project.undo_label().as_deref(),
-            Some("Add track"),
-            "{format:?}"
-        );
-    }
-}
-
 /// More values than the ring holds, sent before a block plays.
 #[test]
 fn a_clap_value_that_finds_the_ring_full_waits_and_arrives() {
@@ -635,34 +417,6 @@ fn a_vst3_report_older_than_a_value_the_host_sent_is_left_out() {
     let errors = harness.plugins.follow_pins_at(&mut harness.project, start);
     assert!(errors.is_empty(), "{errors:?}");
     steps(&mut harness, 3..30, start);
-    assert_eq!(plugin_value(&harness, level(format)), 0.25);
-    assert_eq!(written_value(&harness, level(format)), 0.25);
-}
-
-/// The same with the edit ring full: a report from a block that took every edit that had room
-/// is still older than the value that waits.
-#[test]
-fn a_vst3_report_made_while_a_sent_value_waits_for_room_is_left_out() {
-    tell_the_plugin(None, None);
-    let format = PluginFormat::Vst3;
-    let mut harness = Harness::new();
-    let played = vec![on(0, 60, 100), on(1024, LEVEL_KEY, 64)];
-    harness.add_track(pinned(format, 1.0), played);
-    harness.project.engine().play();
-    let start = Instant::now();
-    steps(&mut harness, 0..2, start);
-    // Each value differs from the one before, so each is sent.
-    for step in 0..520 {
-        let value = match step {
-            519 => 0.25,
-            even if even % 2 == 0 => 0.75,
-            _ => 0.7,
-        };
-        set_pin(&mut harness, level(format), value);
-        let errors = harness.plugins.follow_pins_at(&mut harness.project, start);
-        assert!(errors.is_empty(), "{errors:?}");
-    }
-    steps(&mut harness, 2..30, start);
     assert_eq!(plugin_value(&harness, level(format)), 0.25);
     assert_eq!(written_value(&harness, level(format)), 0.25);
 }

@@ -113,10 +113,4 @@ impl Rig {
     pub(crate) fn update(&mut self, state: LimiterState) {
         self.control.update(self.limiter, state).unwrap();
     }
-
-    /// The latency the engine has from the limiter after one more frame.
-    pub(crate) fn latency(&mut self) -> u64 {
-        self.render(1);
-        self.control.poll().unwrap().latency
-    }
 }

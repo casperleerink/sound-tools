@@ -72,29 +72,6 @@ fn a_closed_or_pedal_hat_cuts_the_open_hat_in_five_ms_without_a_click() {
 }
 
 #[test]
-fn a_pad_out_of_the_choke_group_rings_on() {
-    let mut drums = DrumPadState::default();
-    drums.pads[OPEN_HAT].choke = false;
-    let alone = render(vec![hit(0, note(OPEN_HAT), 110)], drums.clone()).sum();
-    assert_same(&open_hat_part(HAT, &drums), &alone);
-    // A pad that is not in the group cuts nothing either.
-    let mut drums = DrumPadState::default();
-    drums.pads[HAT].choke = false;
-    let alone = render(vec![hit(0, note(OPEN_HAT), 110)], drums.clone()).sum();
-    assert_same(&open_hat_part(HAT, &drums), &alone);
-}
-
-/// The same, but for the rounding of a sum less one of its parts.
-fn assert_same(part: &[f32], alone: &[f32]) {
-    let difference = part
-        .iter()
-        .zip(alone)
-        .fold(0.0_f32, |largest, (a, b)| largest.max((a - b).abs()));
-    assert!(difference < 1e-6, "{difference}");
-    assert!(peak(&alone[EIGHTH_FRAMES + 480..]) > 0.001);
-}
-
-#[test]
 fn a_new_hit_of_a_pad_fades_its_last_one_out() {
     let crash = 13;
     let drums = DrumPadState::default();

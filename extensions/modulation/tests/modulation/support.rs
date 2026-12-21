@@ -2,7 +2,7 @@
 
 use modulation::{Modulation, ModulationState};
 use sound_core::{Connection, Engine, EngineConfig, EngineControl, Node};
-pub(crate) use sound_dsp::testing::{Signal, Source, db, noise, peak, rms, sine_at};
+pub(crate) use sound_dsp::testing::{Signal, Source, db, noise, rms, sine_at};
 
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
 pub(crate) const SECOND: usize = SAMPLE_RATE as usize;
@@ -10,15 +10,6 @@ pub(crate) const SECOND: usize = SAMPLE_RATE as usize;
 /// A sine of this frequency and amplitude in both channels, from phase 0.
 pub(crate) fn sine(hz: f64, amplitude: f32) -> Signal {
     sine_at(hz, amplitude, SAMPLE_RATE)
-}
-
-/// A signal for `frames` frames, then silence.
-pub(crate) fn for_frames(mut signal: Signal, frames: usize) -> Signal {
-    let mut played = 0_usize;
-    Box::new(move || {
-        played += 1;
-        if played <= frames { signal() } else { [0.0; 2] }
-    })
 }
 
 /// A source, a modulation and the device, rendering offline.
