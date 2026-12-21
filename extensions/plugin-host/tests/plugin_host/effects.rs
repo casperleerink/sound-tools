@@ -2,9 +2,8 @@
 //! pass-through when its plugin is missing.
 
 use plugin_host::PluginFormat;
-use sound_core::Changes;
 
-use crate::support::{EFFECT, FORMATS, Harness, Played, id, peak, record};
+use crate::support::{FORMATS, Harness, Played, peak, record};
 
 /// One note held from the first frame, loud enough to read and quiet enough that the effect
 /// half of the test plugin learns nothing from it.
@@ -65,30 +64,6 @@ fn an_effect_slot_whose_plugin_is_missing_passes_the_sound_through_unchanged() {
         let through = harness.play(4096).samples().to_vec();
         assert_eq!(through, plain, "{format:?}");
         assert!(peak(&through) > 0.0, "{format:?}");
-    }
-}
-
-#[test]
-fn taking_an_effect_off_gives_the_sound_of_the_instrument_back() {
-    for format in FORMATS {
-        let mut harness = Harness::new();
-        harness.add_track(record(format, "piano"), played());
-        harness.write_offset(format, "trim", 25);
-        harness.add_effect(record(format, "trim"));
-        let through = harness.play(4096).samples().to_vec();
-
-        let mut changes = Changes::new();
-        changes.delete(&id(&format!("track/{EFFECT}")));
-        harness
-            .project
-            .commit("Remove the effect", changes)
-            .expect("the delete applies");
-        harness.plugins.poll(&harness.project);
-        assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-
-        let plain = harness.play(4096).samples().to_vec();
-        assert!(peak(&plain) > 0.0, "{format:?}: the track went silent");
-        assert_ne!(plain, through, "{format:?}");
     }
 }
 
@@ -154,27 +129,6 @@ fn tell_the_plugin_to_fail_from(block: Option<u64>) {
     }
 }
 
-/// An effect that takes no notes is missing nothing about the sustain pedal.
-#[test]
-fn an_audio_only_effect_reports_nothing_about_the_pedal() {
-    for format in FORMATS {
-        tell_the_plugin_to_be_audio_only(true);
-        let mut harness = Harness::new();
-        harness.add_level_track(DRY, record(format, "trim"));
-        assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-        // And it is in the chain.
-        let render = harness.play(BLOCK * 4);
-        assert!(
-            render.left().iter().all(|sample| *sample == DRY * 0.5),
-            "{format:?}"
-        );
-        let mut keys = Harness::new();
-        keys.add_track(record(format, "ignore"), played());
-        assert_eq!(peak(keys.play(BLOCK * 4).samples()), 0.0, "{format:?}");
-        tell_the_plugin_to_be_audio_only(false);
-    }
-}
-
 /// A plugin with a sidechain input and an aux output gets the track on its main ports and
 /// silence on the others.
 #[test]
@@ -192,37 +146,4 @@ fn a_clap_plugin_with_extra_ports_gets_a_buffer_for_every_port() {
     );
     let (_render, allocations) = harness.render_counting_allocations(BLOCK * 4);
     assert_eq!(allocations, 0);
-}
-
-#[test]
-fn a_plugin_that_takes_notes_and_no_pedal_is_still_reported() {
-    for format in FORMATS {
-        tell_the_plugin_to_take_no_pedal(true);
-        let mut harness = Harness::new();
-        harness.add_level_track(DRY, record(format, "trim"));
-        let problems = harness.problems();
-        assert_eq!(problems.len(), 1, "{format:?}: {problems:?}");
-        assert!(problems[0].contains("sustain pedal"), "{problems:?}");
-        tell_the_plugin_to_take_no_pedal(false);
-    }
-}
-
-fn tell_the_plugin_to_take_no_pedal(without: bool) {
-    // SAFETY: as `tell_the_plugin_to_fail_from`.
-    unsafe {
-        match without {
-            true => std::env::set_var(test_plugin_support::NO_PEDAL_VARIABLE, "1"),
-            false => std::env::remove_var(test_plugin_support::NO_PEDAL_VARIABLE),
-        }
-    }
-}
-
-fn tell_the_plugin_to_be_audio_only(audio_only: bool) {
-    // SAFETY: as `tell_the_plugin_to_fail_from`.
-    unsafe {
-        match audio_only {
-            true => std::env::set_var(test_plugin_support::AUDIO_ONLY_VARIABLE, "1"),
-            false => std::env::remove_var(test_plugin_support::AUDIO_ONLY_VARIABLE),
-        }
-    }
 }

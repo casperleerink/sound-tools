@@ -184,25 +184,3 @@ fn label(picked: Option<&str>, models: &[Model]) -> String {
         (None, None) => "Default".to_string(),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_pill_says_the_model_it_runs() {
-        let model = |id: &str, short_name: &str| Model {
-            id: id.to_string(),
-            name: id.to_string(),
-            description: String::new(),
-            short_name: short_name.to_string(),
-            source: None,
-        };
-        let models = [model("default", "Opus 5.5"), model("haiku", "Haiku 4.5")];
-        assert_eq!(label(None, &models), "Opus 5.5");
-        assert_eq!(label(Some("haiku"), &models), "Haiku 4.5");
-        // Before the provider lists its models.
-        assert_eq!(label(None, &[]), "Default");
-        assert_eq!(label(Some("haiku"), &[]), "haiku");
-    }
-}

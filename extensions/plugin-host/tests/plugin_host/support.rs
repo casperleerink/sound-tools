@@ -441,34 +441,14 @@ pub(crate) fn tell_the_plugin(log: Option<&Path>, events: Option<u32>) {
     }
 }
 
-pub(crate) fn tell_the_plugin_to_smooth() {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::SMOOTH_VARIABLE, "1") };
-}
-
 pub(crate) fn tell_the_plugin_to_go_silent() {
     // SAFETY: as in `tell_the_plugin`.
     unsafe { std::env::set_var(test_plugin_support::SILENT_VARIABLE, "1") };
 }
 
-pub(crate) fn tell_the_plugin_not_to_implement_set_processing() {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::NO_SET_PROCESSING_VARIABLE, "1") };
-}
-
 pub(crate) fn tell_the_plugin_to_ask_for_a_reload_as_it_loads() {
     // SAFETY: as in `tell_the_plugin`.
     unsafe { std::env::set_var(test_plugin_support::RELOAD_ON_STATE_VARIABLE, "1") };
-}
-
-pub(crate) fn tell_the_plugin_to_list_its_level_late() {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::LATE_LEVEL_VARIABLE, "1") };
-}
-
-pub(crate) fn tell_the_plugin_to_edit_as_it_restarts() {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::EDIT_AT_RESTART_VARIABLE, "1") };
 }
 
 pub(crate) fn tell_the_plugin_to_keep_a_controller_state() {
@@ -481,35 +461,10 @@ pub(crate) fn tell_the_plugin_that_its_controller_fails() {
     unsafe { std::env::set_var(test_plugin_support::CONTROLLER_FAILS_VARIABLE, "1") };
 }
 
-pub(crate) fn tell_the_plugin_to_write_its_header_last() {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::HEADER_LAST_VARIABLE, "1") };
-}
-
 /// `bend`, `mod_wheel` or `pressure`.
 pub(crate) fn tell_the_plugin_to_show(wheel: &str) {
     // SAFETY: as in `tell_the_plugin`.
     unsafe { std::env::set_var(test_plugin_support::SHOW_VARIABLE, wheel) };
-}
-
-pub(crate) fn tell_the_plugin_to_map_no_wheels() {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::NO_WHEELS_VARIABLE, "1") };
-}
-
-pub(crate) fn tell_the_plugin_to_close_its_window() {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::CLOSE_GUI_VARIABLE, "1") };
-}
-
-pub(crate) fn tell_the_plugin_to_have_no_window(without: bool) {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe {
-        match without {
-            true => std::env::set_var(test_plugin_support::NO_WINDOW_VARIABLE, "1"),
-            false => std::env::remove_var(test_plugin_support::NO_WINDOW_VARIABLE),
-        }
-    }
 }
 
 /// A width of zero stops it asking.
@@ -643,11 +598,6 @@ pub(crate) fn saved_state(format: PluginFormat, bytes: &[u8]) -> test_plugin_sup
 
 pub(crate) fn saved_transpose(format: PluginFormat, bytes: &[u8]) -> i32 {
     saved_state(format, bytes).semitones
-}
-
-/// In hundredths, so 100 is the level of a plugin nobody edited.
-pub(crate) fn saved_edit_level(bytes: &[u8]) -> i32 {
-    saved_state(PluginFormat::Vst3, bytes).edit_level
 }
 
 /// `None` when the asset holds no controller state.

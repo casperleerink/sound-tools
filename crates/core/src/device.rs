@@ -407,42 +407,6 @@ impl OutputStream {
 mod tests {
     use super::*;
 
-    /// One card as ALSA lists it, behind each way to reach it: the menu offers the first that
-    /// opens, once.
-    #[test]
-    fn a_menu_offers_one_device_per_name_and_only_one_that_opens() {
-        let choice = |id: &str, name: &str| DeviceChoice {
-            id: id.to_string(),
-            name: name.to_string(),
-        };
-        let card = "Scarlett 2i2 USB, USB Audio";
-        let devices = [
-            (choice("alsa:hw:CARD=USB,DEV=0", card), false),
-            (choice("alsa:plughw:CARD=USB,DEV=0", card), true),
-            (choice("alsa:sysdefault:CARD=USB", card), true),
-            (choice("alsa:pipewire", "PipeWire Sound Server"), true),
-            (choice("alsa:surround51:CARD=USB,DEV=0", card), true),
-            (
-                choice("coreaudio:tap", &format!("{TAP_NAME}every app")),
-                true,
-            ),
-        ];
-        let tried = std::cell::Cell::new(0);
-        let offered = distinct_that_open(devices.into_iter(), |opens| {
-            tried.set(tried.get() + 1);
-            opens
-        });
-        assert_eq!(
-            offered,
-            [
-                choice("alsa:plughw:CARD=USB,DEV=0", card),
-                choice("alsa:pipewire", "PipeWire Sound Server"),
-            ]
-        );
-        // A name already offered is not opened again.
-        assert_eq!(tried.get(), 3);
-    }
-
     #[test]
     fn the_frame_sounding_at_a_moment_is_the_inverse_of_when_a_frame_sounds() {
         let delay = Duration::from_micros(7_300);

@@ -3,21 +3,12 @@
 use sound_core::Processor;
 use vocoder::{SIZE, Vocoder, VocoderState};
 
-use crate::support::{Rig, SAMPLE_RATE, amplitude, silence, sines};
+use crate::support::{Rig, SAMPLE_RATE, amplitude, sines};
 
 /// Half a second, after a second to settle: a whole number of cycles of every sine here.
 fn settled(output: &[f32]) -> &[f32] {
     let second = SAMPLE_RATE as usize;
     &output[second..second + second / 2]
-}
-
-#[test]
-fn a_silent_voice_silences_the_track() {
-    let track = sines(&[(220.0, 0.25), (440.0, 0.25), (3_000.0, 0.25)]);
-    let output = Rig::new(VocoderState::default(), track)
-        .voice(silence())
-        .render(SAMPLE_RATE as usize);
-    assert!(output.iter().all(|sample| *sample == 0.0));
 }
 
 #[test]

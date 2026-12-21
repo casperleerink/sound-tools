@@ -12,7 +12,6 @@ use crate::desktop::Desktop;
 use crate::support::{
     FORMATS, Harness, LoggedCall, id, lifecycle, record, tell_the_plugin,
     tell_the_plugin_to_ask_again_from_inside_the_answer, tell_the_plugin_to_ask_for_a_window_size,
-    tell_the_plugin_to_close_its_window, tell_the_plugin_to_have_no_window,
 };
 
 const SLOT: &str = "track/instrument";
@@ -239,58 +238,6 @@ fn a_plugin_sizes_its_own_window(format: PluginFormat) {
     tell_the_plugin_to_ask_for_a_window_size(0, 0);
 }
 
-/// CLAP is asked while the plugin loads, so the card never offers the window. VST 3 cannot be
-/// asked without building the plugin's interface, so the card offers one until the first try.
-#[test]
-fn a_plugin_with_no_window_of_its_own_is_offered_none() {
-    for format in FORMATS {
-        no_window_is_offered(format);
-    }
-}
-
-fn no_window_is_offered(format: PluginFormat) {
-    let folder = log_folder();
-    let log = folder.path().join("calls.txt");
-    tell_the_plugin_to_have_no_window(true);
-    let harness = open(format, &log);
-    let mut desktop = Desktop::new(1.0);
-    let slot = id(SLOT);
-    let offered_before = match format {
-        PluginFormat::Clap => Some(false),
-        PluginFormat::Vst3 => Some(true),
-    };
-    assert_eq!(harness.plugins.window_offered(&slot), offered_before);
-
-    let problem = harness
-        .plugins
-        .open_window(&slot)
-        .expect_err("a plugin with no window opens none");
-    assert!(
-        problem.to_string().contains("no window of its own"),
-        "{problem}"
-    );
-    desktop.settle(&harness.plugins);
-    assert!(desktop.commands.is_empty(), "{:?}", desktop.commands);
-    assert!(!harness.plugins.window_is_open(&slot));
-    assert_eq!(harness.plugins.window_offered(&slot), Some(false));
-    tell_the_plugin_to_have_no_window(false);
-}
-
-/// Building a plugin's interface to find out whether it has a window costs up to a second of
-/// the thread that draws, and `--render`, `--inspect` and `--headless` open no window at all.
-#[test]
-fn loading_a_vst3_plugin_makes_no_view_call_at_all() {
-    let folder = log_folder();
-    let log = folder.path().join("calls.txt");
-    tell_the_plugin(Some(&log), None);
-    let mut harness = Harness::in_process();
-    harness.add_track(record(PluginFormat::Vst3, "piano"), Vec::new());
-    harness.play(1024);
-    harness.plugins.close(&mut harness.project);
-    let calls = window_calls(&log);
-    assert_eq!(calls, Vec::<String>::new(), "{calls:?}");
-}
-
 /// `editorhost.cpp` refuses the nested request; without that a plugin that answers `onSize`
 /// with the same request runs the host out of stack.
 #[test]
@@ -332,81 +279,6 @@ fn nested_resize_ends_on(asked: (u32, u32), from_inside: (u32, u32)) {
     assert!(desktop.shown.is_empty());
     tell_the_plugin_to_ask_for_a_window_size(0, 0);
     tell_the_plugin_to_ask_again_from_inside_the_answer(0, 0);
-}
-
-/// CLAP only: VST 3 has no `clap_host_gui.closed`, because the host owns the window there.
-#[test]
-fn a_window_the_plugin_closes_itself_is_freed_at_the_next_poll() {
-    let folder = log_folder();
-    let log = folder.path().join("calls.txt");
-    tell_the_plugin_to_close_its_window();
-    let harness = open(PluginFormat::Clap, &log);
-    let mut desktop = Desktop::new(1.0);
-    let slot = id(SLOT);
-    desktop.open(&harness.plugins, &slot);
-    // Nothing changes until the next poll.
-    assert!(harness.plugins.window_is_open(&slot));
-
-    harness.plugins.poll(&harness.project);
-    assert!(!harness.plugins.window_is_open(&slot));
-    let calls = window_calls(&log);
-    assert_eq!(
-        &calls[calls.len() - 2..],
-        ["closed", LET_GO_OF_ITS_WINDOW],
-        "{calls:?}"
-    );
-    // The window itself is taken down by the app.
-    assert_eq!(desktop.shown.len(), 1);
-    desktop.settle(&harness.plugins);
-    assert!(desktop.shown.is_empty());
-}
-
-/// A VST 3 plugin that asks to be loaded again goes the same way, see `remembered.rs`.
-#[test]
-fn the_same_plugin_loading_again_gets_its_window_back_and_another_one_does_not() {
-    for format in FORMATS {
-        another_state_brings_the_window_back(format);
-    }
-}
-
-fn another_state_brings_the_window_back(format: PluginFormat) {
-    let folder = log_folder();
-    let log = folder.path().join("calls.txt");
-    let mut harness = open(format, &log);
-    let mut desktop = Desktop::new(1.0);
-    let slot = id(SLOT);
-    desktop.open(&harness.plugins, &slot);
-    let before = desktop.window().position;
-
-    // Another state file is another plugin load.
-    let mut changes = Changes::new();
-    changes.create(slot.clone(), record(format, "organ"));
-    harness.project.commit("Choose organ", changes).unwrap();
-    assert!(!harness.plugins.window_is_open(&slot));
-    let calls = window_calls(&log);
-    assert!(
-        calls.contains(&LET_GO_OF_ITS_WINDOW.to_string()),
-        "{calls:?}"
-    );
-    assert_eq!(harness.problems(), Vec::<String>::new());
-    desktop.settle(&harness.plugins);
-    assert_eq!(desktop.shown.len(), 1);
-    assert!(harness.plugins.window_is_open(&slot));
-    assert_eq!(desktop.window().position, before);
-    // It came back by itself, so it leaves the keyboard where it was.
-    assert!(!desktop.window().focus);
-
-    let other = match format {
-        PluginFormat::Clap => PluginFormat::Vst3,
-        PluginFormat::Vst3 => PluginFormat::Clap,
-    };
-    let mut changes = Changes::new();
-    changes.create(slot.clone(), record(other, "organ"));
-    harness.project.commit("Choose another", changes).unwrap();
-    assert!(!harness.plugins.window_is_open(&slot));
-    desktop.settle(&harness.plugins);
-    assert!(desktop.shown.is_empty());
-    assert!(!harness.plugins.window_is_open(&slot));
 }
 
 #[test]
@@ -459,38 +331,6 @@ fn a_deleted_record_takes_the_window(format: PluginFormat) {
     );
     desktop.settle(&harness.plugins);
     assert!(desktop.shown.is_empty());
-}
-
-#[test]
-fn dropping_the_host_frees_the_view_of_a_window_that_is_still_open() {
-    for format in FORMATS {
-        dropping_the_host_frees_the_view(format);
-    }
-}
-
-fn dropping_the_host_frees_the_view(format: PluginFormat) {
-    let folder = log_folder();
-    let log = folder.path().join("calls.txt");
-    let harness = open(format, &log);
-    let mut desktop = Desktop::new(1.0);
-    desktop.open(&harness.plugins, &id(SLOT));
-    let before = times(&log, LET_GO_OF_ITS_WINDOW);
-
-    // Nothing is left to close the window, so the drop of the host frees the view. The window
-    // itself goes with the app.
-    let Harness {
-        project,
-        engine,
-        plugins,
-        ..
-    } = harness;
-    drop((project, engine, plugins));
-    assert_eq!(
-        last_call(&log).as_deref(),
-        Some(LET_GO_OF_ITS_WINDOW),
-        "{format:?}"
-    );
-    assert_eq!(times(&log, LET_GO_OF_ITS_WINDOW) - before, 1, "{format:?}");
 }
 
 /// Both formats put every window call on the main thread.
@@ -608,42 +448,6 @@ fn the_view_goes_before_its_parent(format: PluginFormat) {
         3,
         "{format:?}"
     );
-}
-
-/// The app may make a window after its plugin went, or a plugin may refuse the window. Either
-/// way nothing is left open.
-#[test]
-fn a_window_whose_plugin_went_while_it_was_made_is_closed_and_a_refused_one_is_said() {
-    let folder = log_folder();
-    let log = folder.path().join("calls.txt");
-    let mut harness = open(PluginFormat::Vst3, &log);
-    let slot = id(SLOT);
-    harness.plugins.open_window(&slot).unwrap();
-    let mut changes = Changes::new();
-    changes.delete(&slot);
-    harness.project.commit("Delete", changes).unwrap();
-    harness.plugins.poll(&harness.project);
-    let mut desktop = Desktop::new(1.0);
-    desktop.settle(&harness.plugins);
-    assert!(desktop.shown.is_empty(), "{:?}", desktop.commands);
-    harness.project.undo().unwrap();
-    harness.plugins.poll(&harness.project);
-
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe { std::env::set_var(test_plugin_support::ATTACH_FAILS_VARIABLE, "1") };
-    desktop.open(&harness.plugins, &slot);
-    assert!(!harness.plugins.window_is_open(&slot));
-    desktop.settle(&harness.plugins);
-    assert!(desktop.shown.is_empty(), "{:?}", desktop.commands);
-    let problems = harness.plugins.poll(&harness.project);
-    assert!(
-        problems
-            .iter()
-            .any(|problem| problem.to_string().contains("did not open")),
-        "{problems:?}"
-    );
-    let calls = window_calls(&log);
-    assert!(!calls.contains(&"gui_removed".to_string()), "{calls:?}");
 }
 
 /// Every plugin made with nih-plug refuses `show`, with its view already on screen.

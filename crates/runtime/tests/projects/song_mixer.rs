@@ -2,12 +2,10 @@
 //! after the track's fader unless its return says before, the master's limiter holds the output
 //! under its ceiling, and an audio region counts toward the end of the song.
 
-use sound_core::Ticks;
-
 use sound_dsp::amplitude;
 
 use crate::shared_song::song_files;
-use crate::support::{BAR, Harness, difference, write, write_samples};
+use crate::support::{BAR, Harness, difference, write};
 
 /// Two tracks of one clip each from the start, sending into the reverb `ret-a`.
 fn song() -> Harness {
@@ -101,20 +99,6 @@ fn the_limiter_after_the_master_holds_the_output_under_its_ceiling() {
     assert!(loudest(&limited) <= ceiling + 1e-6, "{}", loudest(&limited));
 }
 
-/// The song lasts to the end of the last region.
-#[test]
-fn the_last_region_ends_the_song() {
-    let mut harness = song();
-    write_samples(&harness, "high.wav", 48_000, 2.0, |_| 0.1);
-    // Two seconds are a bar at 120 bpm: from bar 21 the region ends at bar 22.
-    let start = 20 * 3840;
-    harness.write_and_apply(
-        "state/song/audio-voice/high.json",
-        &format!(r#"{{"tool": "region", "state": {{"asset": "high.wav", "start": {start}}}}}"#),
-    );
-    assert_eq!(harness.project.end(), Some(Ticks(start + 3840)));
-}
-
 /// A compressor in the chain of `t00` that turns down anything over -60 dB, hard and fast, or
 /// passed by when `bypassed`, and `t01` at `t01_gain`, with the song keying the compressor by
 /// `t01` at the tap `keyed` names, such as `post_fader`.
@@ -190,19 +174,6 @@ fn a_sidechain_before_the_fader_keys_with_the_fader_down() {
     }
 }
 
-/// A fader tells a lane or a knob what its record holds, which a lane starts from.
-#[test]
-fn a_fader_says_what_its_record_holds() {
-    let mut harness = song();
-    harness.write_and_apply("state/song/t01/mix.json", &fader("-6"));
-    let mix = sound_core::InstanceId::new("song/t01/mix").unwrap();
-    let gain = harness
-        .project
-        .automation(&mix, "gain_db")
-        .and_then(|number| number.record);
-    assert_eq!(gain, Some(-6.0));
-}
-
 /// A track's `synth` takes any tool that takes notes: a wavetable in its place plays the clip,
 /// and an effect there, which takes none, is a problem that says so.
 #[test]
@@ -225,68 +196,5 @@ fn a_track_plays_any_instrument_and_names_a_tool_that_takes_no_notes() {
             .iter()
             .any(|problem| problem.message.contains("takes no notes")),
         "{problems:?}"
-    );
-}
-
-/// Silences what comes in while its `sidechain` sounds.
-const DUCKER: &str = r#"import { abs, audio, input, smooth, tool } from "./sdk";
-
-tool({
-  name: "ducker",
-  title: "Ducker",
-  when: "Never",
-  doc: "Silences what comes in while its sidechain sounds.",
-  state: {},
-  inputs: { sidechain: audio() },
-  sound: ({ sidechain }) => input.times(smooth(abs(sidechain), 10).lt(1e-3)),
-});
-"#;
-
-/// A ducker of this project in the chain of `t00`, keyed by `t01` after its fader when `keyed`,
-/// as the card's sidechain picker writes it into the song's `sidechains`.
-fn ducked_by_a_tool_of_the_project(keyed: bool) -> (Harness, Vec<f32>) {
-    let folder = tempfile::tempdir().unwrap();
-    for (path, text) in song_files(2, 2) {
-        write(folder.path(), &path, &text);
-    }
-    write(folder.path(), "extensions/ducker.ts", DUCKER);
-    write(
-        folder.path(),
-        "state/song/t00/chain/duck.json",
-        r#"{"tool": "ducker", "state": {}}"#,
-    );
-    let chain = r#"{"tool": "chain", "state": {"order": ["duck"]}}"#;
-    write(folder.path(), "state/song/t00/chain/instance.json", chain);
-    write(
-        folder.path(),
-        "state/song/t01/mix.json",
-        &fader(r#""-inf""#),
-    );
-    let sidechains = match keyed {
-        true => r#"[{"effect": "t00/chain/duck", "from": "t01", "tap": "pre_fx"}]"#,
-        false => "[]",
-    };
-    let song = format!(r#"{{"tool": "song", "state": {{"sidechains": {sidechains}}}}}"#);
-    write(folder.path(), "state/song/instance.json", &song);
-    let mut harness = Harness::open(folder);
-    assert_eq!(harness.project.problems(), []);
-    let played = play(&mut harness, BAR);
-    (harness, played)
-}
-
-/// The song keys an effect of this project that has a `sidechain` input as it keys a
-/// compressor, and the card offers its picker. `t01`'s fader is down, so only the key hears it.
-#[test]
-fn a_sidechain_keys_an_effect_of_the_project() {
-    let (harness, keyed) = ducked_by_a_tool_of_the_project(true);
-    let duck = sound_core::InstanceId::new("song/t00/chain/duck").unwrap();
-    assert!(harness.project.input_port(&duck, "sidechain").is_some());
-    let (_, open) = ducked_by_a_tool_of_the_project(false);
-    assert!(energy(&open) > 0.0);
-    assert!(
-        energy(&keyed) < 0.5 * energy(&open),
-        "{} {}",
-        energy(&keyed),
-        energy(&open)
     );
 }

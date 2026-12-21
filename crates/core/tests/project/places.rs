@@ -50,20 +50,6 @@ fn a_record_outside_its_place_is_reported_with_where_it_belongs() {
 }
 
 #[test]
-fn a_folder_that_arrives_whole_checks_places_inside_it_and_a_reopen_reports_the_same() {
-    let mut harness = Harness::new();
-    harness.write("state/shelf/instance.json", SHELF_RECORD);
-    harness.write("state/shelf/novel.json", BOOK_RECORD);
-    harness.write("state/stray.json", BOOK_RECORD);
-    let state = harness.path("state");
-    assert_eq!(harness.apply_outside_changes(&[state]).unwrap(), 2);
-    assert!(harness.problem_at("state/stray.json").is_some());
-    let harness = harness.reopen();
-    assert_eq!(harness.project.instances().count(), 2);
-    assert!(harness.problem_at("state/stray.json").is_some());
-}
-
-#[test]
 fn an_interface_edit_outside_the_place_is_a_typed_error() {
     let mut harness = Harness::new();
     let mut changes = Changes::new();

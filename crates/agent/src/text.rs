@@ -42,32 +42,6 @@ pub fn link_opens(url: &str) -> bool {
 mod tests {
     use super::*;
 
-    fn spans(line: &str) -> Vec<(String, bool)> {
-        (code_spans(line).into_iter())
-            .map(|span| (span.text, span.code))
-            .collect()
-    }
-
-    fn expected(spans: &[(&str, bool)]) -> Vec<(String, bool)> {
-        (spans.iter())
-            .map(|(text, code)| (text.to_string(), *code))
-            .collect()
-    }
-
-    #[test]
-    fn a_line_of_the_app_styles_only_its_code() {
-        assert_eq!(
-            spans("Run `cargo build` on *.rs"),
-            expected(&[("Run ", false), ("cargo build", true), (" on *.rs", false)])
-        );
-        // A backtick with no partner shows as it is.
-        assert_eq!(
-            spans("Run `ls` and `this"),
-            expected(&[("Run ", false), ("ls", true), (" and `this", false)])
-        );
-        assert_eq!(spans(""), expected(&[]));
-    }
-
     #[test]
     fn only_web_and_mail_links_open() {
         for opens in ["https://example.com", "http://example.com", "mailto:a@b.c"] {

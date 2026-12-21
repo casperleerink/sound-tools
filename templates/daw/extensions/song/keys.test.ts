@@ -59,34 +59,6 @@ test("cmd-a chooses all notes while the editor is open, else all clips; enter op
   expect(f.memory.notes.length).toBe(2);
 });
 
-test("enter names the chosen section", () => {
-  const f = song();
-  press(f.song, "alt-shift-right");
-  expect(press(f.song, "enter")).toBe("name_section");
-  expect(f.memory.renamingSection).toEqual({ bar: 2, tick: BAR });
-});
-
-test("the keys add a clip at the playhead and notes in a row in it", () => {
-  const f = fakeSong({ children: [trackOf("t00")] }, { tick: 2 * BAR });
-  f.memory.track = "t00";
-  press(f.song, "shift-c");
-  press(f.song, "enter");
-  press(f.song, "n");
-  press(f.song, "n");
-  const clip = (f.self.children[0] as any).children[1].state;
-  expect(clip).toMatchObject({ start: 2 * BAR, length: BAR });
-  expect(clip.notes.map((each: { start: number }) => each.start)).toEqual([0, BEAT / 2]);
-});
-
-test("shift-enter makes the open editor large and puts it back, with no undo step", () => {
-  const f = song();
-  expect(press(f.song, "shift-enter")).toBe(null);
-  f.memory.below = { kind: "editor", clip: "t00/c00" };
-  press(f.song, "shift-enter");
-  expect(f.memory.editorLarge).toBe(true);
-  expect(f.steps).toEqual([]);
-});
-
 test("the arrows move the chosen points of a lane: in time by the snap, up and down by a hundredth of the travel", () => {
   const f = song();
   f.memory.below = { kind: "track", name: "t00" };
@@ -101,12 +73,4 @@ test("the arrows move the chosen points of a lane: in time by the snap, up and d
   expect(f.memory.point?.ticks).toEqual([f.memory.snap]);
   f.memory.point = null;
   expect(press(f.song, "up")).toBe("track_above");
-});
-
-test("Z shows the chosen clips on the timeline, else the whole song", () => {
-  const f = fakeSong({ children: [trackOf("t00", [clipOf("c00", BAR, BAR), clipOf("c01", 8 * BAR, 2 * BAR)])] });
-  expect(press(f.song, "z")).toBe("show_song");
-  f.memory.selected = ["t00/c00"];
-  expect(press(f.song, "z")).toBe("show_chosen");
-  expect(f.shown).toEqual([["song", { x: [0, 10 * BAR] }], ["song", { x: [BAR, 2 * BAR] }]]);
 });

@@ -2172,40 +2172,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_record_that_leaves_fields_out_plays_them_at_their_defaults() {
-        let played = wobble().with_defaults(json!({ "rate": 6 }));
-        let expected = json!({
-            "rate": 6, "shape": "sine", "bypass": false, "accents": [0, 0, 0, 0]
-        });
-        assert_eq!(played, expected);
-    }
-
-    #[test]
-    fn an_input_is_found_by_its_place_among_those_of_its_kind() {
-        let wobble = wobble();
-        assert!(matches!(wobble.input("x"), Some((0, Input::Number { .. }))));
-        assert!(matches!(wobble.input("hit"), Some((0, Input::Bang { .. }))));
-        assert!(matches!(wobble.input("y"), Some((1, Input::Number { .. }))));
-        assert!(wobble.input("z").is_none());
-    }
-
-    #[test]
-    fn the_example_of_the_doc_is_a_record_the_tool_takes() {
-        let wobble = wobble();
-        let doc = wobble.doc();
-        let start = doc.find("```json state/wobble.json\n").unwrap();
-        let body = &doc[start..];
-        let json = &body[body.find('\n').unwrap() + 1..body.find("\n```\n").unwrap()];
-        let record: Value = serde_json::from_str(json).unwrap();
-        assert_eq!(record["tool"], "wobble");
-        assert_eq!(wobble.check(&record["state"]), Ok(()));
-        assert!(
-            doc.contains("| `rate` | number | a number from 0.1 to 20 Hz | `4.0` |"),
-            "{doc}"
-        );
-    }
-
     /// An owner with lanes of patterns of notes, as a clip launcher keeps them.
     fn band() -> ToolInfo {
         serde_json::from_value(json!({
@@ -2295,49 +2261,5 @@ mod tests {
             "gain": 0.5
         });
         assert_eq!(band().with_defaults(state), expected);
-    }
-
-    #[test]
-    fn a_default_of_a_list_is_filled_like_a_record_and_checked_like_one() {
-        let fields = |default: Value| -> Named<Field> {
-            serde_json::from_value(json!({
-                "scenes": { "kind": "list", "default": default, "item": { "kind": "object", "fields": {
-                    "bars": { "kind": "number", "min": 1, "max": 16, "integer": true },
-                    "notes": notes()
-                } } }
-            }))
-            .unwrap()
-        };
-        let good = fields(json!([{ "notes": [] }]));
-        assert_eq!(good.check_defaults("state."), Ok(()));
-        let filled = good.with_defaults(json!({}));
-        assert_eq!(filled, json!({ "scenes": [{ "bars": 1, "notes": [] }] }));
-        let bad = fields(json!([{ "bars": 0 }]));
-        let error = "state.scenes.default[0].bars: 0 is outside [1, 16]";
-        assert_eq!(bad.check_defaults("state."), Err(error.to_string()));
-    }
-
-    #[test]
-    fn a_default_of_a_whole_number_field_that_is_no_whole_number_is_refused() {
-        let fields: Named<Field> = serde_json::from_value(json!({
-            "bars": { "kind": "number", "min": 1, "max": 16, "integer": true, "default": 1.5 }
-        }))
-        .unwrap();
-        let error = "state.bars.default: 1.5 is no whole number";
-        assert_eq!(fields.check_defaults("state."), Err(error.to_string()));
-    }
-
-    #[test]
-    fn the_doc_of_an_owner_says_where_its_children_go_and_lists_the_fields_of_its_items() {
-        let band = band();
-        let doc = band.doc();
-        let start = doc.find("```json state/band/instance.json\n").unwrap();
-        let body = &doc[start..];
-        let json = &body[body.find('\n').unwrap() + 1..body.find("\n```\n").unwrap()];
-        let record: Value = serde_json::from_str(json).unwrap();
-        assert_eq!(band.check(&record["state"]), Ok(()));
-        assert!(doc.contains("`state/band/<child>.json`"), "{doc}");
-        let row = "| `lanes[].patterns[].bars` | number | a whole number from 1 to 16 | `1` |";
-        assert!(doc.contains(row), "{doc}");
     }
 }

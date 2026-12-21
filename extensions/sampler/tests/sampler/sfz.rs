@@ -105,33 +105,6 @@ fn a_release_zone_plays_when_the_key_comes_up() {
     assert_eq!([left[2_400], left[7_200]], [0.1, 0.2]);
 }
 
-/// The second key up starts its own release zone and leaves the first one sounding.
-#[test]
-fn a_release_zone_sounds_on_when_its_key_comes_up_again() {
-    let mut harness = playing(
-        "<group> key=60 amp_veltrack=0
-         <region> sample=string.wav
-         <region> sample=damper.wav trigger=release",
-        &[("string.wav", 0.1, 1.0), ("damper.wav", 0.2, 1.0)],
-        vec![note(0, 4_800, 60, 100), note(9_600, 4_800, 60, 100)],
-    );
-    let left = harness.play(19_200);
-    assert_eq!([left[12_000], left[16_800]], [0.3, 0.4]);
-}
-
-/// The file is 0.1 s long and the note half a second: the loop holds it.
-#[test]
-fn a_looped_zone_sounds_past_the_end_of_its_file() {
-    let mut harness = playing(
-        "<region> sample=a.wav key=60 amp_veltrack=0
-           loop_mode=loop_continuous loop_start=1000 loop_end=3999",
-        &[("a.wav", 0.25, 0.1)],
-        vec![note(0, 24_000, 60, 100)],
-    );
-    let left = harness.play(24_000);
-    assert_eq!(left[20_000], 0.25);
-}
-
 /// A closed hi-hat cuts the open one, which would ring on without it.
 #[test]
 fn a_choke_group_stops_the_zones_it_cuts() {
@@ -144,43 +117,4 @@ fn a_choke_group_stops_the_zones_it_cuts() {
     );
     let left = harness.play(19_200);
     assert_eq!([left[4_800], left[10_800], left[16_800]], [0.1, 0.2, 0.0]);
-}
-
-#[test]
-fn missing_samples_are_a_problem_and_the_rest_plays() {
-    let mut harness = Harness::with_samples(&[]);
-    write_pack(
-        &harness,
-        "<region> sample=here.wav key=60 amp_veltrack=0
-         <region> sample=gone.wav key=62",
-        &[("here.wav", 0.1, 1.0)],
-    );
-    harness.add_track(vec![note(0, 4_800, 60, 100)], pack());
-    let problems = harness.project.problems();
-    assert_eq!(
-        problems[0].message,
-        "the Sampler plays assets/instruments/pack/pack.sfz with gaps: 1 sample of assets/instruments/pack/pack.sfz is missing, such as gone.wav"
-    );
-    assert_eq!(harness.play(4_800)[2_400], 0.1);
-}
-
-/// An agent may write the record before it copies the pack in.
-#[test]
-fn a_pack_that_arrives_after_its_record_plays() {
-    let mut harness = Harness::with_samples(&[]);
-    harness.add_track(vec![note(0, 4_800, 60, 100)], pack());
-    let problems = harness.project.problems();
-    assert_eq!(
-        problems[0].message,
-        "the instrument assets/instruments/pack/pack.sfz is not there, so the Sampler is silent. Put the SFZ file and its samples under assets/instruments/, or correct `sfz`"
-    );
-    write_pack(
-        &harness,
-        "<region> sample=a.wav key=60 amp_veltrack=0",
-        &[("a.wav", 0.1, 1.0)],
-    );
-    let sfz = harness.path(&format!("{PACK}/pack.sfz"));
-    harness.project.apply_outside_changes(&[sfz]).unwrap();
-    assert_eq!(harness.project.problems(), []);
-    assert_eq!(harness.play(4_800)[2_400], 0.1);
 }

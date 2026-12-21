@@ -71,22 +71,3 @@ fn render_cost() {
         "{TRACKS} tracks, {CLIPS} clips, a lane per track and a region, {BARS} bars: {song:.0}x real time"
     );
 }
-
-/// Renders the song of tools of the project for as long as `RENDER_COST_SECONDS` says, for a
-/// profiler to look at.
-#[test]
-#[ignore = "a measurement"]
-fn render_cost_of_the_song_alone() {
-    keep_rendering(&mut typescript_song());
-}
-
-fn keep_rendering(harness: &mut Harness) {
-    let seconds: f64 = std::env::var("RENDER_COST_SECONDS")
-        .ok()
-        .and_then(|text| text.parse().ok())
-        .unwrap_or(10.0);
-    let started = Instant::now();
-    while started.elapsed().as_secs_f64() < seconds {
-        realtime(harness);
-    }
-}

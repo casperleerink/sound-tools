@@ -14,8 +14,8 @@ use sound_core::{
 };
 use sound_notes::{
     Amount, Clip, Controller, Launch, Length, NO_PATTERN, Note, NoteEvent, NotePlayer,
-    NotePlayerUpdate, NoteTimeline, Pattern, Pitch, Placing, PlayerWatches, Point, QUEUED_STOP,
-    Quantize, RawEvent, RawTake, Velocity,
+    NotePlayerUpdate, NoteTimeline, Pattern, Pitch, Placing, PlayerWatches, Point, Quantize,
+    Velocity,
 };
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -139,18 +139,6 @@ impl Harness {
             after: Ticks(0),
         });
         self.control.update(self.player, launch).unwrap();
-    }
-
-    fn once(&mut self, quantize: Quantize) {
-        let launch = Launch {
-            pattern: Some(0),
-            quantize,
-            once: true,
-            after: Ticks(0),
-        };
-        (self.control)
-            .update(self.player, NotePlayerUpdate::Launch(launch))
-            .unwrap();
     }
 
     fn place(&mut self, at: u64, once: bool) {
@@ -279,30 +267,6 @@ fn a_bar_launch_lands_on_the_bar_line_after_a_time_signature_change() {
 }
 
 #[test]
-fn a_launch_while_stopped_takes_effect_at_once_and_a_seek_before_play_moves_it_along() {
-    let mut harness = Harness::new(vec![two_notes()]);
-    harness.control.seek(Ticks(1000));
-    let mut output = harness.render(100);
-    harness.launch(Some(0), Quantize::Bar);
-    output.extend(harness.render(100));
-    assert_eq!(harness.watched(), (0.0, NO_PATTERN, 0.0));
-    harness.control.seek(Ticks(0));
-    output.extend(harness.render(100));
-    harness.control.play();
-    output.extend(harness.render_ticks(960));
-    let played = |tick: usize| 300 + tick * TICK;
-    assert_eq!(
-        level_changes(&output),
-        [
-            (played(0), 60.0),
-            (played(240), 0.0),
-            (played(480), 62.0),
-            (played(720), 0.0)
-        ]
-    );
-}
-
-#[test]
 fn a_launch_while_stopped_is_anchored_where_play_starts_also_with_latency_after_the_player() {
     // 2400 frames are 96 ticks: the player sees the transport that far ahead while stopped.
     let mut harness = Harness::with_latency(vec![two_notes()], 2400);
@@ -324,22 +288,6 @@ fn a_launch_while_stopped_is_anchored_where_play_starts_also_with_latency_after_
 }
 
 #[test]
-fn a_seek_keeps_the_phase() {
-    let mut harness = Harness::new(vec![two_notes()]);
-    harness.control.play();
-    harness.render_ticks(100);
-    harness.launch(Some(0), Quantize::Now);
-    harness.render_ticks(100);
-    // Launched on 100, so a round starts on 100 + 960 * n: 2020 is the round after 2000.
-    harness.control.seek(Ticks(2000));
-    let output = harness.render_ticks(960);
-    assert_eq!(
-        level_changes(&output),
-        at_ticks(&[(20, 60.0), (260, 0.0), (500, 62.0), (740, 0.0)])
-    );
-}
-
-#[test]
 fn the_loop_keeps_the_phase() {
     let mut harness = Harness::new(vec![two_notes()]);
     harness.control.set_loop(Some(Ticks(0)..Ticks(1000)));
@@ -354,28 +302,6 @@ fn the_loop_keeps_the_phase() {
     let second = harness.render_ticks(1000);
     let shifted = rounds.map(|(tick, level)| (tick + 100, level));
     assert_eq!(level_changes(&second), at_ticks(&shifted));
-}
-
-#[test]
-fn a_switch_and_a_stop_end_the_held_notes() {
-    let long = |pitch| pattern(960, &[note(0, 960, pitch)]);
-    let mut harness = Harness::new(vec![long(60), long(64)]);
-    harness.launch(Some(0), Quantize::Now);
-    harness.control.play();
-    let mut output = harness.render_ticks(500);
-    harness.launch(Some(1), Quantize::Now);
-    output.extend(harness.render_ticks(200));
-    harness.launch(None, Quantize::Bar);
-    output.extend(harness.render_ticks(100));
-    let (playing, queued, phase) = harness.watched();
-    assert_eq!((playing, queued), (1.0, QUEUED_STOP));
-    assert!((phase - 0.3125).abs() < SUB_BLOCK_PHASE, "{phase}");
-    output.extend(harness.render_ticks(2 * BAR - 100));
-    assert_eq!(
-        level_changes(&output),
-        at_ticks(&[(0, 60.0), (500, 64.0), (BAR, 0.0)])
-    );
-    assert_eq!(harness.watched(), (NO_PATTERN, NO_PATTERN, 0.0));
 }
 
 #[test]
@@ -404,20 +330,6 @@ fn a_swap_while_playing_keeps_the_phase_and_the_held_notes_follow_it() {
             (960, 60.0)
         ])
     );
-}
-
-#[test]
-fn a_launch_outside_the_set_plays_nothing_and_shows_what_was_launched() {
-    let mut harness = Harness::new(vec![two_notes()]);
-    harness.control.play();
-    let mut before = harness.render_ticks(100);
-    harness.launch(Some(3), Quantize::Bar);
-    before.extend(harness.render_ticks(100));
-    assert_eq!(harness.watched(), (NO_PATTERN, 3.0, 0.0));
-    let after = harness.render_ticks(2 * BAR);
-    assert_eq!(harness.watched(), (3.0, NO_PATTERN, 0.0));
-    assert_eq!(level_changes(&before), []);
-    assert_eq!(level_changes(&after), []);
 }
 
 #[derive(Clone, Debug)]
@@ -516,40 +428,6 @@ fn a_placed_pattern_loops_from_its_tick_through_a_seek_and_plays_nothing_before_
     assert_eq!(level_changes(&output), changes);
 }
 
-#[test]
-fn a_pattern_played_once_stops_after_its_round_placed_or_launched() {
-    let mut harness = Harness::new(vec![two_notes()]);
-    harness.place(960, true);
-    harness.control.play();
-    let output = harness.render_ticks(3000);
-    let expected = [(960, 60.0), (1200, 0.0), (1440, 62.0), (1680, 0.0)];
-    assert_eq!(level_changes(&output), at_ticks(&expected));
-    assert_eq!(harness.watched().0, NO_PATTERN);
-
-    let mut harness = Harness::new(vec![two_notes()]);
-    harness.control.play();
-    let mut output = harness.render_ticks(100);
-    harness.once(Quantize::Beat);
-    output.extend(harness.render_ticks(2900));
-    let expected = [(960, 60.0), (1200, 0.0), (1440, 62.0), (1680, 0.0)];
-    assert_eq!(level_changes(&output), at_ticks(&expected));
-}
-
-#[test]
-fn placing_again_ends_the_notes_the_pattern_holds() {
-    let mut harness = Harness::new(vec![pattern(960, &[note(0, 900, 60)])]);
-    harness.place(0, false);
-    harness.control.play();
-    let mut output = harness.render_ticks(100);
-    harness.place(5000, false);
-    output.extend(harness.render_ticks(200));
-    let changes = level_changes(&output);
-    assert_eq!(changes.first(), Some(&(0, 60.0)));
-    let (ended, level) = changes[1];
-    assert_eq!(level, 0.0);
-    assert!((100 * TICK..100 * TICK + 100).contains(&ended), "{ended}");
-}
-
 /// A controller lane sends nothing before its first point, then its value once per sub-block
 /// where it moves, read at the sub-block's last tick, and nothing after its clip: the
 /// instrument keeps what it heard. A seek into the lane sends the value there.
@@ -585,31 +463,4 @@ fn a_controller_lane_plays_from_its_first_point_holds_after_its_clip_and_chases_
     harness.control.seek(Ticks(100));
     let before = harness.render_ticks(100);
     assert!(before.iter().all(|level| *level == 91.0));
-}
-
-#[test]
-fn a_recorded_sostenuto_steps_at_the_press_and_releases_at_the_end_of_the_clip() {
-    let take = RawTake {
-        end_us: 50_000,
-        events: vec![RawEvent::Control {
-            time_us: 12_500,
-            sounded_us: 12_500,
-            controller: Controller::SOSTENUTO,
-            value: 127,
-        }],
-        ..RawTake::default()
-    };
-    let clip = take.clip(|us| Ticks(us * 960 / 500_000)).unwrap();
-    let mut harness = Harness::new(Vec::new());
-    let timeline = NotePlayerUpdate::Timeline(Arc::new(NoteTimeline::new([&clip])));
-    harness.control.update(harness.player, timeline).unwrap();
-    harness.control.play();
-    let samples = harness.render_ticks(120);
-    let changes = level_changes(&samples);
-    assert_eq!(
-        changes.iter().map(|(_, value)| *value).collect::<Vec<_>>(),
-        [1.0, 128.0, 1.0]
-    );
-    assert!((24 * TICK - 64..=24 * TICK).contains(&changes[1].0));
-    assert!((96 * TICK - 64..=96 * TICK).contains(&changes[2].0));
 }

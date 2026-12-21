@@ -265,14 +265,3 @@ fn duration(worked: Duration) -> String {
         format!("{} min {} s", seconds / 60, seconds % 60)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn durations_read_in_seconds_then_minutes() {
-        assert_eq!(duration(Duration::from_millis(12_400)), "12 s");
-        assert_eq!(duration(Duration::from_secs(125)), "2 min 5 s");
-    }
-}

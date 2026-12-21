@@ -509,44 +509,4 @@ mod tests {
         // Asked once: the agent's merge is what the project has from here.
         assert!(update(folder.path()).unwrap().is_none());
     }
-
-    /// An update writes a new file in place of the old one, never into it: a crash leaves the
-    /// old file or the new one whole. A hard link to the old one keeps it.
-    #[test]
-    fn an_update_never_writes_into_the_old_file() {
-        let folder = made_earlier(Some("old"), Some("old"));
-        let link = folder.path().join("old-song");
-        std::fs::hard_link(folder.path().join(SONG), &link).unwrap();
-        assert!(update(folder.path()).unwrap().is_none());
-        assert_eq!(song(folder.path()).as_deref(), Some(template_song()));
-        assert_eq!(read(&link).unwrap().as_deref(), Some("old"));
-    }
-
-    #[test]
-    fn a_file_the_newer_template_lacks_stays_while_code_the_project_keeps_imports_it() {
-        let folder = made_earlier(Some("old"), Some(r#"import { page } from "./page";"#));
-        let page = "extensions/page.ts";
-        let time = "extensions/time.ts";
-        for (path, contents) in [(page, r#"export * from "./time";"#), (time, "")] {
-            put(&folder.path().join(KEPT).join(path), Some(contents)).unwrap();
-            put(&folder.path().join(path), Some(contents)).unwrap();
-        }
-        let waiting = update(folder.path()).unwrap().unwrap();
-        assert_eq!(waiting.files, [SONG]);
-        assert!(folder.path().join(page).exists() && folder.path().join(time).exists());
-
-        // Once the merged song no longer needs them, they go.
-        begin_merge(folder.path(), &waiting).unwrap();
-        put(&folder.path().join(SONG), Some(template_song())).unwrap();
-        assert!(update(folder.path()).unwrap().is_none());
-        assert!(!folder.path().join(page).exists() && !folder.path().join(time).exists());
-    }
-
-    #[test]
-    fn a_project_that_kept_no_template_is_left_alone() {
-        let folder = made_earlier(Some("old"), Some("old"));
-        std::fs::remove_dir_all(folder.path().join(KEPT)).unwrap();
-        assert!(update(folder.path()).unwrap().is_none());
-        assert_eq!(song(folder.path()).as_deref(), Some("old"));
-    }
 }

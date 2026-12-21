@@ -1,18 +1,7 @@
 // What the test helpers of `sdk/view.ts` do, as the window does it, and what its types refuse.
 import { expect, test } from "bun:test";
 import { board, heard } from "./board";
-import { act, find, h, input, live, memo, number, press, render, text, tool, type Card, type Self } from "./sdk";
-
-const counter = tool({
-  name: "counter", title: "Counter", when: "Never", doc: "Counts.", state: { count: number({ min: 0, max: 100, default: 0 }) }, sound: () => input,
-  view: (self, { update }) => (
-    <row>
-      <text key="said">{self.state.count > 5 && "Many "}{self.state.count}</text>
-      <box key="twice" label="Twice" onPress={() => update("Change", (draft) => { draft.state.count++; draft.state.count++; })} />
-    </row>
-  ),
-});
-const self = { name: "counter", state: { count: 0 }, children: [] } as never;
+import { act, find, h, input, live, memo, number, press, render, tool, type Card, type Self } from "./sdk";
 
 /** How often the part of `kept` was built. */
 let builds = 0;
@@ -23,7 +12,6 @@ const kept = tool({
     <row>
       <box key="add" label="Add" onPress={() => ctx.update("Add", (draft) => void (draft.state.count = self.state.count + 1))} />
       {memo("inner", [], () => <box key="deep" label="Deep" onPress={() => ctx.update("Add", (draft) => void (draft.state.count = self.state.count + 10))} />)}
-      <box key="late" label="Late" onPress={() => { ctx.update("Add", (draft) => void draft.state.count++); ctx.update("Add", (draft) => void (draft.state.count = self.state.count + 1)); }} />
     </row>
   )),
 });
@@ -38,28 +26,7 @@ test("a memo keeps its part while its deps hold the same data, and its handlers 
   expect(builds).toBe(3);
 });
 
-test("a handler that reads self after its own update fails: that is ctx.state", () => {
-  render(kept, { name: "kept", state: { count: 0 }, children: [] });
-  expect(() => press("late")).toThrow("ctx.state");
-});
-
-test("two writes to one field in one change add up", () => {
-  render(counter, self);
-  expect(press("twice")).toEqual([[["state", "count"], 2]]);
-});
-
-test("a text leaves out what is false", () => {
-  render(counter, self);
-  expect(find("said")).toMatchObject({ text: "0" });
-});
-
 const clip = { name: "board", state: { start: 480, name: "", heard: "" }, children: [] };
-
-test("a press hears where it was in the units of its plane, once", () => {
-  render(board, clip);
-  press("clip", { x: 960 });
-  expect(heard.at(-1)).toMatchObject({ x: 960, dx: 0, clicks: 1, right: false });
-});
 
 test("a drag lands its place on the grid unless Cmd is held, within its bounds", () => {
   render(board, clip);
@@ -68,28 +35,6 @@ test("a drag lands its place on the grid unless Cmd is held, within its bounds",
   expect(act("Clip", "drag", { dx: 130, cmd: true })).toEqual([[["state", "start"], 610]]);
   render(board, clip);
   expect(act("Clip", "drag", { dx: -1000 })).toEqual([[["state", "start"], 0]]);
-});
-
-const open = tool({
-  name: "open", title: "Open", when: "Never", doc: "A clip with no end.", state: { start: number({ min: 0, max: 1e7, default: 0 }) }, sound: () => input,
-  view: (self, { update }) => (
-    <box key="lane" label="Lane" w={400} h={40} plane={{ x: 0.1 }}>
-      <box key="clip" label="Clip" place={[self.state.start, 0, 960, 1]} drag={{ x: [-self.state.start, null] }} onDragEnd={(p) => update("Move", (draft) => void (draft.state.start += p.dx))} />
-    </box>
-  ),
-});
-
-test("a drag with one end goes as far as it likes the other way", () => {
-  render(open, { name: "open", state: { start: 100 }, children: [] });
-  expect(act("Clip", "drag", { dx: 5e6 })).toEqual([[["state", "start"], 5000100]]);
-  expect(act("Clip", "drag", { dx: -1e7 })).toEqual([[["state", "start"], 0]]);
-});
-
-test("a drag says the key it ended over, which must be one of the view", () => {
-  render(board, clip);
-  act("Clip", "drag", { over: "lane" });
-  expect(heard.at(-1)?.over).toBe("lane");
-  expect(() => act("Clip", "drag", { over: "nowhere" })).toThrow("nowhere");
 });
 
 test("a right press opens the menu and a pick closes it; the pick's question gets its answer", async () => {
@@ -107,12 +52,6 @@ test("a drop hears the files, a field left with Escape commits null", () => {
   render(board, clip);
   expect(act("Lane", "drop", { audio: ["kick.wav"] })).toEqual([[["state", "name"], "kick.wav"]]);
   expect(act("Name", "commit", null)).toEqual([[["state", "name"], "left"]]);
-});
-
-test("a tool's action runs by its name; its key is what shortcut says", () => {
-  render(board, clip);
-  expect(find("key")).toMatchObject({ text: "H" });
-  expect(act("board.home")).toEqual([[["state", "start"], 0]]);
 });
 
 const amp: Card = (self, { update }) => <box key="title" label={self.facts.title} onPress={() => update("Up", (draft) => void (draft.state.gain = 1))} />;

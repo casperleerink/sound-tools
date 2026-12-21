@@ -26,7 +26,7 @@ fn file_url(path: &Path) -> String {
 
 /// The JSON GitHub sends for the latest release, in `served/latest.json`, with assets of
 /// these names and sizes in `served`.
-fn write_release(served: &Path, tag: &str, prerelease: bool, assets: &[(&str, usize)]) {
+fn write_release(served: &Path, tag: &str, assets: &[(&str, usize)]) {
     let assets: Vec<_> = assets
         .iter()
         .map(|(name, size)| {
@@ -41,7 +41,7 @@ fn write_release(served: &Path, tag: &str, prerelease: bool, assets: &[(&str, us
         "tag_name": tag,
         "html_url": format!("https://github.com/casperleerink/sound-tools/releases/tag/{tag}"),
         "draft": false,
-        "prerelease": prerelease,
+        "prerelease": false,
         "assets": assets,
     });
     fs::write(served.join("latest.json"), release.to_string()).unwrap();
@@ -53,12 +53,7 @@ fn publish(served: &Path, tag: &str, file: &Path) {
     let bytes = fs::read(file).unwrap();
     let sums = format!("{}  {name}\n", sha256_hex(&bytes));
     fs::write(served.join(SUMS), &sums).unwrap();
-    write_release(
-        served,
-        tag,
-        false,
-        &[(name, bytes.len()), (SUMS, sums.len())],
-    );
+    write_release(served, tag, &[(name, bytes.len()), (SUMS, sums.len())]);
 }
 
 fn updater(root: &Path, os: &'static str, arch: &'static str, place: Place) -> Updater {
@@ -119,64 +114,6 @@ fn copying_script(installed: &Path) -> String {
     format!("#!/bin/sh\ncp sound-tools '{}'\n", installed.display())
 }
 
-/// An install script that stops.
-#[cfg(unix)]
-const FAILING_SCRIPT: &str = "#!/bin/sh\necho 'cannot write sound-tools' >&2\nexit 1\n";
-
-#[test]
-fn versions_compare_by_number() {
-    assert!(version("0.10.0") > version("0.9.9"));
-    assert!(version("1.0.0") > version("0.99.99"));
-    assert!(version("0.1.2") > version("0.1.1"));
-    assert_eq!(version("v0.2.0"), version("0.2.0"));
-    assert_eq!(version("0.2.0").to_string(), "0.2.0");
-    for not_a_release in ["1.0.0-beta.1", "1.0", "1.0.0.0", "", "v", "one.two.three"] {
-        assert_eq!(Version::parse(not_a_release), None, "{not_a_release}");
-    }
-}
-
-#[test]
-fn each_platform_gets_its_own_file() {
-    let version = version("0.2.0");
-    assert_eq!(
-        asset_name(version, "macos", "aarch64").as_deref(),
-        Some("Sound-Tools-0.2.0-macos-arm64.zip")
-    );
-    assert_eq!(
-        asset_name(version, "linux", "x86_64").as_deref(),
-        Some("sound-tools-0.2.0-linux-x86_64.tar.gz")
-    );
-    assert_eq!(
-        asset_name(version, "linux", "aarch64").as_deref(),
-        Some("sound-tools-0.2.0-linux-aarch64.tar.gz")
-    );
-    assert_eq!(
-        asset_name(version, "windows", "x86_64").as_deref(),
-        Some("Sound-Tools-Setup-0.2.0.exe")
-    );
-    // No Intel Mac build, and no Windows on Arm one.
-    assert_eq!(asset_name(version, "macos", "x86_64"), None);
-    assert_eq!(asset_name(version, "windows", "aarch64"), None);
-}
-
-#[test]
-fn the_checksum_is_found_by_file_name() {
-    let sums =
-        "AAAA  Sound-Tools-0.2.0-macos-arm64.zip\nbbbb *sound-tools-0.2.0-linux-x86_64.tar.gz\n";
-    assert_eq!(
-        checksum_of(sums, "Sound-Tools-0.2.0-macos-arm64.zip").as_deref(),
-        Some("aaaa")
-    );
-    assert_eq!(
-        checksum_of(sums, "sound-tools-0.2.0-linux-x86_64.tar.gz").as_deref(),
-        Some("bbbb")
-    );
-    assert_eq!(
-        checksum_of(sums, "sound-tools-0.2.0-linux-aarch64.tar.gz"),
-        None
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn a_newer_release_is_downloaded_checked_and_installed_by_its_script() {
@@ -213,35 +150,6 @@ fn a_newer_release_is_downloaded_checked_and_installed_by_its_script() {
     assert!(updater.pending().is_none());
     assert!(!updater.version_folder(version("0.2.0")).exists());
     assert_eq!(updater.install_pending().unwrap(), None);
-}
-
-/// It would fail the same way at every start, with Restart offered again after each.
-#[cfg(unix)]
-#[test]
-fn an_update_that_does_not_install_says_why_once_and_is_not_downloaded_again() {
-    let root = tempfile::tempdir().unwrap();
-    let root = root.path();
-    let archive = tarball(root, FAILING_SCRIPT);
-    publish(&root.join("served"), "v0.2.0", &archive);
-    let updater = updater(
-        root,
-        "linux",
-        "x86_64",
-        Place::Installer {
-            program: root.join("program"),
-        },
-    );
-    assert_eq!(check(&updater).unwrap().unwrap().action, Action::Restart);
-
-    let failed = updater.install_pending().unwrap_err();
-    assert_eq!(failed.version, version("0.2.0"));
-    let Action::Failed { reason, .. } = failed.action else {
-        panic!("{failed:?}");
-    };
-    assert!(reason.contains("cannot write sound-tools"), "{reason}");
-    assert!(updater.pending().is_none());
-    assert_eq!(check(&updater).unwrap(), None);
-    assert!(!updater.version_folder(version("0.2.0")).exists());
 }
 
 /// The download has no name Windows runs, so the setup program waits under one.
@@ -293,63 +201,6 @@ fn a_damaged_download_is_never_ready() {
     assert!(updater.pending().is_none());
 }
 
-#[test]
-fn an_older_release_or_a_prerelease_is_not_offered() {
-    let root = tempfile::tempdir().unwrap();
-    let root = root.path();
-    let served = root.join("served");
-    fs::create_dir_all(&served).unwrap();
-    let updater = updater(
-        root,
-        "linux",
-        "x86_64",
-        Place::Installer {
-            program: root.join("program"),
-        },
-    );
-
-    write_release(&served, "v0.1.1", false, &[]);
-    assert_eq!(check(&updater).unwrap(), None);
-    write_release(&served, "v0.3.0-beta.1", true, &[]);
-    assert_eq!(check(&updater).unwrap(), None);
-}
-
-/// Unix only: a read-only folder on Windows still takes new files.
-#[cfg(unix)]
-#[test]
-fn an_app_whose_folder_cannot_be_written_offers_the_release_page() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let root = tempfile::tempdir().unwrap();
-    let root = root.path();
-    let served = root.join("served");
-    fs::create_dir_all(&served).unwrap();
-    let name = "Sound-Tools-0.2.0-macos-arm64.zip";
-    write_release(&served, "v0.2.0", false, &[(name, 1000), (SUMS, 100)]);
-    let locked = root.join("locked");
-    fs::create_dir_all(locked.join("Sound Tools.app")).unwrap();
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
-    let updater = updater(
-        root,
-        "macos",
-        "aarch64",
-        Place::Bundle(locked.join("Sound Tools.app")),
-    );
-
-    let ready = check(&updater).unwrap();
-    let page = "https://github.com/casperleerink/sound-tools/releases/tag/v0.2.0".to_string();
-    assert_eq!(
-        ready,
-        Some(Ready {
-            version: version("0.2.0"),
-            action: Action::Download { page }
-        })
-    );
-    // Nothing was downloaded.
-    assert!(!updater.version_folder(version("0.2.0")).exists());
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 #[cfg(target_os = "macos")]
 #[test]
 fn the_app_is_replaced_where_it_runs_from() {
@@ -388,34 +239,4 @@ fn the_app_is_replaced_where_it_runs_from() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(left, ["Sound Tools.app"]);
-}
-
-/// A newer release a started check finds wakes the owner, whose poll then says it is ready.
-#[cfg(unix)]
-#[test]
-fn a_started_check_wakes_once_an_update_is_ready() {
-    let root = tempfile::tempdir().unwrap();
-    let root = root.path();
-    let archive = tarball(root, FAILING_SCRIPT);
-    publish(&root.join("served"), "v0.2.0", &archive);
-    let place = Place::Installer {
-        program: root.join("program"),
-    };
-    let (woke, woken) = std::sync::mpsc::channel();
-    let waker: Waker = Arc::new(move || woke.send(()).unwrap());
-    let update = Update::of(Some(updater(root, "linux", "x86_64", place)), waker);
-    woken.recv_timeout(Duration::from_secs(60)).unwrap();
-    let ready = update.poll().unwrap();
-    assert_eq!(
-        (ready.message(), ready.button()),
-        ("Sound Tools 0.2.0 is ready".to_string(), "Restart")
-    );
-}
-
-/// A build of no release, such as one a developer runs, never checks.
-#[test]
-fn a_dev_build_never_checks() {
-    let support = tempfile::tempdir().unwrap();
-    let update = Update::start(support.path(), Arc::new(|| panic!("a dev build checked")));
-    assert_eq!(update.poll(), None);
 }

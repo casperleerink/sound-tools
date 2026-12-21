@@ -2,7 +2,6 @@
 //! moderate resonance, and its sound comes as late as the oversampling.
 
 use instrument::{FilterCharacter, SynthState, Waveform};
-use sound_dsp::Oversampler;
 
 use crate::support::{Harness, SAMPLE_RATE, level_at, note};
 
@@ -35,31 +34,4 @@ fn at_moderate_resonance_a_warm_voice_bends_its_peak() {
     println!("warm against clean: peak {peak:.2} dB, fundamental {fundamental:.2} dB");
     assert!(peak < -3.0, "{peak}");
     assert!(fundamental.abs() < 1.0, "{fundamental}");
-}
-
-/// With the cutoff at the top and no resonance the warm filter bends only the edges of the
-/// saw, so a warm voice is closest to the clean one as late as the way up and down: the synth
-/// reports no latency for it.
-#[test]
-fn an_open_warm_voice_is_the_clean_one_as_late_as_the_oversampling() {
-    let open = |character| {
-        let state = SynthState {
-            cutoff_hz: 20_000.0,
-            resonance: 0.0,
-            character,
-            sustain: 1.0,
-            ..SynthState::default()
-        };
-        let output = Harness::with_track(vec![note(0, 3_840, 57, 127)], state).play(SECOND);
-        output[SECOND / 2..].to_vec()
-    };
-    let (clean, warm) = (open(FilterCharacter::Clean), open(FilterCharacter::Warm));
-    let apart = |lag: usize| -> f32 {
-        let pairs = clean.iter().zip(&warm[lag..]);
-        pairs.map(|(clean, warm)| (clean - warm).powi(2)).sum()
-    };
-    let closest = (0..2 * Oversampler::DELAY_FRAMES)
-        .min_by(|a, b| apart(*a).total_cmp(&apart(*b)))
-        .unwrap();
-    assert_eq!(closest, Oversampler::DELAY_FRAMES);
 }

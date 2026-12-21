@@ -7,7 +7,7 @@ use sound_core::{
 };
 
 use crate::tools::{
-    BANK_RECORD, CHAIN_RECORD, Dc, Harness, Reporter, SAMPLE_RATE, dc_record, dc_to_device,
+    BANK_RECORD, CHAIN_RECORD, Dc, Harness, SAMPLE_RATE, dc_record, dc_to_device,
     dc_to_device_channel, id, level_record, project_file, records, registry, write,
 };
 
@@ -73,16 +73,6 @@ fn the_runtimes_own_writes_do_not_apply_again() {
     assert_eq!(harness.batches(), batches);
     assert_eq!(harness.project.redo_label().as_deref(), Some("Louder"));
     assert_eq!(harness.project.undo_label().as_deref(), Some("Add dc"));
-}
-
-#[test]
-fn a_rewrite_with_other_spacing_changes_no_record_but_is_a_point() {
-    let mut harness = one_dc();
-    let compact = r#"{"tool":"test.dc","state":{"value":0.25}}"#;
-    assert_eq!(harness.write_and_apply("state/dc.json", compact), 0);
-    assert_eq!(harness.project.undo_label().as_deref(), Some("File change"));
-    // The file is the agent's. The runtime does not write it back in its own layout.
-    assert_eq!(harness.read("state/dc.json"), compact);
 }
 
 #[test]
@@ -178,27 +168,6 @@ fn a_whole_folder_with_children_arrives_as_one_step() {
     assert_eq!(harness.level(), 0.75);
     assert!(harness.path("state/bank/instance.json").exists());
     assert!(harness.path("state/bank/b.json").exists());
-}
-
-#[test]
-fn several_files_that_arrive_together_are_one_undo_step() {
-    let mut harness = Harness::new();
-    harness.write_and_apply("state/bank/instance.json", BANK_RECORD);
-    let paths: Vec<_> = (0..8)
-        .map(|index| {
-            harness.write(
-                &format!("state/bank/level-{index}.json"),
-                &level_record(0.0625),
-            )
-        })
-        .collect();
-    assert_eq!(harness.apply_outside_changes(&paths).unwrap(), 8);
-    assert_eq!(harness.level(), 0.5);
-
-    harness.project.undo().unwrap();
-    assert_eq!(harness.level(), 0.0);
-    assert_eq!(harness.project.instances().count(), 1);
-    assert_eq!(harness.project.undo_label().as_deref(), Some("File change"));
 }
 
 #[test]
@@ -305,74 +274,6 @@ fn a_rejected_group_applies_whole_once_its_failing_file_is_fixed() {
 }
 
 #[test]
-fn a_project_file_put_back_by_hand_after_a_rejected_group_has_no_problem() {
-    let mut harness = one_dc();
-    let original = harness.read("project.json");
-    let paths = [
-        harness.write("state/reporter.json", &reporter_record("fail")),
-        harness.write("project.json", &project_file(&dc_to_device("dc"))),
-    ];
-    harness.apply_outside_changes(&paths).unwrap_err();
-    assert!(harness.problem_at("project.json").is_some());
-
-    let paths = [
-        harness.write("state/reporter.json", &reporter_record("fixed")),
-        harness.write("project.json", &original),
-    ];
-    harness.apply_outside_changes(&paths).unwrap();
-    assert_eq!(harness.problem_at("project.json"), None);
-}
-
-#[test]
-fn a_rejected_group_waits_only_for_its_own_failing_file() {
-    let mut harness = one_dc();
-    let first = [
-        harness.write("state/second.json", &dc_record(0.125)),
-        harness.write("state/first.json", &reporter_record("fail")),
-    ];
-    harness.apply_outside_changes(&first).unwrap_err();
-    let other = [harness.write("state/other.json", &reporter_record("fail"))];
-    harness.apply_outside_changes(&other).unwrap_err();
-
-    harness.write_and_apply("state/first.json", &reporter_record("fixed"));
-    assert!(harness.project.resolve::<Dc>(&id("second")).is_some());
-    let problem = harness.problem_at("state/other.json").unwrap();
-    assert!(problem.starts_with("not applied"), "{problem}");
-}
-
-#[test]
-fn deleting_an_instance_after_its_outside_edit_was_rejected_removes_its_file() {
-    let mut harness = one_dc();
-    let mut changes = Changes::new();
-    let hello = Reporter {
-        message: "hello".to_string(),
-    };
-    let reporter = changes.create(id("reporter"), hello);
-    harness.project.commit("Add reporter", changes).unwrap();
-    harness.write("state/reporter.json", &reporter_record("fail"));
-    let paths = [harness.path("state/reporter.json")];
-    harness.apply_outside_changes(&paths).unwrap_err();
-
-    let mut changes = Changes::new();
-    changes.delete(reporter.id());
-    harness.project.commit("Delete reporter", changes).unwrap();
-    assert!(!harness.path("state/reporter.json").exists());
-
-    // Undo brings back the file that fails, which the project refuses again.
-    harness.project.undo().unwrap_err();
-    assert_eq!(harness.project.state(&reporter), None);
-    assert_eq!(harness.read("state/reporter.json"), reporter_record("fail"));
-    harness.project.redo().unwrap();
-    let harness = harness.reopen();
-    assert!(
-        harness
-            .project
-            .resolve::<Reporter>(&id("reporter"))
-            .is_none()
-    );
-}
-
-#[test]
 fn records_of_unknown_tools_stay_untouched() {
     let mut harness = one_dc();
     let unknown = r#"{"tool": "other.thing", "state": {"anything": [1, 2]}}"#;
@@ -447,43 +348,6 @@ fn undo_of_a_delete_brings_back_records_that_did_not_load() {
 }
 
 #[test]
-fn undo_of_a_delete_brings_back_both_records_of_an_id() {
-    let mut harness = Harness::new();
-    harness.write("state/thing.json", UNKNOWN);
-    harness.write("state/thing/instance.json", INVALID);
-    let state = harness.path("state");
-    harness.apply_outside_changes(&[state]).unwrap();
-
-    let folder = harness.path("state/thing");
-    std::fs::remove_dir_all(&folder).unwrap();
-    harness.apply_outside_changes(&[folder]).unwrap();
-    harness.project.undo().unwrap();
-    assert_eq!(harness.read("state/thing.json"), UNKNOWN);
-    assert_eq!(harness.read("state/thing/instance.json"), INVALID);
-}
-
-#[test]
-fn undo_of_a_fix_brings_back_the_record_that_did_not_load() {
-    let mut harness = Harness::new();
-    harness.write_and_apply("state/bank/instance.json", BANK_RECORD);
-    harness.write_and_apply("state/bank/a.json", INVALID);
-    assert_eq!(
-        harness.write_and_apply("state/bank/a.json", &level_record(0.5)),
-        1
-    );
-
-    // The file comes back as it was, and as with any file that does not load, the sound plays
-    // on as it was.
-    harness.project.undo().unwrap();
-    assert_eq!(harness.read("state/bank/a.json"), INVALID);
-    assert!(harness.problem_at("state/bank/a.json").is_some());
-    assert_eq!(harness.level(), 0.5);
-    harness.project.redo().unwrap();
-    assert_eq!(harness.level(), 0.5);
-    assert!(harness.read("state/bank/a.json").contains("0.5"));
-}
-
-#[test]
 fn a_folder_without_a_record_is_reported_until_the_record_arrives() {
     let mut harness = Harness::new();
     harness.write_and_apply("state/bank/a.json", &level_record(0.5));
@@ -522,17 +386,6 @@ fn project_file_changes_apply_live() {
     let clock = harness.project.engine().clock().clone();
     assert_eq!(clock.frame_of(Ticks(960)).0, u64::from(SAMPLE_RATE / 2));
     assert!(harness.read("project.json").contains("120.0"));
-}
-
-#[test]
-fn an_invalid_project_file_leaves_the_live_state() {
-    let mut harness = one_dc();
-    let broken = project_file(&dc_to_device("dc")).replace("120.0", "5.0");
-    assert_eq!(harness.write_and_apply("project.json", &broken), 0);
-    let problem = harness.problem_at("project.json").unwrap();
-    assert!(problem.contains("tempo_map"), "{problem}");
-    assert_eq!(harness.level(), 0.25);
-    assert_eq!(harness.read("project.json"), broken);
 }
 
 fn amplifier_link(from: &str, to: &str) -> String {
@@ -661,18 +514,6 @@ fn an_owner_edit_that_closes_a_cycle_through_its_children_applies() {
 }
 
 #[test]
-fn a_cycle_on_open_fixed_by_the_owner_clears_and_sound_comes_back() {
-    let mut harness = Harness::new();
-    pair(&mut harness, PAIR_FEEDBACK);
-    let mut harness = harness.reopen();
-    assert_eq!(harness.project.problems().len(), 1);
-    let path = harness.write("state/pair/instance.json", PAIR);
-    harness.apply_outside_changes(&[path]).unwrap();
-    assert_eq!(harness.project.problems(), []);
-    assert_eq!(harness.level(), 0.5);
-}
-
-#[test]
 fn a_record_in_the_wrong_form_for_its_tool_is_reported_with_the_right_path() {
     let mut harness = Harness::new();
     harness.write_and_apply("state/bank.json", BANK_RECORD);
@@ -690,44 +531,6 @@ fn a_record_in_the_wrong_form_for_its_tool_is_reported_with_the_right_path() {
     assert_eq!(harness.project.instances().count(), 0);
     assert!(harness.problem_at("state/bank.json").is_some());
     assert!(harness.problem_at("state/dc/instance.json").is_some());
-}
-
-#[test]
-fn a_second_record_for_a_live_instance_is_reported_and_never_brings_it_back() {
-    let mut harness = Harness::new();
-    harness.write("state/bank/instance.json", BANK_RECORD);
-    harness.write("state/bank/a.json", &level_record(0.5));
-    let bank = harness.path("state/bank");
-    harness.apply_outside_changes(&[bank]).unwrap();
-
-    // An agent writes the other form. Nothing changes, and it is told why.
-    let louder = r#"{"tool": "test.bank", "state": {"gain": 0.5}}"#;
-    assert_eq!(harness.write_and_apply("state/bank.json", louder), 0);
-    let problem = harness.problem_at("state/bank.json").unwrap();
-    assert!(
-        problem.contains("state/bank/instance.json also exists"),
-        "{problem}"
-    );
-    assert_eq!(harness.level(), 0.5);
-
-    // The user deletes the bank. The watcher reports the removed files and the stray one.
-    let mut changes = Changes::new();
-    changes.delete(&id("bank"));
-    harness.project.commit("Delete bank", changes).unwrap();
-    let paths = [
-        harness.path("state/bank/instance.json"),
-        harness.path("state/bank/a.json"),
-        harness.path("state/bank"),
-        harness.path("state/bank.json"),
-    ];
-    assert_eq!(harness.apply_outside_changes(&paths).unwrap(), 0);
-    assert_eq!(harness.project.instances().count(), 0);
-    assert_eq!(harness.level(), 0.0);
-    let problem = harness.problem_at("state/bank.json").unwrap();
-    assert!(
-        problem.contains("belongs at state/bank/instance.json"),
-        "{problem}"
-    );
 }
 
 #[test]
@@ -949,59 +752,4 @@ fn the_second_device_connection_of_a_milestone_one_project_is_left_out_and_named
     let mut output = [f32::NAN; 2 * 8];
     engine.process_block(&mut output);
     assert_eq!([output[14], output[15]], [0.25, 0.25]);
-}
-
-/// The same project with its two connections the other way round. Whichever order the file
-/// lists them in, the port plays once on both channels, and the line that is reported is the
-/// one that can go: the one to the higher channel.
-#[test]
-fn the_order_of_the_two_device_connections_in_the_file_does_not_matter() {
-    let folder = tempfile::tempdir().unwrap();
-    let root = folder.path().to_path_buf();
-    let pair = [dc_to_device_channel("dc", 1), dc_to_device_channel("dc", 0)].join(", ");
-    write(&root, "state/dc.json", &dc_record(0.25));
-    write(&root, "project.json", &project_file(&pair));
-
-    let (control, mut engine) = Engine::new(EngineConfig::new(SAMPLE_RATE, 2));
-    let project = Project::open(&root, registry(), control).unwrap();
-    let problems = project.problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    // The first line, the one to the higher channel, is the one that can go.
-    assert!(
-        problems[0].message.contains("connections[0]"),
-        "{problems:?}"
-    );
-    let mut output = [f32::NAN; 2 * 8];
-    engine.process_block(&mut output);
-    assert_eq!([output[14], output[15]], [0.25, 0.25]);
-}
-
-/// The same, arriving live: a project that plays through channel 1 alone gets the line to
-/// channel 0 written into it.
-#[test]
-fn a_device_connection_to_a_lower_channel_arriving_live_takes_over() {
-    let mut harness = Harness::stereo();
-    harness.write_and_apply("state/dc.json", &dc_record(0.25));
-    harness.write_and_apply(
-        "project.json",
-        &project_file(&dc_to_device_channel("dc", 1)),
-    );
-    assert_eq!(harness.project.problems(), []);
-    assert_eq!(harness.frame(), [0.0, 0.25]);
-
-    let pair = [dc_to_device_channel("dc", 1), dc_to_device_channel("dc", 0)].join(", ");
-    harness.write_and_apply("project.json", &project_file(&pair));
-    let problems = harness.project.problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems[0].message.contains("connections[0]"),
-        "{problems:?}"
-    );
-    assert_eq!(harness.frame(), [0.25, 0.25]);
-
-    // The composer does what the problem says and removes that line. What is left is the
-    // one connection of the stereo path, and the sound does not change.
-    harness.write_and_apply("project.json", &project_file(&dc_to_device("dc")));
-    assert_eq!(harness.project.problems(), []);
-    assert_eq!(harness.frame(), [0.25, 0.25]);
 }

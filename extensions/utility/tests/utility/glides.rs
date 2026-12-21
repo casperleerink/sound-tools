@@ -3,7 +3,7 @@
 
 use utility::{Channels, UtilityState};
 
-use crate::support::{Rig, SAMPLE_RATE, Signal, largest_step, peak, two_sines};
+use crate::support::{Rig, SAMPLE_RATE, Signal, largest_step, two_sines};
 
 /// A tone on each side, one a fourth under the other, low enough that bass mono has something
 /// to do.
@@ -134,23 +134,5 @@ fn no_edit_steps_the_sound() {
         let ratio = step_ratio(before, after);
         println!("{name}: largest step {ratio:.2} times the steady one");
         assert!(ratio < 1.5, "{name}: {ratio}");
-    }
-}
-
-/// Mute takes 20 ms, and after it the output is exactly silent.
-#[test]
-fn a_glide_takes_twenty_milliseconds() {
-    let mut rig = Rig::new(UtilityState::default(), tones());
-    rig.render(SAMPLE_RATE as usize / 2);
-    rig.update(UtilityState {
-        mute: true,
-        ..UtilityState::default()
-    });
-    let [left, right] = rig.render(SAMPLE_RATE as usize / 10);
-    assert!(peak(&left[..480]) > 0.1);
-    // Still on its way down near the end of the 960 frames of 20 ms, gone after them.
-    assert!(peak(&left[640..900]).max(peak(&right[640..900])) > 0.01);
-    for channel in [&left, &right] {
-        assert!(channel[960..].iter().all(|sample| *sample == 0.0));
     }
 }

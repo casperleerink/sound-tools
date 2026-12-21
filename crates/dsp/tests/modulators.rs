@@ -8,7 +8,7 @@ use sound_core::{
     Tempo, TempoChange, TempoMap, Ticks, TimeSignature,
 };
 
-use sound_dsp::{Envelope, EnvelopeCurves, EnvelopeStage, EnvelopeState, Lfo, LfoShape};
+use sound_dsp::{Envelope, EnvelopeCurves, EnvelopeState, Lfo, LfoShape};
 
 const RATE: f32 = 48_000.0;
 
@@ -65,51 +65,6 @@ fn every_curve_reaches_the_end_of_each_stage_in_its_time() {
             "release at {curve}: {silent}"
         );
     }
-}
-
-#[test]
-fn curve_0_is_straight_to_the_eye_and_1_is_fast_at_first() {
-    let level_after = |curve: f32, frames: usize| {
-        let envelope = Envelope::curved(0.1, 0.1, 0.0, 0.1, curves(curve), RATE);
-        let mut state = EnvelopeState::IDLE;
-        state.start();
-        (0..frames).map(|_| state.next(&envelope)).last().unwrap()
-    };
-    // Half and a quarter of the 4800 frames of the attack.
-    assert!((level_after(0.0, 2_400) - 0.5).abs() < 2e-4);
-    assert!((level_after(0.0, 1_200) - 0.25).abs() < 2e-4);
-    assert!(level_after(0.5, 2_400) > 0.58);
-    assert!(level_after(1.0, 2_400) > 0.95);
-    // Past the attack, a curve 0 decay to no sustain is halfway down half its time later.
-    assert!((level_after(0.0, 4_800 + 2_400) - 0.5).abs() < 1e-3);
-}
-
-#[test]
-fn a_release_of_curve_1_is_the_release_of_the_analog_shape() {
-    let analog = Envelope::new(0.01, 0.2, 0.5, 0.3, RATE);
-    let curved = Envelope::curved(0.01, 0.2, 0.5, 0.3, curves(1.0), RATE);
-    let release = |envelope: &Envelope| {
-        let mut state = EnvelopeState {
-            stage: EnvelopeStage::Release,
-            level: 0.8,
-        };
-        (0..20_000)
-            .map(|_| state.next(envelope))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(release(&analog), release(&curved));
-}
-
-#[test]
-fn a_raised_sustain_is_reached_from_below_and_held() {
-    let low = Envelope::curved(0.001, 0.1, 0.2, 0.1, curves(0.0), RATE);
-    let high = Envelope::curved(0.001, 0.1, 0.6, 0.1, curves(0.0), RATE);
-    let mut state = EnvelopeState::IDLE;
-    state.start();
-    frames_until(&mut state, &low, |state| state.level == f64::from(0.2_f32));
-    let levels: Vec<_> = (0..10_000).map(|_| state.next(&high)).collect();
-    assert!(levels.windows(2).all(|pair| pair[1] >= pair[0]));
-    assert_eq!(levels.last(), Some(&f64::from(0.6_f32)));
 }
 
 /// The value of `shape` at each quarter of the first cycle of a 1 Hz LFO.

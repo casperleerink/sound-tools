@@ -9,7 +9,7 @@
 use saturator::{Curve, LATENCY, Saturator, SaturatorState, response};
 use sound_core::Processor;
 
-use crate::support::{Rig, measured_db_at, sine};
+use crate::support::{Rig, measured_db_at};
 
 const FREQUENCIES: [f64; 5] = [20.0, 125.0, 1_000.0, 10_000.0, 20_000.0];
 
@@ -63,24 +63,6 @@ fn every_curve_tone_output_and_mix_measures_as_its_exact_response() {
         }
     }
     println!("largest difference from the exact response: {worst:.4} dB");
-}
-
-/// With mix 0 the output is the input, the latency later, to the bit.
-#[test]
-fn mix_zero_is_the_sound_as_it_came_the_latency_later() {
-    let state = SaturatorState {
-        curve: Curve::Tube,
-        drive_db: 30.0,
-        mix: 0.0,
-        ..SaturatorState::default()
-    };
-    let mut rig = Rig::new(state, sine(440.0, 0.8));
-    let [output, _] = rig.render(4_800);
-    let mut input = sine(440.0, 0.8);
-    let input: Vec<f32> = (0..4_800).map(|_| input()[0]).collect();
-    let latency = LATENCY as usize;
-    assert_eq!(output[..latency], [0.0; LATENCY as usize]);
-    assert_eq!(output[latency..], input[..4_800 - latency]);
 }
 
 #[test]

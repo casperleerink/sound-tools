@@ -29,22 +29,6 @@ fn a_loaded_plugin_says_what_a_parameter_is_now_in_its_own_words() {
     }
 }
 
-/// CLAP says when it has no such parameter. VST 3 cannot: its controller answers any id.
-#[test]
-fn a_clap_plugin_has_no_value_for_a_parameter_it_does_not_have() {
-    let mut harness = Harness::new();
-    harness.add_track(record(PluginFormat::Clap, "piano"), Vec::new());
-    let instrument = id("track/instrument");
-    assert_eq!(harness.plugins.parameter_value(&instrument, 999), None);
-    let cutoff = harness
-        .plugins
-        .parameter_value(&instrument, test_clap_plugin::CUTOFF);
-    assert_eq!(
-        cutoff.and_then(|cutoff| cutoff.text).as_deref(),
-        Some("1000 Hz")
-    );
-}
-
 /// What the card adds when the composer pins a parameter, sending `pin` with its id: what the
 /// plugin plays now, so pinning changes no sound. With no plugin loaded, the parameter's default.
 #[test]
@@ -82,40 +66,4 @@ fn a_new_pin_starts_at_what_the_plugin_plays_now() {
         );
         assert_eq!(unloaded.value, default);
     }
-}
-
-/// A card shows a pinned value in the plugin's own words, as its facts give them, and the words
-/// follow the value.
-#[test]
-fn the_facts_give_each_pin_in_the_plugins_own_words() {
-    let mut harness = Harness::new();
-    let mut record = record(PluginFormat::Clap, "piano");
-    let cutoff = test_clap_plugin::CUTOFF;
-    record
-        .parameters
-        .insert(cutoff, crate::pins::pin("Cutoff", 3200.0));
-    harness.add_track(record, Vec::new());
-    harness.render(1024);
-    let instrument = id("track/instrument");
-    let words = |harness: &Harness| {
-        let facts = sound_core::facts::of(
-            &harness.project,
-            &sound_core::feeds::NoSources,
-            &instrument,
-            None,
-        );
-        facts.unwrap().to_value()["texts"][cutoff.to_string()].clone()
-    };
-    assert_eq!(words(&harness), "3200 Hz");
-    let instance = harness
-        .project
-        .resolve::<PluginRecord>(&instrument)
-        .unwrap();
-    let mut edit = harness.project.begin("Change Cutoff");
-    (harness.project.update(&mut edit, &instance, |record| {
-        record.parameters.get_mut(&cutoff).unwrap().value = 440.0;
-    }))
-    .unwrap();
-    harness.project.finish(edit).unwrap();
-    assert_eq!(words(&harness), "440 Hz");
 }

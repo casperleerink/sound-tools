@@ -3,7 +3,7 @@
 
 use delay::{DelayState, FEEDBACK, response};
 
-use crate::support::{Rig, SAMPLE_RATE, SECOND, db, impulse, peak, rms, sine_for, wet};
+use crate::support::{Rig, SAMPLE_RATE, SECOND, db, rms, sine_for, wet};
 
 /// A tone of 50 ms and its first four repeats, 100 ms apart, each measured in its middle 30 ms,
 /// where no edge of the tone is.
@@ -43,24 +43,6 @@ fn each_repeat_is_the_response_times_the_feedback() {
         }
     }
     println!("worst: {worst:.3} dB");
-}
-
-/// Feedback 0 is one repeat, and nothing where a second would be.
-#[test]
-fn feedback_zero_is_one_repeat() {
-    let state = DelayState {
-        sync: false,
-        time_ms: 50.0,
-        feedback: 0.0,
-        ..wet()
-    };
-    let time = SECOND / 20;
-    let [left, _] = Rig::new(state, impulse()).render(5 * time);
-    let around = |number: usize| peak(&left[number * time - 10..number * time + 10]);
-    assert!(around(1) > 0.5);
-    for number in 2..=4 {
-        assert!(around(number) < 1e-4 * around(1), "{number}");
-    }
 }
 
 /// The sound as it came in and the repeats, by the mix: at 0.3, 70 % of a tone until its

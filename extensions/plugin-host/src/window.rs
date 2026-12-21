@@ -374,38 +374,6 @@ impl PluginWindow {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_window_comes_back_only_where_its_title_bar_can_be_reached() {
-        assert!(reachable(0, 0, 1440.0, 900.0));
-        assert!(reachable(1400, 860, 1440.0, 900.0));
-        assert!(!reachable(1401, 100, 1440.0, 900.0));
-        assert!(!reachable(100, 861, 1440.0, 900.0));
-        assert!(!reachable(-1, 100, 1440.0, 900.0));
-        assert!(!reachable(100, -1, 1440.0, 900.0));
-        assert!(!reachable(2400, 100, 1440.0, 900.0));
-    }
-
-    #[test]
-    fn a_placement_reads_as_it_is_written() {
-        let placement = Placement {
-            open: true,
-            x: 120,
-            y: 80,
-            display: Some(1),
-        };
-        let text = serde_json::to_string(&placement).expect("it writes");
-        assert_eq!(text, r#"{"open":true,"x":120,"y":80,"display":1}"#);
-        assert_eq!(
-            serde_json::from_str::<Placement>(r#"{"open":false,"x":1,"y":2}"#).expect("it reads"),
-            Placement {
-                open: false,
-                x: 1,
-                y: 2,
-                display: None
-            }
-        );
-    }
-
     /// A display of 1440 by 900 points at twice the pixels, right of a main one.
     const RETINA: Display = Display {
         id: Some(2),

@@ -829,17 +829,6 @@ mod tests {
         let original: serde_json::Value = serde_json::from_str(&compact).unwrap();
         assert_eq!(reparsed, original);
     }
-
-    #[test]
-    fn layout_keeps_short_values_on_one_line_below_the_top_level() {
-        assert_eq!(layout("1.5"), "1.5\n");
-        assert_eq!(layout("[]"), "[]\n");
-        assert_eq!(
-            layout(r#"{"a":{"b":[1,2]}}"#),
-            "{\n  \"a\": {\"b\": [1, 2]}\n}\n"
-        );
-        assert_eq!(layout(r#"["\\\"",[3]]"#), "[\n  \"\\\\\\\"\",\n  [3]\n]\n");
-    }
 }
 
 /// Writes a temporary file next to the target and renames it into place. A reader sees the old

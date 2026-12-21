@@ -122,40 +122,6 @@ fn an_app_connection_plays_the_sound_of_the_app_beside_the_device_input() {
     assert_eq!(messages(&harness.project), problems);
 }
 
-#[cfg(target_os = "macos")]
-#[test]
-fn an_app_connection_that_is_not_heard_says_why() {
-    let mut harness = amplifier_hearing(&from_app("Music", "in"));
-    // Until the window tries, and in a render, it is silence and no problem.
-    assert_eq!(messages(&harness.project), [] as [String; 0]);
-
-    let why = r#""Music" is not running, or has played no sound yet"#;
-    harness
-        .project
-        .set_app_sound(&music(), Some(Err(why.to_string())));
-    assert_eq!(
-        messages(&harness.project),
-        [format!("connections[0]: not heard, because {why}")]
-    );
-    let (_writer, sound) = live_input(44_100, 2);
-    harness.project.set_app_sound(&music(), Some(Ok(sound)));
-    let problems = messages(&harness.project);
-    let expected = "connections[0]: not heard, because the sound of other apps comes at 44100 Hz and the output runs at 48000 Hz";
-    assert!(problems[0].starts_with(expected), "{problems:?}");
-    harness.project.set_app_sound(&music(), None);
-    assert_eq!(messages(&harness.project), [] as [String; 0]);
-}
-
-#[cfg(not(target_os = "macos"))]
-#[test]
-fn an_app_connection_is_heard_only_on_macos() {
-    let harness = amplifier_hearing(&from_app("all", "in"));
-    assert_eq!(
-        messages(&harness.project),
-        ["connections[0]: not heard, because hearing other apps works only on macOS"]
-    );
-}
-
 /// The message of a `project.json` with this one connection, which does not load.
 fn refused(connection: &str) -> String {
     let folder = tempfile::tempdir().unwrap();

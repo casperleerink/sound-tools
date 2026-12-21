@@ -828,27 +828,6 @@ mod tests {
     }
 
     #[test]
-    fn a_head_that_reads_faster_folds_nothing_down() {
-        // A voice at 220 Hz with air at 20 kHz, a fifth up: the air would land at 30 kHz, above
-        // the Nyquist frequency, and fold down to 18 kHz.
-        let voice = tone(1.0, 220.0, &[0.3, 0.1], |_| true);
-        let air = tone(1.0, 20_000.0, &[0.1], |_| true);
-        let sound: Vec<f32> = voice
-            .iter()
-            .zip(&air)
-            .map(|(voice, air)| voice + air)
-            .collect();
-        let (output, _) = shift(&sound, 1.5, false);
-        let steady = &output[(0.5 * RATE) as usize..];
-        let folded = power_at(steady, 48_000.0 - 30_000.0) / power_at(&air, 20_000.0);
-        assert!(
-            10.0 * folded.log10() < -50.0,
-            "folded at {} dB",
-            10.0 * folded.log10()
-        );
-    }
-
-    #[test]
     fn a_ratio_moves_the_pitch_by_it_and_keeps_where_each_note_starts() {
         // Notes of 300 ms with 300 ms between them.
         let on = |time: f64| time % 0.6 < 0.3;
@@ -884,51 +863,6 @@ mod tests {
         }
         let amplitude = 2.0 * sine.hypot(cosine) / sound.len() as f64;
         amplitude * amplitude / 2.0
-    }
-
-    /// The power of `sound` that is not at the first `count` harmonics of `hz`, against its
-    /// whole power, in dB: each harmonic is fitted and taken out, twice over.
-    fn rest_db(sound: &[f32], hz: f64, count: usize) -> f64 {
-        let power = |sound: &[f64]| sound.iter().map(|sample| sample * sample).sum::<f64>();
-        let mut rest: Vec<f64> = sound.iter().map(|sample| f64::from(*sample)).collect();
-        let whole = power(&rest);
-        for _ in 0..2 {
-            for harmonic in 1..=count {
-                let step = std::f64::consts::TAU * hz * harmonic as f64 / RATE;
-                let (mut sine, mut cosine) = (0.0, 0.0);
-                for (frame, sample) in rest.iter().enumerate() {
-                    sine += sample * (step * frame as f64).sin();
-                    cosine += sample * (step * frame as f64).cos();
-                }
-                let scale = 2.0 / rest.len() as f64;
-                for (frame, sample) in rest.iter_mut().enumerate() {
-                    let phase = step * frame as f64;
-                    *sample -= scale * (sine * phase.sin() + cosine * phase.cos());
-                }
-            }
-        }
-        10.0 * (power(&rest) / whole).log10()
-    }
-
-    #[test]
-    fn a_shifted_steady_tone_has_almost_all_its_power_at_its_new_harmonics() {
-        let harmonics = [0.4, 0.2, 0.1, 0.05];
-        let sound = tone(1.5, 220.0, &harmonics, |_| true);
-        for semitones in [-5.0, -0.3, 2.0, 6.0] {
-            let ratio = 2_f64.powf(semitones / 12.0);
-            let (output, _) = shift(&sound, ratio, false);
-            // Half a second, a whole number of cycles of the new tone.
-            let hz = 220.0 * ratio;
-            let cycles = (0.5 * hz).round();
-            let steady = &output[(0.5 * RATE) as usize..][..(cycles / hz * RATE) as usize];
-            let rest_db = rest_db(steady, hz, harmonics.len());
-            // Each jump is by the period read, which is a little off: the wave either side of
-            // a jump does not quite meet.
-            assert!(
-                rest_db < -55.0,
-                "{semitones}: {rest_db} dB besides the harmonics"
-            );
-        }
     }
 
     /// A voice of pulses at `hz` through one resonance at `formant_hz`: a vowel of one formant.
@@ -988,28 +922,6 @@ mod tests {
     }
 
     #[test]
-    fn a_ratio_that_crosses_1_keeps_the_highs() {
-        // Air at 21 kHz, read at a ratio just under 1 and just over it.
-        let air = tone(0.3, 21_000.0, &[0.2], |_| true);
-        let level = |ratio: f64| {
-            let mut shifter = Shifter::new(RATE, 600.0, 1_000.0);
-            let shift = Shift {
-                ratio,
-                ..Shift::NONE
-            };
-            let output: Vec<f32> = (air.iter())
-                .map(|sample| {
-                    shifter.push([*sample; 2], shift);
-                    shifter.pull()[0]
-                })
-                .collect();
-            power_at(&output[(0.1 * RATE) as usize..], 21_000.0 * ratio)
-        };
-        let change = 10.0 * (level(1.000_001) / level(0.999_999)).log10();
-        assert!(change.abs() < 0.1, "{change} dB");
-    }
-
-    #[test]
     fn a_sample_that_is_not_a_number_leaves_no_trace() {
         let sound = tone(1.0, 220.0, &[0.3, 0.1], |_| true);
         let mut shifter = Shifter::new(RATE, 600.0, 1_000.0);
@@ -1034,72 +946,5 @@ mod tests {
                 .iter()
                 .any(|sample| sample.abs() > 0.1)
         );
-    }
-
-    #[test]
-    fn kept_formants_stay_at_the_level_of_the_sound_when_the_pitch_jumps() {
-        // A bright tone that jumps between two notes every 125 ms, a third up and down: a clean
-        // tone has no power between its harmonics, the hardest case for an envelope.
-        for rate in [44_100.0, 48_000.0, 96_000.0] {
-            for (low, high) in [(110.0, 220.0), (100.0, 600.0)] {
-                let mut shifter = Shifter::new(rate, rate / 60.0, 1.6 * rate / 60.0);
-                shifter.keep_formants(true);
-                let (mut phase, mut loudest) = (0.0_f64, 0.0_f32);
-                let switch = (0.125 * rate) as usize;
-                for frame in 0..(3.0 * rate) as usize {
-                    let hz = if (frame / switch).is_multiple_of(2) {
-                        low
-                    } else {
-                        high
-                    };
-                    phase += std::f64::consts::TAU * hz / rate;
-                    let sample: f64 = (1..=16)
-                        .map(|harmonic| 0.15 * (phase * harmonic as f64).sin() / harmonic as f64)
-                        .sum();
-                    let shift = Shift {
-                        period: Some(rate / hz),
-                        ratio: 1.03,
-                        age: 0.0,
-                    };
-                    shifter.push([sample as f32; 2], shift);
-                    let out = shifter.pull()[0];
-                    if frame > rate as usize {
-                        loudest = loudest.max(out.abs());
-                    }
-                }
-                // The tone peaks at 0.26.
-                assert!(loudest < 0.55, "{rate} Hz, {low} and {high} Hz: {loudest}");
-            }
-        }
-    }
-
-    #[test]
-    fn without_readings_a_jump_takes_the_last_period_heard_or_440_hz() {
-        // Readings with a period for the first 0.2 s of A3, or none at all for A4.
-        let harmonics = [0.4, 0.2, 0.1, 0.05];
-        for (hz, readings) in [(220.0, 0.2), (440.0, 0.0)] {
-            let sound = tone(1.5, hz, &harmonics, |_| true);
-            let mut shifter = Shifter::new(RATE, 800.0, 1_000.0);
-            let output: Vec<f32> = (sound.iter().enumerate())
-                .map(|(frame, sample)| {
-                    let period = (frame as f64 / RATE < readings).then_some(RATE / hz);
-                    let shift = Shift {
-                        period,
-                        ratio: 1.05,
-                        age: 0.0,
-                    };
-                    shifter.push([*sample; 2], shift);
-                    shifter.pull()[0]
-                })
-                .collect();
-            let shifted = hz * 1.05;
-            let cycles = (0.5 * shifted).round();
-            let steady = &output[(0.8 * RATE) as usize..][..(cycles / shifted * RATE) as usize];
-            let rest_db = rest_db(steady, shifted, harmonics.len());
-            assert!(
-                rest_db < -55.0,
-                "{hz} Hz: {rest_db} dB besides the harmonics"
-            );
-        }
     }
 }

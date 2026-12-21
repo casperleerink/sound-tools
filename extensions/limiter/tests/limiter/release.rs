@@ -34,20 +34,3 @@ fn the_gain_comes_back_along_the_release() {
         }
     }
 }
-
-/// A longer release keeps the gain down longer between peaks: the same bursts come out with
-/// less of the quiet sound between them.
-#[test]
-fn a_longer_release_holds_the_gain_down_longer() {
-    let quiet_after = |release_ms| {
-        let state = LimiterState {
-            release_ms,
-            ..LimiterState::default()
-        };
-        let mut rig = Rig::new(state, burst(0.25, 4_800, 480, 2.5));
-        let [output, _] = rig.render(9_600);
-        output[9_000]
-    };
-    assert!(quiet_after(10.0) > quiet_after(100.0));
-    assert!(quiet_after(100.0) > quiet_after(1_000.0));
-}

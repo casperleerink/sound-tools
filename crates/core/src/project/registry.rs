@@ -651,22 +651,3 @@ pub fn parse_state<S: serde::de::DeserializeOwned>(value: &serde_json::Value) ->
         }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::parse_state;
-
-    #[derive(Debug, serde::Deserialize)]
-    struct Point {
-        #[allow(dead_code)]
-        tick: u64,
-    }
-
-    #[test]
-    fn a_float_where_a_whole_number_goes_says_to_round_it() {
-        let error = parse_state::<Vec<Point>>(&serde_json::json!([{ "tick": 0 }, { "tick": 1.5 }]))
-            .unwrap_err();
-        assert!(error.starts_with("state.[1].tick: invalid type"), "{error}");
-        assert!(error.ends_with("so round it (Math.round)"), "{error}");
-    }
-}

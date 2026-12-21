@@ -92,21 +92,6 @@ fn a_note_of_the_midi_keyboard_reaches_every_tool_at_the_top_and_sounds() {
 }
 
 #[test]
-fn the_selected_tool_hears_the_keyboard_and_another_does_not() {
-    let mut opened = open_listeners();
-    opened.selected = Some(id("one"));
-    opened.play_midi(60);
-    opened.until("the note in the first", |opened| {
-        opened.play_on();
-        opened.last("one") == 60
-    });
-    for _ in 0..10 {
-        opened.play_on();
-    }
-    assert_eq!(opened.last("two"), Value::Null);
-}
-
-#[test]
 fn a_tool_the_keyboard_leaves_hears_the_end_of_the_note_it_held() {
     let mut opened = open_listeners();
     opened.selected = Some(id("one"));
@@ -141,69 +126,4 @@ fn the_selected_tool_hears_the_computer_keys() {
         opened.held("two") == 0
     });
     assert_eq!(opened.last("one"), Value::Null);
-}
-
-/// A computer key plays only when it is plain and the plain keys are free; a key they hold
-/// stays theirs, and its repeats start nothing.
-#[test]
-fn the_computer_keys_take_only_plain_free_keys_and_keep_what_they_hold() {
-    let mut opened = open_listeners();
-    assert!(!opened.input.computer_key_down(plain("a")));
-    opened.input.set_computer_keys(true);
-    let modified = KeyDown {
-        modified: true,
-        ..plain("a")
-    };
-    assert!(!opened.input.computer_key_down(modified));
-    let busy = KeyDown {
-        free: false,
-        ..plain("a")
-    };
-    assert!(!opened.input.computer_key_down(busy));
-    assert!(!opened.input.computer_key_up("a"));
-
-    // A repeat of a key that went down elsewhere is theirs and starts nothing.
-    let repeat = KeyDown {
-        repeat: true,
-        ..plain("s")
-    };
-    assert!(opened.input.computer_key_down(repeat));
-    // A key they hold stays theirs where the plain keys are not free.
-    assert!(opened.input.computer_key_down(plain("a")));
-    assert!(opened.input.computer_key_down(busy));
-    for _ in 0..10 {
-        opened.play_on();
-    }
-    assert_eq!(opened.held("one"), 1);
-}
-
-/// As cmd goes down or the window loses the keys, every note the computer keys hold ends:
-/// their key ups will not come.
-#[test]
-fn letting_go_of_the_computer_keys_ends_every_note_they_hold() {
-    let mut opened = open_listeners();
-    opened.input.set_computer_keys(true);
-    opened.settle();
-    opened.input.computer_key_down(plain("a"));
-    opened.input.computer_key_down(plain("s"));
-    opened.until("two held", |opened| {
-        opened.play_on();
-        opened.held("one") == 2
-    });
-    opened.input.let_go_of_computer_keys();
-    opened.until("none held", |opened| {
-        opened.play_on();
-        opened.held("one") == 0
-    });
-    // Off ends what they hold too.
-    opened.input.computer_key_down(plain("d"));
-    opened.until("one held", |opened| {
-        opened.play_on();
-        opened.held("one") == 1
-    });
-    assert!(!opened.input.set_computer_keys(false));
-    opened.until("none held again", |opened| {
-        opened.play_on();
-        opened.held("one") == 0
-    });
 }

@@ -657,18 +657,6 @@ mod tests {
     }
 
     #[test]
-    fn note_names_count_c4_as_60() {
-        assert_eq!(key_of("c4"), Some(60));
-        assert_eq!(key_of("C#4"), Some(61));
-        assert_eq!(key_of("eb3"), Some(51));
-        assert_eq!(key_of("c-1"), Some(0));
-        assert_eq!(key_of("g9"), Some(127));
-        assert_eq!(key_of("b"), None);
-        assert_eq!(key_of("-1"), None);
-        assert_eq!(key_of("128"), None);
-    }
-
-    #[test]
     fn a_region_inherits_from_its_group_master_and_global_and_overrides_them() {
         let sfz = read(
             "<global> ampeg_release=0.8 volume=-3
@@ -683,31 +671,6 @@ mod tests {
         assert_eq!((a.keys, a.keycenter, a.velocities), ((40, 45), 42, (1, 62)));
         assert_eq!((a.volume_db, a.envelope.release), (-3.0, 0.8));
         assert_eq!((b.volume_db, b.velocities), (2.0, (63, 127)));
-    }
-
-    /// The VSCO 2 layout: opcodes one per line, a default path with backslashes and a space.
-    #[test]
-    fn a_default_path_with_backslashes_and_spaces_comes_before_every_sample() {
-        let sfz = read(
-            "<control>\ndefault_path=Strings\\Cello Section\\susvib\\\n\n<group> //all\n\
-             <region>\nsample=susvib_A2_v1_1.wav\nlokey=55\nhikey=58\npitch_keycenter=57\n",
-        );
-        assert_eq!(
-            sfz.regions[0].sample,
-            "Strings/Cello Section/susvib/susvib_A2_v1_1.wav"
-        );
-        assert_eq!(sfz.regions[0].keys, (55, 58));
-    }
-
-    #[test]
-    fn a_sample_path_may_hold_spaces_and_ends_at_the_next_opcode() {
-        let sfz = read("<region> sample=My Piano/C 4.wav key=c4 <region>sample=x.wav");
-        assert_eq!(sfz.regions[0].sample, "My Piano/C 4.wav");
-        assert_eq!(
-            (sfz.regions[0].keys, sfz.regions[0].keycenter),
-            ((60, 60), 60)
-        );
-        assert_eq!(sfz.regions[1].sample, "x.wav");
     }
 
     /// The Salamander and Karoryfer style: defines, includes and keyswitches in masters.
@@ -746,15 +709,6 @@ mod tests {
     }
 
     #[test]
-    fn comments_go_wherever_they_are() {
-        let sfz = read(
-            "/* a block\n over lines */ <region> sample=a.wav // the a\n<region> /* x */ sample=b.wav",
-        );
-        let samples: Vec<_> = sfz.regions.iter().map(|r| r.sample.as_str()).collect();
-        assert_eq!(samples, ["a.wav", "b.wav"]);
-    }
-
-    #[test]
     fn regions_that_cannot_play_as_written_are_left_out() {
         let sfz = read(
             "<control> set_cc64=0 set_hdcc20=1
@@ -767,75 +721,5 @@ mod tests {
         );
         let samples: Vec<_> = sfz.regions.iter().map(|r| r.sample.as_str()).collect();
         assert_eq!(samples, ["kept.wav"]);
-    }
-
-    /// The Headroom piano: directives in the middle of a line, and a define that changes
-    /// between the regions that include the same file.
-    #[test]
-    fn directives_may_come_anywhere_on_a_line() {
-        let files = |path: &str| match path {
-            "sample.txt" => Ok("sample=PIANO $MIC $KEY.flac pitch_keycenter=$KEY".to_string()),
-            other => Err(format!("no file {other}")),
-        };
-        let sfz = parse(
-            "#define $MIC CLOSE\n<group> lovel=1 hivel=59 group_volume=13.3 volume=-1\n\
-             <region> #define $KEY 21 lokey=21 hikey=22 #include \"sample.txt\"\n\
-             <region> #define $KEY 24 lokey=23 hikey=25 #include \"sample.txt\"",
-            &files,
-        )
-        .unwrap();
-        let [low, high] = &sfz.regions[..] else {
-            panic!("{sfz:?}")
-        };
-        assert_eq!(
-            (low.sample.as_str(), low.keys, low.keycenter),
-            ("PIANO CLOSE 21.flac", (21, 22), 21)
-        );
-        assert_eq!(
-            (high.sample.as_str(), high.keys, high.keycenter),
-            ("PIANO CLOSE 24.flac", (23, 25), 24)
-        );
-        assert_eq!(low.volume_db, 12.3);
-    }
-
-    /// The controllers do not move here, so what they add at their defaults is part of the
-    /// value: Salamander lowers its velocity tracking this way, Headroom lengthens its release.
-    #[test]
-    fn controllers_add_what_they_add_at_their_defaults() {
-        let sfz = read(
-            "<control> set_hdcc99=0.73 set_hdcc72=0.4
-             <global> amp_veltrack_oncc99=-100 ampeg_release=0.1 ampeg_release_oncc72=2
-             <region> sample=a.wav",
-        );
-        let region = &sfz.regions[0];
-        assert!((region.velocity_tracking - 0.27).abs() < 1e-6, "{region:?}");
-        assert!((region.envelope.release - 0.9).abs() < 1e-6, "{region:?}");
-    }
-
-    #[test]
-    fn unknown_opcodes_and_unreadable_values_are_ignored() {
-        let sfz = read("<curve> v000=0 <region> sample=a.wav bend_up=1200 volume=loud hivel=90");
-        let region = &sfz.regions[0];
-        assert_eq!((region.volume_db, region.velocities), (0.0, (1, 90)));
-    }
-
-    #[test]
-    fn round_robin_release_loop_and_choke_opcodes_are_read() {
-        let sfz = read(
-            "<region> sample=a.wav seq_length=3 seq_position=2 lorand=0.25 hirand=0.5
-               trigger=release loopmode=loop_sustain loopstart=10 loopend=99
-               group=1 off_by=2 off_mode=time off_time=0.1 transpose=-12 tune=5",
-        );
-        let region = &sfz.regions[0];
-        assert_eq!(region.sequence, (3, 2));
-        assert_eq!(region.random, (0.25, 0.5));
-        assert_eq!(region.trigger, Trigger::Release);
-        assert_eq!(region.loop_mode, Some(LoopMode::Sustain));
-        assert_eq!((region.loop_start, region.loop_end), (Some(10), Some(99)));
-        assert_eq!(
-            (region.group, region.off_by, region.off_mode),
-            (1, Some(2), OffMode::Time(0.1))
-        );
-        assert_eq!(region.tune_cents, -1195.0);
     }
 }

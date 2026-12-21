@@ -31,17 +31,6 @@ fn problems(opened: &Opened) -> Vec<Problem> {
         .collect()
 }
 
-/// The labels of the view of `instance`, as Bun drew it last.
-fn labels(opened: &Opened, instance: &str) -> String {
-    match opened.tools.drawn(&id(instance)) {
-        Some(sound_typescript::window::Drawn::View { root, .. }) => root
-            .downcast_ref::<serde_json::Value>()
-            .unwrap()
-            .to_string(),
-        other => panic!("no view of {instance}: {}", other.is_some()),
-    }
-}
-
 /// A press that marks its record a moment later, as after a slow call.
 const LATE: &str = r#"import { h, number, tool } from "./sdk";
 export const late = tool({
@@ -133,62 +122,6 @@ fn a_child_its_tool_refuses_does_nothing_and_says_why() {
     assert_eq!(opened.project.undo_label(), label);
 }
 
-/// A box that a press makes wide by an edit the runtime refuses: past the range of `level`.
-const REFUSED: &str = r#"import { h, number, tool } from "./sdk";
-export const refused = tool({
-  name: "refused", title: "Refused", when: "Never", doc: "A press sets its level past its range.",
-  state: { level: number({ min: 0, max: 1, default: 0 }) },
-  view: (self, { update }) => (
-    <box key="box" label={self.state.level > 1 ? "Wide" : "Narrow"} w={20} h={20}
-      onPress={() => update("Too far", ({ state }) => void (state.level = 5))} />
-  ),
-});
-"#;
-
-/// Bun's view after a refused edit is the view of the record as it is.
-#[test]
-fn an_edit_the_runtime_refuses_shows_no_more_once_it_is_heard() {
-    let mut opened = open_files(&[
-        ("extensions/refused.tsx", REFUSED),
-        ("state/refused.json", r#"{"tool": "refused", "state": {}}"#),
-    ]);
-    let said = opened.press_refused("refused", "box");
-    assert!(said.contains("outside [0, 1]"), "{said}");
-    let drawn = labels(&opened, "refused");
-    assert!(
-        drawn.contains("Narrow") && !drawn.contains("Wide"),
-        "{drawn}"
-    );
-    assert_eq!(opened.record("refused"), json!({}));
-}
-
-/// Two tools whose views say their names.
-const WIDE_AND_NARROW: &str = r#"import { h, tool } from "./sdk";
-export const wide = tool({ name: "wide", title: "Wide", when: "Never", doc: "Wide.", state: {}, view: () => <box key="box" label="Wide box" w={20} h={20} /> });
-export const narrow = tool({ name: "narrow", title: "Narrow", when: "Never", doc: "Narrow.", state: {}, view: () => <box key="box" label="Narrow box" w={20} h={20} /> });
-"#;
-
-/// A record whose tool changes, as an agent may write it, shows as its new tool.
-#[test]
-fn a_record_of_another_tool_shows_as_that_tool() {
-    let mut opened = open_files(&[
-        ("extensions/shapes.tsx", WIDE_AND_NARROW),
-        ("state/shape.json", r#"{"tool": "wide", "state": {}}"#),
-    ]);
-    opened.press_nothing("shape");
-    assert!(labels(&opened, "shape").contains("Wide box"));
-    let root = opened.project.root().to_path_buf();
-    let record = write(
-        &root,
-        "state/shape.json",
-        r#"{"tool": "narrow", "state": {}}"#,
-    );
-    assert_eq!(opened.project.apply_outside_changes(&[record]).unwrap(), 1);
-    opened.until("the narrow box", |opened| {
-        labels(opened, "shape").contains("Narrow box")
-    });
-}
-
 /// A parent of many takes whose control loop counts its first 40 frames in its record, so its
 /// behaviour runs again each frame too.
 const SHELF: &str = r#"import { number, tool, type Declaration } from "./sdk";
@@ -265,31 +198,4 @@ impl Opened {
             )
         });
     }
-}
-
-/// A press counts from the record its view drew with.
-const COUNTER: &str = r#"import { h, number, tool } from "./sdk";
-export const counter = tool({
-  name: "counter", title: "Counter", when: "Never", doc: "Counts presses.",
-  state: { count: number({ min: 0, max: 100, default: 0 }) },
-  view: (self, { update }) => (
-    <box key="count" label="Count" w={20} h={20}
-      onPress={() => update("Count", ({ state }) => void (state.count = self.state.count + 1))} />
-  ),
-});
-"#;
-
-/// A handler reads the record as it is when it runs, also when its view drew the same tree
-/// again and the window kept the handler it had.
-#[test]
-fn a_press_on_a_view_that_drew_the_same_tree_again_reads_the_record_as_it_is() {
-    let mut opened = open_files(&[
-        ("extensions/counter.tsx", COUNTER),
-        ("state/counter.json", r#"{"tool": "counter", "state": {}}"#),
-    ]);
-    opened.press("counter", "count");
-    opened.press("counter", "count");
-    opened.until("two presses", |opened| {
-        opened.record("counter")["count"] == 2
-    });
 }

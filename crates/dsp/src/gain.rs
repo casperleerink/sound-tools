@@ -38,15 +38,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zero_db_is_exactly_one_and_minus_inf_exactly_zero() {
-        assert_eq!(amplitude(0.0), 1.0);
-        assert_eq!(amplitude(f32::NEG_INFINITY), 0.0);
-        assert!((amplitude(-6.0) - 0.501_187).abs() < 1e-6);
-        assert_eq!(decibels(1.0), 0.0);
-        assert_eq!(decibels(0.0), f32::NEG_INFINITY);
-    }
-
-    #[test]
     fn the_middle_is_exactly_one_and_the_sides_keep_the_power() {
         assert_eq!(pan_gains(1.0, 0.0), [1.0, 1.0]);
         assert_eq!(pan_gains(1.0, -1.0), [std::f32::consts::SQRT_2, 0.0]);

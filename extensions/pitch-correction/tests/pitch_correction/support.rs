@@ -202,30 +202,6 @@ pub(crate) fn voice(note: impl Fn(f64) -> Option<f64> + Send + 'static) -> Signa
     })
 }
 
-/// Sines of these notes together, as a chord.
-pub(crate) fn chord(notes: &'static [f64]) -> Signal {
-    Box::new(move |frame| {
-        let time = frame as f64 / RATE;
-        let sample: f64 = notes
-            .iter()
-            .map(|note| 0.15 * (TAU * hz(*note) * time).sin())
-            .sum();
-        [sample as f32; 2]
-    })
-}
-
-/// White noise, the same every run.
-pub(crate) fn noise() -> Signal {
-    let mut state = 0x2545_f491_4f6c_dd1d_u64;
-    Box::new(move |_| {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        let sample = ((state >> 40) as f32 / (1u64 << 24) as f32 * 2.0 - 1.0) * 0.25;
-        [sample; 2]
-    })
-}
-
 pub(crate) fn hz(note: f64) -> f64 {
     440.0 * 2_f64.powf((note - 69.0) / 12.0)
 }

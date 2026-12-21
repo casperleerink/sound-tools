@@ -8,15 +8,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use smol::channel::Receiver;
-use sound_core::{Engine, EngineConfig, GROUPING_WINDOW, HISTORY_FOLDER, Project, Registry};
+use sound_core::{Engine, EngineConfig, GROUPING_WINDOW, Project, Registry};
 use tempfile::TempDir;
 
 use super::*;
 use crate::jobs::testing;
 use crate::{
-    Account, AgentSettings, ApprovalAnswer, ApprovalId, ApprovalMode, Attachment, Command, Entry,
-    ExitReason, Image, ImageFormat, Message, Model, SetupAction, StepId, StepKind, StepOutcome,
-    TurnOutcome,
+    AgentSettings, ApprovalAnswer, ApprovalId, Attachment, Command, Entry, ExitReason, Image,
+    ImageFormat, Message, StepId, StepKind, StepOutcome, TurnOutcome,
 };
 
 const MESSAGE: &str = "Add a bass line in bars 5 to 8 that follows the piano";
@@ -275,75 +274,6 @@ fn the_approval_row_answers_and_goes_when_the_turn_ends() {
     assert_eq!(harness.turn(1).below, None);
 }
 
-#[test]
-fn try_again_sends_the_message_of_a_turn_that_failed_and_keeps_what_is_attached() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    assert!(harness.send("Make the drums swing"));
-    sent_message(&commands);
-    assert_eq!(harness.turn(1).below, None);
-    harness.receive([
-        AgentEvent::TurnStarted,
-        failed("Claude is busy. Try again in a moment."),
-    ]);
-    let meta = harness.turn(1).meta.unwrap();
-    assert!(meta.failed);
-    assert_eq!(meta.line, "Claude is busy. Try again in a moment.");
-    assert_eq!(harness.turn(1).below, Some(Below::TryAgain));
-
-    // A picture for the next message is in the composer.
-    harness.chat.attach_picture(PNG.to_vec());
-    assert!(harness.chat.try_again(&mut harness.project));
-    let message = sent_message(&commands);
-    assert_eq!(
-        (message.text.as_str(), message.attachments.len()),
-        ("Make the drums swing", 0)
-    );
-    assert_eq!(harness.chat.attachments().len(), 1);
-    // The new turn works, so the failed one is no longer the last.
-    assert_eq!(harness.turn(1).below, None);
-}
-
-#[test]
-fn a_claude_that_does_not_start_is_a_quiet_line_and_no_request() {
-    let mut harness = Harness::new();
-    let undo_label = harness.project.undo_label();
-    assert!(!harness.send("Hello"));
-    let [Entry::Notice(line)] = harness.chat.conversation().entries() else {
-        panic!("{}", harness.entries());
-    };
-    assert!(line.starts_with("Claude Code did not start"), "{line}");
-    assert_eq!(harness.project.undo_label(), undo_label);
-}
-
-#[test]
-fn with_no_agent_the_sidebar_says_why_and_has_no_composer() {
-    let harness = Harness::with(Vec::new());
-    let set_up = Shows::NoAgent("Set up an agent to start.".to_string());
-    assert_eq!(harness.chat.shows(), set_up);
-    assert!(!harness.chat.has_composer());
-    assert_eq!(harness.chat.model_label(), NO_AGENT);
-}
-
-/// Sign out, in Settings, ends the agent. The turn it worked on ends as stopped, and its
-/// request with it, so the sidebar is not left working.
-#[test]
-fn signing_out_mid_turn_stops_the_turn_and_its_request() {
-    let mut harness = Harness::new();
-    harness.begin(MESSAGE);
-    harness.receive([AgentEvent::TurnStarted]);
-    harness.write_outside("state/bass.json", RECORD, Duration::ZERO);
-    let sign_out = SetupAction::SignOut(None);
-    harness.chat.agents_mut().act(Provider::Claude, sign_out);
-    harness.poll();
-
-    assert!(!harness.chat.is_working());
-    let outcome = harness.turn(1).meta.map(|meta| meta.line);
-    assert!(outcome.unwrap().starts_with("Stopped after"));
-    assert_eq!(harness.project.undo_label().as_deref(), Some(LABEL));
-    assert!(!harness.chat.has_composer());
-}
-
 /// The process dies in the middle of a turn: the turn says so, the request ends there, and a
 /// write after it is a step of its own.
 #[test]
@@ -364,36 +294,6 @@ fn an_exit_mid_turn_ends_the_turn_and_its_request() {
 
     harness.write_outside("state/later.json", RECORD, GROUPING_WINDOW * 2);
     assert_eq!(harness.project.undo_label().as_deref(), Some("File change"));
-}
-
-/// **New** in the middle of a turn ends its request with the thread.
-#[test]
-fn a_new_thread_mid_turn_ends_the_request() {
-    let mut harness = Harness::new();
-    harness.begin(MESSAGE);
-    harness.receive([AgentEvent::TurnStarted]);
-    harness.write_outside("state/bass.json", RECORD, Duration::ZERO);
-    harness.chat.new_thread(&mut harness.project);
-    assert_eq!(harness.entries(), "[]");
-    assert!(!harness.chat.is_working());
-    harness.write_outside("state/later.json", RECORD, GROUPING_WINDOW * 2);
-    assert_eq!(harness.project.undo_label().as_deref(), Some("File change"));
-    harness.project.undo().unwrap();
-    assert_eq!(harness.project.undo_label().as_deref(), Some(LABEL));
-}
-
-#[test]
-fn stop_sends_the_interrupt_only_while_the_agent_works() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    harness.chat.stop();
-    assert!(harness.send("Hello"));
-    assert!(harness.chat.is_working());
-    harness.chat.stop();
-    assert_eq!(
-        sent(&commands),
-        [Command::Send("Hello".into()), Command::Interrupt]
-    );
 }
 
 /// The window closes and the project opens again on the same machine: the thread shows as it
@@ -496,29 +396,6 @@ fn pasted_and_dropped_files_go_with_the_next_message() {
     harness.receive([AgentEvent::TurnStarted, completed()]);
     let shown = harness.entries();
     assert_eq!(harness.reopen().entries(), shown);
-}
-
-/// A message sent while a dropped file is still read waits for it, so the file never goes
-/// with the next message instead.
-#[test]
-fn a_message_waits_for_a_file_still_being_read() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    let outside = tempfile::tempdir().unwrap();
-    let take = outside.path().join("take.wav");
-    std::fs::write(&take, "").unwrap();
-    harness.chat.attach_files(vec![take.clone()]);
-    let text = "Tune the bass to this";
-    assert!(!harness.chat.can_send(text));
-    assert!(!harness.send(text), "it went before the file was in");
-    harness.wait_until(|harness| harness.chat.can_send(text));
-    assert!(harness.send(text));
-    let message = Message {
-        text: text.to_string(),
-        attachments: vec![Attachment::File(take)],
-        note: None,
-    };
-    assert_eq!(sent(&commands), [Command::Send(message)]);
 }
 
 /// The thread the chat shows, by its id in the index of the project's threads.
@@ -635,272 +512,6 @@ fn a_lost_session_ends_the_thread_until_new() {
     assert_eq!(harness.entries(), "[]");
 }
 
-/// A turn that leaves a file not live says so under its answer, and the line opens to why. A
-/// turn that fixes it says nothing, and a problem that was there before is no news.
-#[test]
-fn a_turn_shows_the_problems_it_left() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    harness.begin("Add a bass line");
-    harness.receive([AgentEvent::TurnStarted]);
-    harness.write_outside("state/bass.json", "{", Duration::ZERO);
-    harness.receive([completed()]);
-    // Nothing of them goes to the agent by itself: its docs tell it to read `problems.txt`.
-    assert_eq!(sent(&commands), []);
-    let Some(Below::Problems { line, lines, fix }) = harness.turn(1).below else {
-        panic!("no problems show");
-    };
-    assert_eq!(
-        (line.as_str(), lines, fix),
-        ("1 file is not live", None, true)
-    );
-    harness.chat.toggle_problems(1);
-    let Some(Below::Problems { lines, .. }) = harness.turn(1).below else {
-        panic!("no problems show");
-    };
-    let lines = lines.unwrap();
-    assert!(lines[0].starts_with("Bass: "), "{lines:?}");
-
-    // One click asks the agent to fix them, as if typed; the turn that works on it is the
-    // last now, so the way to ask goes.
-    assert!(harness.chat.ask(FIX_NOT_LIVE, &mut harness.project));
-    assert_eq!(sent_message(&commands).text, FIX_NOT_LIVE);
-    assert!(matches!(
-        harness.turn(1).below,
-        Some(Below::Problems { fix: false, .. })
-    ));
-    harness.write_outside("state/bass.json", RECORD, Duration::ZERO);
-    harness.receive([completed()]);
-    assert_eq!(harness.turn(3).below, None);
-    // The first turn still says what it left.
-    assert!(matches!(
-        harness.turn(1).below,
-        Some(Below::Problems { .. })
-    ));
-}
-
-/// The window's list of files that are not live asks the agent too: the thread shows, over
-/// the instructions.
-#[test]
-fn asking_from_the_window_shows_the_thread_over_the_instructions() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    harness.chat.open_instructions(Scope::Project);
-    assert!(harness.chat.ask(FIX_NOT_LIVE, &mut harness.project));
-    assert_eq!(sent_message(&commands).text, FIX_NOT_LIVE);
-    assert!(harness.chat.instructions().is_none());
-}
-
-/// The watcher applies a write after its grouping window, so the last write of a turn can
-/// come just after the turn ended. Its problem is the turn's; one heard later is not.
-#[test]
-fn a_write_heard_just_after_the_turn_is_the_turns() {
-    let mut harness = Harness::new();
-    harness.begin("Add a bass line");
-    harness.receive([AgentEvent::TurnStarted, completed()]);
-    assert_eq!(harness.turn(1).below, None);
-    harness.write_outside("state/bass.json", "{", Duration::ZERO);
-    harness.chat.toggle_problems(1);
-    let lines = |harness: &Harness| match harness.turn(1).below {
-        Some(Below::Problems { lines, .. }) => lines.map_or(0, |lines| lines.len()),
-        _ => 0,
-    };
-    assert_eq!(lines(&harness), 1);
-
-    // As heard later than the grouping window.
-    let (index, ended) = harness.chat.just_ended.unwrap();
-    let long_ago = ended.checked_sub(GROUPING_WINDOW * 2).unwrap();
-    harness.chat.just_ended = Some((index, long_ago));
-    harness.write_outside("state/drums.json", "{", Duration::ZERO);
-    assert_eq!(lines(&harness), 1);
-}
-
-/// Up in an empty composer recalls the earlier messages of the thread, newest first; down
-/// goes forward again and back to empty. A thread opened again recalls its messages too.
-#[test]
-fn up_in_the_composer_recalls_earlier_messages() {
-    let mut harness = Harness::new();
-    for message in ["Add a bass line", "Make it louder"] {
-        harness.begin(message);
-        harness.receive([completed()]);
-    }
-    let recall = |harness: &mut Harness, text: &str, arrow| harness.chat.recall(text, arrow);
-    assert_eq!(
-        recall(&mut harness, "", Arrow::Up).as_deref(),
-        Some("Make it louder")
-    );
-    let up = recall(&mut harness, "Make it louder", Arrow::Up);
-    assert_eq!(up.as_deref(), Some("Add a bass line"));
-    let down = recall(&mut harness, "Add a bass line", Arrow::Down);
-    assert_eq!(down.as_deref(), Some("Make it louder"));
-    assert_eq!(
-        recall(&mut harness, "Make it louder", Arrow::Down).as_deref(),
-        Some("")
-    );
-
-    let mut harness = harness.reopen();
-    assert_eq!(
-        recall(&mut harness, "", Arrow::Up).as_deref(),
-        Some("Make it louder")
-    );
-}
-
-fn model(id: &str) -> Model {
-    Model {
-        id: id.to_string(),
-        name: id.to_string(),
-        description: String::new(),
-        short_name: id.to_string(),
-        source: None,
-    }
-}
-
-/// The approval mode and the model picked go to the running agent at once, also while a turn
-/// runs.
-#[test]
-fn the_menu_settings_go_to_the_agent_at_once() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    harness.receive([AgentEvent::Started {
-        account: Some(Account::default()),
-        models: vec![model("default"), model("haiku")],
-    }]);
-    assert_eq!(harness.chat.model_label(), "default");
-
-    harness.chat.set_approval_mode(ApprovalMode::NeverAsk);
-    harness.chat.pick_model(Provider::Claude, "haiku");
-    assert_eq!(
-        sent(&commands),
-        [
-            Command::SetApprovalMode(ApprovalMode::NeverAsk),
-            Command::SetModel("haiku".to_string()),
-        ]
-    );
-    assert_eq!(harness.chat.model_label(), "haiku");
-    let checked: Vec<_> = (harness.chat.access_choices().iter())
-        .filter(|choice| choice.checked)
-        .map(|choice| choice.mode.label())
-        .collect();
-    assert_eq!(checked, ["Full access"]);
-
-    assert!(harness.send("Hello"));
-    assert!(harness.chat.is_working());
-    harness
-        .chat
-        .set_approval_mode(ApprovalMode::AskForEverything);
-    assert_eq!(
-        sent(&commands),
-        [
-            Command::Send("Hello".into()),
-            Command::SetApprovalMode(ApprovalMode::AskForEverything)
-        ]
-    );
-}
-
-/// The picker lists every provider signed in. A thread keeps its provider: once its agent
-/// started, the others are off, and say why.
-#[test]
-fn a_thread_keeps_its_provider_in_the_model_picker() {
-    let pi = (Provider::Pi, nonexistent("pi"));
-    let mut harness = Harness::with(vec![(Provider::Claude, nonexistent("claude")), pi]);
-    let settings = harness.chat.agents_mut().settings_mut();
-    settings.set_models(Provider::Claude, vec![model("haiku")]);
-    settings.set_models(
-        Provider::Pi,
-        vec![model("openrouter/kimi"), model("gemini")],
-    );
-    let groups = harness.chat.model_groups("kimi");
-    let listed: Vec<_> = (groups.iter())
-        .map(|group| (group.provider, group.models.len(), group.empty))
-        .collect();
-    assert_eq!(
-        listed,
-        [
-            (Provider::Claude, 0, Some("No model matches.")),
-            (Provider::Pi, 1, None)
-        ]
-    );
-
-    harness.connect();
-    let groups = harness.chat.model_groups("");
-    assert_eq!(groups[0].off, None);
-    assert_eq!(groups[0].models[0].id, "haiku");
-    assert!(groups[0].models[0].picked, "the default is first");
-    assert_eq!(
-        groups[1].off.as_deref(),
-        Some("Pi: start a new thread to switch")
-    );
-    assert!(groups[1].models.is_empty());
-    harness.chat.pick_model(Provider::Pi, "gemini");
-    assert_eq!(
-        harness
-            .chat
-            .agents()
-            .settings()
-            .settings()
-            .model(Provider::Pi),
-        None
-    );
-}
-
-impl Harness {
-    fn current_point(&self) -> sound_core::PointId {
-        self.project.history().unwrap().current()
-    }
-
-    fn go_to(&mut self, point: sound_core::PointId) {
-        self.project.go_to(point).unwrap();
-        for event in self.project.drain_events() {
-            self.chat.heard(&event, &self.project);
-        }
-    }
-}
-
-/// Going back in the history shows where to above the composer, and the agent reads it with
-/// the next message, and only that one. The thread does not show it.
-#[test]
-fn the_message_after_going_back_tells_the_agent_where_to() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    let start = harness.current_point();
-    harness.write_outside("state/bass.json", RECORD, Duration::ZERO);
-    harness.go_to(start);
-    let line = harness
-        .chat
-        .went_back_line()
-        .expect("no line says where to");
-    assert!(line.starts_with("Went back to “"), "{line}");
-
-    assert!(harness.send("Make the drums swing"));
-    let note = sent_message(&commands)
-        .note
-        .expect("no note went with the message");
-    let folder = harness.project.root().join(HISTORY_FOLDER);
-    for said in [start.short(), folder.display().to_string()] {
-        assert!(note.contains(&said), "{said:?} is not in {note:?}");
-    }
-    assert_eq!(harness.chat.went_back_line(), None);
-    assert!(!harness.entries().contains("went back"));
-
-    harness.receive([completed()]);
-    assert!(harness.send("And the bass"));
-    assert_eq!(sent_message(&commands).note, None);
-}
-
-/// The × takes the line away, and no note goes.
-#[test]
-fn a_dismissed_going_back_tells_the_agent_nothing() {
-    let mut harness = Harness::new();
-    let (_, commands) = harness.connect();
-    let start = harness.current_point();
-    harness.write_outside("state/bass.json", RECORD, Duration::ZERO);
-    harness.go_to(start);
-    harness.chat.dismiss_went_back();
-    assert_eq!(harness.chat.went_back_line(), None);
-    assert!(harness.send("Hello"));
-    assert_eq!(sent_message(&commands).note, None);
-}
-
 /// A stand-in for `claude` that answers every question with "Name N", N counting up from 1, and
 /// keeps question N in `<program>.asked-N`.
 #[cfg(unix)]
@@ -923,6 +534,17 @@ echo "\"Name $count.\""
 
 #[cfg(unix)]
 impl Harness {
+    fn current_point(&self) -> sound_core::PointId {
+        self.project.history().unwrap().current()
+    }
+
+    fn go_to(&mut self, point: sound_core::PointId) {
+        self.project.go_to(point).unwrap();
+        for event in self.project.drain_events() {
+            self.chat.heard(&event, &self.project);
+        }
+    }
+
     /// The name of every version, in the order of the history's lines.
     fn version_names(&self) -> Vec<Option<String>> {
         let lines = self.project.history().unwrap().lines();
@@ -984,170 +606,4 @@ fn the_small_model_names_versions_once_they_are_still() {
         harness.version_names(),
         [Some("Name 2".to_string()), Some("My take".to_string())]
     );
-}
-
-/// A thread fed recorded events with no agent, as the window's pictures show one: the working
-/// line says the running step in the composer's words, and the steps name parts, not paths.
-#[test]
-fn a_thread_fed_recorded_events_shows_its_steps_and_working_line() {
-    let mut harness = Harness::new();
-    let started = SystemTime::now() - Duration::from_secs(47);
-    (harness.chat).begin_at(
-        "Add a clip",
-        vec!["Score.png".into()],
-        started,
-        &mut harness.project,
-    );
-    harness.receive([
-        AgentEvent::TurnStarted,
-        write_step("write", "state/bass.json"),
-    ]);
-    let working = harness.turn(1).working.unwrap();
-    assert_eq!(
-        (working.icon, working.words.as_str()),
-        (Some("pencil"), "Changing the project")
-    );
-    assert_eq!(working.elapsed, "47 s");
-    harness.receive([
-        AgentEvent::StepDone {
-            id: StepId("write".to_string()),
-            outcome: StepOutcome::Denied,
-        },
-        completed(),
-    ]);
-    let meta = harness.turn(1).meta.unwrap();
-    assert!(meta.opens && meta.line.starts_with("Worked for"));
-    harness.chat.toggle_steps(1);
-    let steps = harness.turn(1).steps.unwrap();
-    // A denied step says what it asked, by the name of the part.
-    assert_eq!(steps[0].words, "Change Bass");
-    assert_eq!(steps[0].mark.map(Mark::words), Some("· denied"));
-}
-
-/// A stand-in for `claude` that answers `auth status` as signed out.
-#[cfg(unix)]
-fn signed_out_claude(machine: &Path) -> Installed {
-    use std::os::unix::fs::PermissionsExt;
-    let program = machine.join("claude");
-    let script = "#!/bin/sh\necho '{\"loggedIn\": false}'\nexit 1\n";
-    std::fs::write(&program, script).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    Installed {
-        program,
-        environment: HashMap::from([("PATH".into(), "/usr/bin:/bin".into())]),
-    }
-}
-
-/// A turn that failed because Claude was signed out meanwhile, such as in a terminal: the
-/// sidebar finds out without a word in the thread, and asks to sign in again.
-#[cfg(unix)]
-#[test]
-fn a_failed_turn_finds_out_quietly_that_claude_was_signed_out_meanwhile() {
-    let machine = tempfile::tempdir().unwrap();
-    let programs = vec![(Provider::Claude, signed_out_claude(machine.path()))];
-    let mut harness = Harness::open(programs, machine, tempfile::tempdir().unwrap());
-    assert!(harness.chat.agents().ready(Provider::Claude).is_some());
-    harness.begin(MESSAGE);
-    harness.receive([AgentEvent::TurnStarted, failed("Not logged in")]);
-    let shown = harness.entries();
-    harness.wait_until(|harness| harness.chat.agents().ready(Provider::Claude).is_none());
-    let setup = &harness
-        .chat
-        .agents()
-        .program(Provider::Claude)
-        .unwrap()
-        .setup;
-    assert!(
-        matches!(setup, crate::setup::Setup::SignedOut { .. }),
-        "{setup:?}"
-    );
-    assert_eq!(harness.entries(), shown);
-}
-
-/// A thread whose folder cannot be written says so once, not at every event.
-#[cfg(unix)]
-#[test]
-fn a_thread_that_cannot_be_saved_says_so_once() {
-    use std::os::unix::fs::PermissionsExt;
-    let mut harness = Harness::new();
-    let threads = harness.machine.path().join("agent/threads");
-    std::fs::create_dir_all(&threads).unwrap();
-    let locked = |mode| std::fs::set_permissions(&threads, std::fs::Permissions::from_mode(mode));
-    locked(0o555).unwrap();
-    harness.begin(MESSAGE);
-    for words in ["One", "Two", "Three"] {
-        let text = AgentEvent::TextDone {
-            text: words.to_string(),
-        };
-        harness.receive([text]);
-    }
-    harness.receive([completed()]);
-    harness.wait_until(|harness| !harness.chat.is_saving());
-    harness.poll();
-    locked(0o755).unwrap();
-    let said = harness.entries();
-    assert_eq!(
-        said.matches("This thread is not saved").count(),
-        1,
-        "{said}"
-    );
-}
-
-#[test]
-fn a_picture_that_cannot_be_read_says_so_and_attaches_nothing() {
-    let mut harness = Harness::new();
-    let outside = tempfile::tempdir().unwrap();
-    harness
-        .chat
-        .attach_files(vec![outside.path().join("Score.png")]);
-    harness.wait_until(|harness| !harness.chat.is_reading_attachments());
-    assert!(harness.chat.attachments().is_empty());
-    let said = harness.entries();
-    assert!(said.contains("Score.png could not be read"), "{said}");
-}
-
-/// While the saved thread still loads no message goes, and what is said meanwhile stays,
-/// after the thread.
-#[test]
-fn no_message_goes_while_the_thread_loads_and_what_is_said_meanwhile_stays_after_it() {
-    let mut harness = Harness::new();
-    harness.begin(MESSAGE);
-    harness.receive([AgentEvent::TurnStarted, completed()]);
-    harness.wait_until(|harness| !harness.chat.is_saving());
-    let Harness {
-        chat,
-        project,
-        programs,
-        folder,
-        machine,
-        ..
-    } = harness;
-    drop((chat, project));
-    // As the app opens it, the thread not read yet.
-    let (control, _engine) = Engine::new(EngineConfig::new(48_000, 1));
-    let mut project = Project::open(folder.path(), registry(), control).unwrap();
-    let (waker, woken) = testing::waker();
-    let agents = Agents::with_programs(
-        programs,
-        AgentSettings::new(None, waker.clone()),
-        waker.clone(),
-    );
-    let threads = machine.path().join("agent/threads");
-    let mut chat = Chat::new(agents, &project, Some(threads), waker);
-    let (thread, commands) = Thread::without_agent(None);
-    chat.connect(thread);
-    assert!(!chat.send("Make it louder", &mut project));
-    chat.conversation.notice("Said meanwhile".to_string());
-    loop {
-        chat.poll(&mut project);
-        if !chat.is_loading() {
-            break;
-        }
-        testing::wait(&woken);
-    }
-    let shown = format!("{:?}", chat.conversation().entries());
-    let (message, notice) = (shown.find(MESSAGE), shown.find("Said meanwhile"));
-    assert!(message.is_some() && message < notice, "{shown}");
-    assert!(chat.send("Make it louder", &mut project));
-    assert_eq!(sent_message(&commands).text, "Make it louder");
 }

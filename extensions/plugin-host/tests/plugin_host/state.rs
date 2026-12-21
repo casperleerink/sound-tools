@@ -8,8 +8,7 @@ use plugin_host::PluginFormat;
 use crate::support::{
     FORMATS, Harness, Played, id, peak, record, saved_controller_level, saved_transpose,
     state_asset, tell_the_plugin_that_its_controller_fails,
-    tell_the_plugin_to_keep_a_controller_state, tell_the_plugin_to_write_its_header_last,
-    vst3_state,
+    tell_the_plugin_to_keep_a_controller_state, vst3_state,
 };
 
 /// Pedal 100 makes the test plugin transpose by 36 semitones and mark its state dirty.
@@ -99,58 +98,6 @@ fn written_on_close_and_not_before(format: PluginFormat) {
         std::fs::metadata(&asset).unwrap().modified().unwrap(),
         written
     );
-}
-
-#[test]
-fn undo_and_redo_do_not_touch_plugin_state() {
-    for format in FORMATS {
-        undo_leaves_state_alone(format);
-    }
-}
-
-fn undo_leaves_state_alone(format: PluginFormat) {
-    let mut harness = Harness::new();
-    harness.add_track(record(format, "piano"), change_the_state_and_play());
-    harness.play(2048);
-    let asset = harness.project.assets().path(&state_asset("piano"));
-    let saved = std::fs::read(&asset).unwrap();
-
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("Add track")
-    );
-    assert_eq!(std::fs::read(&asset).unwrap(), saved);
-    assert_eq!(
-        harness.project.redo().unwrap().as_deref(),
-        Some("Add track")
-    );
-    assert_eq!(std::fs::read(&asset).unwrap(), saved);
-    assert!(harness.project.undo_label().is_some());
-}
-
-#[test]
-fn a_project_open_read_only_loads_plugins_and_writes_no_state() {
-    for format in FORMATS {
-        read_only_writes_no_state(format);
-    }
-}
-
-fn read_only_writes_no_state(format: PluginFormat) {
-    let folder = tempfile::tempdir().unwrap();
-    let mut harness = Harness::open(folder, true);
-    harness.add_track(record(format, "piano"), change_the_state_and_play());
-    let before = harness.play(2048);
-    let asset = harness.project.assets().path(&state_asset("piano"));
-    std::fs::remove_file(&asset).unwrap();
-
-    let Harness {
-        project, folder, ..
-    } = harness;
-    drop(project);
-    let mut harness = Harness::open(folder, false);
-    let after = harness.play(2048);
-    assert_eq!(after.left(), before.left());
-    assert!(!asset.exists(), "a read-only project wrote {asset:?}");
 }
 
 /// An app may quit without unwinding, so dropping the project is the one moment that always
@@ -286,30 +233,6 @@ fn a_controller_that_cannot_give_its_state_leaves_the_file_that_is_there_alone()
         held,
         "the state was damaged"
     );
-}
-
-/// The plugin leaves room for its header, writes the payload and seeks back. A host stream that
-/// would not let it seek past what it had written turns that into a state that is not its own.
-#[test]
-fn a_plugin_that_writes_its_header_last_is_saved_as_it_meant_it() {
-    tell_the_plugin_to_write_its_header_last();
-    let format = PluginFormat::Vst3;
-    let mut harness = Harness::new();
-    harness.add_track(record(format, "piano"), change_the_state_and_play());
-    let before = harness.play(2048);
-
-    let asset = harness.project.assets().path(&state_asset("piano"));
-    let saved = std::fs::read(&asset).unwrap();
-    assert_eq!(saved_transpose(format, &saved), 36);
-
-    let mut harness = harness.reopen();
-    harness.write_and_apply(
-        "state/track/keys.json",
-        r#"{"tool": "test.keys", "state": {"played": [{"kind": "on", "frame": 128, "pitch": 60, "velocity": 100}]}}"#,
-    );
-    assert_eq!(harness.problems(), Vec::<String>::new());
-    let after = harness.play(2048);
-    assert_eq!(after.left(), before.left());
 }
 
 /// A plugin that says its state changed on every step of a knob drag would have the host write

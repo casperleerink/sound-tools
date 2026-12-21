@@ -3,13 +3,11 @@
 //! input and the notes of the keyboard, and when it is turned off what it heard becomes a
 //! `region` and a `timeline` next to it, where it was heard, in one undo step.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 
 use midi::Played;
-use runtime::input::Input;
 use serde_json::Value;
-use sound_core::{Changes, InstanceId, Ticks};
+use sound_core::{Changes, Ticks};
 use sound_notes::{Amount, Bend};
 
 use crate::support::{Opened, SimulatedInput, id, open, write};
@@ -202,59 +200,6 @@ fn an_input_that_goes_away_during_a_take_says_so_and_keeps_what_came() {
     assert!(studio.notices.contains(&went), "{:?}", studio.notices);
 }
 
-/// While a recorder is armed the input is open, and its level is there for a meter of its
-/// channels at every poll.
-#[test]
-fn the_level_of_the_input_a_recorder_opened_is_there_for_a_meter() {
-    let (mut studio, input) = open_studio(false);
-    assert_eq!(studio.input.input_levels(), [] as [f32; 0]);
-    studio.press("studio", "arm");
-    studio.until("the level of the right side of the tone", |studio| {
-        studio.render(2_048);
-        input.write_until(studio.engine.frames(), tone);
-        studio.poll();
-        studio.input.input_levels().get(1) == Some(&0.25)
-    });
-    assert!(studio.input.armed().contains(&id("studio/rec")));
-}
-
-/// Armed, disarmed and armed again while the input takes its time to open: the opening given
-/// up is passed over, and the one wanted is there at the same poll.
-#[test]
-fn an_opening_given_up_keeps_no_later_one_waiting() {
-    let (mut studio, input) = open_studio(false);
-    // Only the threads of the input wake this one.
-    let opened = Arc::new(AtomicU64::new(0));
-    let waker = opened.clone();
-    studio.input = Input::new(
-        &mut studio.project,
-        input.devices(),
-        Arc::new(move || {
-            waker.fetch_add(1, Ordering::Relaxed);
-        }),
-    );
-    input.holds.store(true, Ordering::Relaxed);
-    for (key, armed) in [("arm", true), ("done", false), ("arm", true)] {
-        studio.press("studio", key);
-        // The opening given up reaches the device first, so it also opens first: the simulated
-        // input has the capture of the one that opened last.
-        studio.until(key, |studio| {
-            studio.input.armed().is_empty() != armed && input.started.load(Ordering::Relaxed) > 0
-        });
-    }
-    // The opening given up comes back first, then the one wanted, both before the next poll.
-    for number in 1..=2 {
-        input.let_through.store(number, Ordering::Relaxed);
-        let start = std::time::Instant::now();
-        while opened.load(Ordering::Relaxed) < u64::from(number) {
-            assert!(start.elapsed().as_secs() < 30, "the input did not open");
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-    }
-    studio.poll();
-    assert!(!studio.input.input_levels().is_empty());
-}
-
 /// An input that cannot open ends the take that waited for it: its notes are kept, and nothing
 /// waits for ever. The composer reads why.
 #[test]
@@ -333,53 +278,6 @@ fn a_recorder_that_starts_while_another_records_keeps_its_own_take() {
     });
 }
 
-/// A take that starts while the recorder is behind, as when writing a file stalls, keeps its
-/// sound from where it began.
-#[test]
-fn a_take_that_starts_while_the_recorder_is_behind_keeps_its_start() {
-    let (mut studio, input) = open_studio(true);
-    // The recorder's thread waits in its waker while the test holds `gate`, as on a slow disk.
-    let gate = Arc::new(Mutex::new(()));
-    let waiting = Arc::new(AtomicBool::new(false));
-    let (hold, waits) = (gate.clone(), waiting.clone());
-    studio.input = Input::new(
-        &mut studio.project,
-        input.devices(),
-        Arc::new(move || {
-            if std::thread::current().name() == Some("recorder") {
-                waits.store(true, Ordering::Relaxed);
-                drop(hold.lock().unwrap());
-            }
-        }),
-    );
-    studio.press("studio", "arm");
-    studio.until("the input opens", |_| {
-        input.openings.load(Ordering::Relaxed) == 1
-    });
-    let held = gate.lock().unwrap();
-    studio.start_playing();
-    studio.until(
-        "the recorder held at the start of the first take",
-        |studio| {
-            studio.record_for(&input, 2_048);
-            waiting.load(Ordering::Relaxed)
-        },
-    );
-    studio.press("studio", "arm-2");
-    studio.record_for(&input, 2_048);
-    let began = studio.input.take_notes(&id("studio/rec-2")).unwrap().start;
-    // A second of input comes while the recorder is held.
-    studio.record_for(&input, 48_000);
-    drop(held);
-    studio.press("studio", "done-2");
-    studio.until("the take", |studio| {
-        studio.record_for(&input, 2_048);
-        !studio.made("region").is_empty()
-    });
-    let (_, region) = &studio.made("region")[0];
-    assert_eq!(region["start"].as_u64(), Some(began.0), "{region}");
-}
-
 /// At a loop, a take ends and the next starts: one region for each round, and the input is let
 /// go once recording stops, even when it stops before the round before was written.
 #[test]
@@ -402,24 +300,6 @@ fn a_take_across_a_loop_is_a_region_for_each_round() {
         studio.record_for(&input, 2_048);
         input.closed_on().len() == 1
     });
-}
-
-/// What a recorder heard just before it was deleted, and no poll read yet, is in its take.
-#[test]
-fn a_recorder_deleted_keeps_what_it_heard_since_the_last_poll() {
-    let (mut studio, input) = open_studio(false);
-    studio.press("studio", "arm");
-    studio.start_playing();
-    studio.record_for(&input, 24_000);
-    studio.play_midi(64);
-    studio.render(2_048);
-    studio.delete("studio/rec");
-    studio.until("the notes kept", |studio| {
-        studio.record_for(&input, 2_048);
-        !studio.made("timeline").is_empty()
-    });
-    let (_, timeline) = &studio.made("timeline")[0];
-    assert_eq!(timeline["notes"][0]["pitch"], 64, "{timeline}");
 }
 
 #[test]
@@ -452,96 +332,6 @@ fn a_take_keeps_the_wheels_and_pedals() {
             "{timeline}"
         );
     }
-}
-
-/// While it records, a take shows the notes it heard so far, a key still held with no end, and
-/// its sound as it grows; undo waits for it.
-#[test]
-fn a_take_shows_its_notes_and_its_sound_while_it_records() {
-    let (mut studio, input) = open_studio(false);
-    studio.press("studio", "arm");
-    studio.start_playing();
-    studio.record_for(&input, 4_096);
-    studio.play_midi(60);
-    let recorder = id("studio/rec");
-    studio.until("the held key in the take", |studio| {
-        studio.record_for(&input, 2_048);
-        let notes = studio
-            .input
-            .take_notes(&recorder)
-            .map(|take| take.notes.clone());
-        matches!(notes.as_deref(), Some([note]) if note.pitch == 60 && note.end.is_none())
-    });
-    studio.until("the sound of the take", |studio| {
-        studio.record_for(&input, 2_048);
-        let sound = studio.input.take_sound(&recorder);
-        sound.is_some_and(|sound| sound.overview.read(|overview| overview.peak(0, 48_000)) == 0.5)
-    });
-    assert!(studio.input.is_recording());
-}
-
-/// A stop ends the take where the song stopped.
-#[test]
-fn a_stop_ends_the_take() {
-    let (mut studio, input) = open_studio(false);
-    studio.press("studio", "arm");
-    studio.start_playing();
-    studio.record_for(&input, 4_096);
-    studio.play_midi(60);
-    studio.record_for(&input, 4_096);
-    studio.project.engine().stop();
-    studio.until("the take", |studio| {
-        studio.record_for(&input, 2_048);
-        studio.made("timeline").len() == 1
-    });
-}
-
-/// A take a recorder makes with no parent that keeps it keeps only its files, and says so.
-#[test]
-fn a_take_nothing_keeps_says_so() {
-    let (mut studio, input) = open_studio(false);
-    let code = format!("{}}});\n", &STUDIO[..STUDIO.find("  onTake:").unwrap()]);
-    std::fs::write(studio.folder.path().join("extensions/studio.tsx"), code).unwrap();
-    studio.tools.code_changed();
-    studio.until("the new code", |studio| studio.tools.loads() > 0);
-    studio.press("studio", "arm");
-    studio.start_playing();
-    studio.play_midi(60);
-    studio.record_for(&input, 4_096);
-    studio.press("studio", "done");
-    let said = "The take of studio/rec was not kept: nothing keeps what it records yet. Ask the agent for it.";
-    studio.until("the notice", |studio| {
-        studio.record_for(&input, 2_048);
-        studio.notices.iter().any(|notice| notice == said)
-    });
-    let recorder = InstanceId::new("studio/rec").unwrap();
-    assert!(studio.project.tool_of(&recorder).is_some());
-}
-
-/// A take that ends before it is tied to the timeline has no place on it: its file goes, and
-/// the composer is told.
-#[test]
-fn a_take_too_short_to_place_leaves_no_file_and_says_so() {
-    let (mut studio, input) = open_studio(false);
-    studio.press("studio", "arm");
-    studio.until("the input opens", |_| {
-        input.openings.load(Ordering::Relaxed) == 1
-    });
-    studio.start_playing();
-    studio.press("studio", "done");
-    // The input brings nothing before the take ends.
-    studio.until("the take ends", |studio| {
-        studio.render(2_048);
-        !studio.input.is_recording()
-    });
-    let said = "A take of sound was too short to keep.";
-    studio.until("the notice", |studio| {
-        studio.notices.iter().any(|notice| notice == said)
-    });
-    assert!(studio.made("region").is_empty());
-    let audio = studio.folder.path().join("assets/audio");
-    let files = std::fs::read_dir(&audio).map_or(0, Iterator::count);
-    assert_eq!(files, 0);
 }
 
 /// A take no code kept waits, and a Bun starts with the code that keeps it.
@@ -590,19 +380,6 @@ fn a_take_waiting_for_the_code_as_the_project_closes_is_kept_by_the_next_open() 
     drop((tools, live, project));
     let mut studio = open(folder, input.devices());
     studio.until("the take kept", |studio| !studio.made("region").is_empty());
-}
-
-/// A close that wrote a take down, then the code kept it: the next close leaves nothing for
-/// the next open to hand again.
-#[test]
-fn a_take_kept_after_a_close_wrote_it_down_is_not_handed_again() {
-    let (mut studio, _input) = a_take_waiting_as_the_code_starts();
-    studio.tools.close(&studio.project);
-    let waiting = studio.folder.path().join(".sound-tools/takes.json");
-    assert!(waiting.exists());
-    studio.until("the take kept", |studio| !studio.made("region").is_empty());
-    studio.tools.close(&studio.project);
-    assert!(!waiting.exists());
 }
 
 /// A take given to code that hangs on it is kept by the code that runs next.

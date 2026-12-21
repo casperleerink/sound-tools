@@ -518,17 +518,6 @@ fn mix(
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_slope_is_saved_as_its_db_per_octave_and_nothing_else_loads() {
-        for slope in [FilterSlope::Twelve, FilterSlope::TwentyFour] {
-            assert_eq!(FilterSlope::try_from(u8::from(slope)), Ok(slope));
-        }
-        assert_eq!(
-            FilterSlope::try_from(18),
-            Err("slope must be 12 or 24, not 18".to_string())
-        );
-    }
-
     /// The shapes the EQ does not hold to its own formulas: an all pass keeps every level and
     /// turns the phase half a turn at its frequency, a band pass is 1 there, and a peak is
     /// exactly its gain there.

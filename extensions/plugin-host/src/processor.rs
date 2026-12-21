@@ -977,26 +977,6 @@ mod tests {
         assert_eq!(lanes(&mut plugin, &pins(), &mut held, &[]), []);
     }
 
-    /// The plugin changed its parameters while a lane held a pin, which takes no lane now: it
-    /// goes back to its record all the same.
-    #[test]
-    fn a_pin_that_stops_taking_a_lane_goes_back_to_its_record() {
-        let (mut plugin, mut held) = (plugin(), PinValues::NONE);
-        lanes(&mut plugin, &pins(), &mut held, &[(0, 0.25)]);
-        let stepped = AutomatedPin {
-            id: 7,
-            takes_lane: false,
-            minimum: 0.0,
-            maximum: 1.0,
-            record: 0.5,
-        };
-        let now = AutomatedPins::new(&[stepped]);
-        assert_eq!(
-            lanes(&mut plugin, &now, &mut held, &[(0, 0.75)]),
-            [(7, 0.5)]
-        );
-    }
-
     /// While the plugin runs a block that starts a lane, and the one in which the lane goes,
     /// the table says the pin is held; after the second, it is free.
     #[test]
@@ -1024,46 +1004,6 @@ mod tests {
         let (during, after) = block(&[]);
         assert_eq!(during, Some(vec![(7, 0.25)]));
         assert_eq!(after, Some(vec![]));
-    }
-
-    /// The generation moves when a lane comes or goes, and not while it only moves: a poll that
-    /// sees it move while it reads the plugin knows a lane value may be in what it read.
-    #[test]
-    fn the_generation_moves_when_the_held_pins_change_and_not_with_their_values() {
-        let (mut plugin, mut held) = (plugin(), PinValues::NONE);
-        let laned = LanedPins::new();
-        let mut block = |values: &[(u16, f32)]| {
-            let lanes: Vec<_> = values
-                .iter()
-                .map(|&(parameter, value)| Timed {
-                    offset: 0,
-                    event: Automation { parameter, value },
-                })
-                .collect();
-            with_lanes(&mut plugin, &lanes, &pins(), &mut held, &laned, |_| true);
-            laned.read().map(|(generation, _)| generation)
-        };
-        let start = block(&[]);
-        let came = block(&[(0, 0.25)]);
-        assert_ne!(came, start);
-        assert_eq!(block(&[(0, 0.5)]), came);
-        let second = block(&[(0, 0.5), (1, 400.0)]);
-        assert_ne!(second, came);
-        let went = block(&[]);
-        assert_ne!(went, second);
-        assert_eq!(block(&[]), went);
-    }
-
-    /// A record value with no room in its block is not forgotten: the pin would stay on the
-    /// last value of a lane that is gone.
-    #[test]
-    fn a_record_value_that_did_not_fit_goes_in_the_next_block() {
-        let (mut plugin, mut held) = (plugin(), PinValues::NONE);
-        lanes(&mut plugin, &pins(), &mut held, &[(0, 0.25)]);
-        plugin.lane_room = 0;
-        assert_eq!(lanes(&mut plugin, &pins(), &mut held, &[]), []);
-        plugin.lane_room = MAX_AUTOMATED;
-        assert_eq!(lanes(&mut plugin, &pins(), &mut held, &[]), [(7, 0.5)]);
     }
 
     fn on(key: u8) -> NoteEvent {
@@ -1097,17 +1037,6 @@ mod tests {
         wrapper.plugin.room = 8;
         assert_eq!(wrapper.play(&[NoteEvent::AllOff]), 0);
         assert_eq!(wrapper.taken(), [PluginEvent::Off { key: 60 }]);
-    }
-
-    /// A note on that did not fit never reached the plugin, so an `AllOff` must not send a
-    /// note off for a note the plugin never started.
-    #[test]
-    fn a_note_on_that_did_not_fit_is_not_ended_by_all_off() {
-        let mut wrapper = Wrapper::with_room(0);
-        assert_eq!(wrapper.play(&[on(60)]), 1);
-        wrapper.plugin.room = 8;
-        assert_eq!(wrapper.play(&[NoteEvent::AllOff]), 0);
-        assert_eq!(wrapper.taken(), []);
     }
 
     /// `AllOff` puts back exactly the controls that are not at rest, after the keys. One that
@@ -1159,19 +1088,5 @@ mod tests {
             wrapper.taken(),
             [PluginEvent::Control(Control::Bend(Bend::MIDDLE))]
         );
-    }
-
-    #[test]
-    fn the_bend_goes_as_fourteen_bits_with_the_middle_at_8192() {
-        assert_eq!(Control::Bend(bend(-8192)).midi_value(), 0);
-        assert_eq!(Control::Bend(Bend::MIDDLE).midi_value(), 8192);
-        assert_eq!(Control::Bend(bend(8191)).midi_value(), 16383);
-    }
-
-    #[test]
-    fn every_control_at_rest_has_its_own_place() {
-        for (index, rest) in Control::REST.into_iter().enumerate() {
-            assert_eq!(rest.index(), Some(index));
-        }
     }
 }

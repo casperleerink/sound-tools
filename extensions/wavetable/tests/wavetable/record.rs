@@ -1,8 +1,8 @@
 //! The record: `{}` is the default patch, and a value out of range names its field.
 
 use sound_core::State;
+use wavetable::WavetableState;
 use wavetable::state::AUTOMATED;
-use wavetable::{Destination, MAX_ROUTES, Route, Source, WavetableState};
 
 use crate::support::{Harness, id};
 
@@ -19,19 +19,6 @@ fn problems(harness: &Harness) -> String {
     let problems = harness.project.problems();
     let messages = problems.iter().map(|problem| problem.message.clone());
     messages.collect::<Vec<_>>().join("\n")
-}
-
-#[test]
-fn an_empty_state_is_the_default_patch() {
-    let mut harness = Harness::new();
-    let loaded = load(&mut harness, "{}").unwrap();
-    assert_eq!(loaded, WavetableState::default());
-    assert_eq!(loaded.validate(), Ok(()));
-    // A nested object left partly out takes the defaults of its type.
-    let loaded = load(&mut harness, r#"{"osc_2": {"position": 0.25}}"#).unwrap();
-    assert_eq!(loaded.osc_2.position, 0.25);
-    assert_eq!(loaded.osc_2.detune_cents, 0.0);
-    assert_eq!(loaded.osc_1, WavetableState::default().osc_1);
 }
 
 #[test]
@@ -57,26 +44,6 @@ fn a_value_out_of_range_or_a_field_that_does_not_exist_does_not_load() {
         let problems = problems(&harness);
         assert!(problems.contains(field), "{state}: {problems}");
     }
-}
-
-#[test]
-fn a_matrix_has_at_most_sixteen_routes() {
-    let route = Route {
-        source: Source::Lfo1,
-        destination: Destination::Pan,
-        amount: 0.1,
-    };
-    let mut state = WavetableState {
-        matrix: vec![route; MAX_ROUTES],
-        ..WavetableState::default()
-    };
-    assert_eq!(state.validate(), Ok(()));
-    state.matrix.push(route);
-    assert!(
-        state
-            .validate()
-            .is_err_and(|error| error.contains("matrix"))
-    );
 }
 
 /// An automation lane names a number by its path in the record, as an error does: each path

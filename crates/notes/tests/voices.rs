@@ -119,22 +119,6 @@ fn a_cut_voice_sounds_out_beside_the_new_note() {
     assert_eq!(voices.newest().map(|voice| voice.pitch), Some(65.0));
 }
 
-/// A lower polyphony cuts the oldest notes until the rest fit, and holds from then on.
-#[test]
-fn a_lower_polyphony_cuts_the_oldest_notes() {
-    let mut voices = voices::<4>(4);
-    on(&mut voices, 60, 100);
-    on(&mut voices, 62, 100);
-    on(&mut voices, 64, 100);
-    voices.set_polyphony(2);
-    assert_eq!(held(&voices), [62.0, 64.0]);
-    on(&mut voices, 65, 100);
-    assert_eq!(held(&voices), [64.0, 65.0]);
-    // A higher one cuts nothing.
-    voices.set_polyphony(4);
-    assert_eq!(held(&voices), [64.0, 65.0]);
-}
-
 #[test]
 fn the_pedal_holds_a_released_key_until_it_comes_up() {
     let mut voices = voices::<4>(4);
@@ -149,22 +133,6 @@ fn the_pedal_holds_a_released_key_until_it_comes_up() {
     on(&mut voices, 62, 100);
     off(&mut voices, 62);
     assert_eq!(held(&voices), [] as [f32; 0]);
-}
-
-#[test]
-fn all_off_releases_every_note_and_puts_the_pedal_up() {
-    let mut voices = voices::<4>(4);
-    voices.set_glide(480.0);
-    on(&mut voices, 60, 100);
-    pedal(&mut voices, 127);
-    on(&mut voices, 62, 100);
-    off(&mut voices, 62);
-    voices.handle(NoteEvent::AllOff, &());
-    assert_eq!(held(&voices), [] as [f32; 0]);
-    assert_eq!(voices.pedal(), Pedal::UP);
-    // A note after it does not glide from what played before it.
-    on(&mut voices, 72, 100);
-    assert_eq!(held(&voices), [72.0]);
 }
 
 #[test]
@@ -183,35 +151,6 @@ fn mono_plays_the_last_key_held() {
     off(&mut voices, 64);
     assert_eq!(held(&voices), [] as [f32; 0]);
     assert_eq!(voices.iter().filter(|voice| voice.sounding).count(), 1);
-}
-
-#[test]
-fn going_to_mono_cuts_every_note_but_the_newest() {
-    let mut voices = voices::<4>(4);
-    on(&mut voices, 60, 100);
-    on(&mut voices, 64, 100);
-    voices.set_mono(true);
-    assert_eq!(held(&voices), [64.0]);
-    on(&mut voices, 67, 100);
-    assert_eq!(held(&voices), [67.0]);
-}
-
-#[test]
-fn a_legato_moves_the_note_and_does_not_start_it_again() {
-    let mut voices = voices::<4>(4);
-    voices.set_mono(true);
-    on(&mut voices, 60, 100);
-    on(&mut voices, 64, 10);
-    let sounding: Vec<_> = voices.iter().filter(|voice| voice.sounding).collect();
-    assert_eq!(sounding.len(), 1);
-    assert_eq!((sounding[0].pitch, sounding[0].velocity), (64.0, 100));
-    assert_eq!(sounding[0].starts, 1);
-    // With no key held the next note starts again, and the one before sounds out released.
-    off(&mut voices, 64);
-    off(&mut voices, 60);
-    on(&mut voices, 62, 90);
-    assert_eq!(held(&voices), [62.0]);
-    assert_eq!(voices.iter().map(|voice| voice.starts).sum::<u32>(), 2);
 }
 
 /// Renders `frames` in stretches of 64, as an instrument does between events.

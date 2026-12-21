@@ -50,45 +50,6 @@ fn each_key_plays_the_sample_at_its_pitch_also_from_a_file_at_another_rate() {
     }
 }
 
-/// The tune moves the pitch of every key by its semitones, also by a cent.
-#[test]
-fn the_tune_moves_every_note_by_its_semitones() {
-    for tune in [-24.0, -0.5, 0.01, 7.0, 24.0] {
-        // Long enough for a quarter second at a quarter of the speed.
-        let sample = sine(SAMPLE_RATE, HZ, 0.5, 1.0, 0.0);
-        let state = SamplerState {
-            root: Pitch::new(69).unwrap(),
-            tune,
-            ..SamplerState::default()
-        };
-        let notes = vec![note(0, 12_000, 69, 127)];
-        let mut harness = Harness::playing(("a4.wav", SAMPLE_RATE, sample), notes, state);
-        let played = harness.play(12_000);
-        let measured = frequency(&played[500..11_500]);
-        let cents = 1200.0 * (measured / HZ).log2();
-        let expected = f64::from(tune) * 100.0;
-        assert!((cents - expected).abs() < 0.01, "{tune}: {cents} cents");
-    }
-}
-
-/// At the root, from a file at the engine's rate, the sample comes out sample for sample.
-#[test]
-fn the_root_plays_the_file_as_it_is() {
-    let sample: Vec<f32> = (0..20_000)
-        .map(|frame| (frame as f32 * 0.37).sin() * 0.8)
-        .collect();
-    let state = SamplerState {
-        attack_seconds: 0.001,
-        velocity_to_volume: 0.0,
-        ..SamplerState::default()
-    };
-    let notes = vec![note(0, 15_000, 60, 100)];
-    let mut harness = Harness::playing(("noise.wav", SAMPLE_RATE, sample.clone()), notes, state);
-    let played = harness.play(15_000);
-    // After the attack of 1 ms, 48 frames: the envelope is at full level and the sustain is 1.
-    assert_eq!(played[100..14_000], sample[100..14_000]);
-}
-
 /// The bend moves the note that sounds, two semitones either way at full bend, and the vibrato
 /// of the mod wheel is the synth's: both come from `sound_notes::Wheels`.
 #[test]

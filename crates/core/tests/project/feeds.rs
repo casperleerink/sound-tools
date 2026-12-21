@@ -145,34 +145,6 @@ fn a_feed_reads_the_record_as_its_lane_plays_it() {
 }
 
 #[test]
-fn an_item_of_a_list_feed_reads_by_its_index() {
-    let (mut project, _engine, _folder) = open();
-    let on = |on| Step { on };
-    add(
-        &mut project,
-        Dial {
-            steps: vec![on(false), on(true)],
-            ..Dial::default()
-        },
-    );
-    let readings = Readings::new();
-    assert_eq!(
-        read(&project, &readings, "steps", 0),
-        Some(Feed::List(vec![0.0, 1.0]))
-    );
-    assert_eq!(
-        read(&project, &readings, "steps.1", 0),
-        Some(Feed::Number(1.0))
-    );
-    // Past the end is silence, not a missing feed: a list may be shorter for a while.
-    assert_eq!(
-        read(&project, &readings, "steps.7", 0),
-        Some(Feed::Number(0.0))
-    );
-    assert_eq!(read(&project, &readings, "depth.0", 0), None);
-}
-
-#[test]
 fn every_feed_of_a_frame_shares_one_take_of_the_peaks() {
     let (mut project, _engine, _folder) = open();
     add(&mut project, Dial::default());

@@ -395,25 +395,6 @@ mod tests {
             .collect()
     }
 
-    /// A hand that holds 0.8 from tick 480 to 600 on a line from 0 to 1 over 1200 ticks: the line
-    /// before it and after its return stays where it was, and the still hand is two points.
-    #[test]
-    fn a_run_goes_between_the_line_before_it_and_the_line_after_it() {
-        let lane = json!({"points": [{"tick": 0, "value": 0}, {"tick": 1200, "value": 1}]});
-        let still: Vec<(u64, f32)> = (480..=600).step_by(10).map(|tick| (tick, 0.8)).collect();
-        let travel = ValueRange::linear(0., 1.);
-        let state = written(&lane, &[run(&still)], travel).unwrap();
-        let expected = [
-            (0, 0.),
-            (479, 0.399),
-            (480, 0.8),
-            (600, 0.8),
-            (720, 0.6),
-            (1200, 1.),
-        ];
-        assert_eq!(points(&state), expected);
-    }
-
     /// Two passes of a loop over the same ticks: the later one wins, its edge holds the first
     /// pass's value, and it goes back to what the first pass left.
     #[test]

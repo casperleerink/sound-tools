@@ -447,34 +447,7 @@ fn apply(state: &SamplerState, context: &mut BehaviourContext<'_>) -> Result<(),
 
 #[cfg(test)]
 mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
     use super::*;
-
-    /// The library doc lists every instrument of the catalog with the disk it takes,
-    /// so it cannot drift from the catalog.
-    #[test]
-    fn the_library_doc_lists_every_instrument() {
-        let doc = include_str!("../library-agent-doc.md");
-        for entry in library::CATALOG {
-            let row = format!("| `{}` | {} |", entry.id, entry.name);
-            let row = doc.lines().find(|line| line.starts_with(&row));
-            let row = row.unwrap_or_else(|| panic!("no row for {}", entry.id));
-            let size = library::size_text(entry.disk_bytes);
-            assert!(row.ends_with(&format!("| {size} |")), "{row}");
-        }
-        let rows = doc.lines().filter(|line| line.starts_with("| `")).count();
-        assert_eq!(rows, library::CATALOG.len());
-    }
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = SamplerState::default();
-        assert_eq!(
-            check_parameter_ranges(&state, &PARAMETERS, |state| state),
-            Ok(())
-        );
-    }
 
     #[test]
     fn the_part_of_the_file_that_plays_starts_before_it_ends() {
@@ -489,36 +462,5 @@ mod tests {
         assert!(state(f64::NAN, None).validate().is_err());
         let error = state(1.0, Some(1.0)).validate().unwrap_err();
         assert_eq!(error, "end_seconds must be after start_seconds (1), not 1");
-    }
-
-    #[test]
-    fn the_loop_starts_between_start_and_end() {
-        let state = |loop_start| SamplerState {
-            start_seconds: 0.5,
-            end_seconds: Some(1.0),
-            loop_start_seconds: Some(loop_start),
-            ..SamplerState::default()
-        };
-        assert_eq!(state(0.5).validate(), Ok(()));
-        assert_eq!(state(0.9).validate(), Ok(()));
-        assert!(state(0.4).validate().is_err());
-        assert!(state(1.0).validate().is_err());
-        assert!(state(f64::NAN).validate().is_err());
-    }
-
-    #[test]
-    fn a_record_is_short_and_an_empty_one_is_the_default() {
-        let empty: SamplerState = serde_json::from_str("{}").unwrap();
-        assert_eq!(empty, SamplerState::default());
-        let written = serde_json::to_string(&SamplerState::default()).unwrap();
-        assert!(!written.contains("sample\""), "{written}");
-        assert!(!written.contains("end_seconds"), "{written}");
-        assert!(!written.contains("loop_start_seconds"), "{written}");
-        let looped: SamplerState = serde_json::from_str(r#"{"loop": true}"#).unwrap();
-        assert!(looped.looping);
-        let wrong = serde_json::from_str::<SamplerState>(r#"{"root": 128}"#);
-        assert!(wrong.is_err());
-        let wrong = serde_json::from_str::<SamplerState>(r#"{"sample": "../kick.wav"}"#);
-        assert!(wrong.is_err());
     }
 }

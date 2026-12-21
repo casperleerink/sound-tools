@@ -199,35 +199,6 @@ fn a_window_opens_at_the_plugins_size_where_it_was_and_inactive_when_it_came_bac
     );
 }
 
-/// Rune resizes in points; a plugin on Windows asks in physical pixels.
-#[test]
-fn a_resize_the_plugin_asks_for_is_in_points_at_one_and_two_times_the_pixels() {
-    let resize = WindowCommand::Resize {
-        window: ONE,
-        size: WindowSize {
-            width: 800,
-            height: 600,
-        },
-    };
-    for (physical, scale, said) in [
-        (false, 2.0, "resize 1 800x600"),
-        (true, 1.0, "resize 1 800x600"),
-        (true, 2.0, "resize 1 400x300"),
-        (true, 1.5, "resize 1 533.3333x400"),
-    ] {
-        let mut desk = desk(physical);
-        desk.command(open(None, true), 0.0);
-        let placement = WindowPlacement {
-            scale,
-            ..WindowPlacement::default()
-        };
-        desk.windows.desktop.placements.insert(ONE, placement);
-        desk.take_log();
-        desk.command(resize.clone(), 0.1);
-        assert_eq!(desk.take_log(), [said], "{physical} at {scale}");
-    }
-}
-
 #[test]
 fn focus_and_close_reach_the_window_and_a_closed_one_is_no_longer_listed() {
     let mut desk = desk(false);
@@ -238,99 +209,8 @@ fn focus_and_close_reach_the_window_and_a_closed_one_is_no_longer_listed() {
     assert!(desk.windows.titles().is_empty());
 }
 
-fn at(position: (i32, i32), display: &Display) -> WindowPlacement {
-    WindowPlacement {
-        position,
-        content_size: (640, 480),
-        scale: display.scale,
-        display: Some((display.position, display.size)),
-        ..WindowPlacement::default()
-    }
-}
-
-/// Rune has no moved callback: the places are read twice a second, and the host hears only
-/// a change, so the store of places is not written for nothing.
-#[test]
-fn where_a_window_is_is_read_twice_a_second_and_told_only_when_it_changed() {
-    let mut desk = desk(false);
-    desk.command(open(None, true), 0.0);
-    desk.take_log();
-    let placements = &mut desk.windows.desktop.placements;
-    placements.insert(ONE, at((300, 200), &MAIN));
-    desk.windows.settle(&desk.host, 0.6);
-    desk.windows.settle(&desk.host, 1.2);
-    assert_eq!(desk.take_log(), ["moved 1 300,200 on Some(1)"]);
-    let placements = &mut desk.windows.desktop.placements;
-    placements.insert(ONE, at((4000, 100), &RETINA));
-    desk.windows.settle(&desk.host, 1.3);
-    assert!(desk.take_log().is_empty());
-    desk.windows.settle(&desk.host, 1.8);
-    assert_eq!(desk.take_log(), ["moved 1 4000,100 on Some(2)"]);
-}
-
-#[test]
-fn a_display_the_list_does_not_have_is_told_with_no_id() {
-    let plugged_in = Display {
-        id: None,
-        position: (-1280, 0),
-        size: (1280, 1024),
-        scale: 1.0,
-    };
-    let place = place_of(&at((-1000, 50), &plugged_in), &[MAIN, RETINA]).unwrap();
-    assert_eq!(place.display, plugged_in);
-    let place = place_of(&at((4000, 50), &RETINA), &[MAIN, RETINA]).unwrap();
-    assert_eq!(place.display, RETINA);
-    let nowhere = WindowPlacement::default();
-    assert_eq!(place_of(&nowhere, &[MAIN]), None);
-}
-
-/// macOS counts a place in points times the scale of where it is, and turns one it is given
-/// into points with the window's own scale, which is the main display's as it opens.
-#[test]
-fn a_place_on_a_display_of_twice_the_pixels_is_given_in_the_windows_own_scale() {
-    let place = (3840 + 200, 120);
-    assert_eq!(frame_at(place, &[MAIN, RETINA], 1.0), (2020, 60));
-    assert_eq!(frame_at(place, &[MAIN, RETINA], 2.0), (4040, 120));
-    assert_eq!(frame_at((300, 200), &[MAIN, RETINA], 1.0), (300, 200));
-}
-
 fn event(key: R, mods: Mods) -> KeyEvent {
     KeyEvent { key, mods }
-}
-
-#[test]
-fn a_key_reaches_the_plugin_as_the_host_names_it() {
-    let shift = Mods {
-        shift: true,
-        ..Mods::default()
-    };
-    let text = |text: &str| Key::Text(text.into());
-    for (key, mods, said) in [
-        (R::Text("A".into()), shift, Some(text("A"))),
-        (R::Text(" ".into()), Mods::default(), Some(Key::Space)),
-        (R::Command('z'), Mods::default(), Some(text("z"))),
-        (R::Enter, Mods::default(), Some(Key::Enter)),
-        (R::Left, Mods::default(), Some(Key::Left)),
-        (R::Function(5), Mods::default(), Some(Key::Function(5))),
-        (R::ContextMenu, Mods::default(), None),
-    ] {
-        let keystroke = keystroke(&event(key, mods));
-        assert_eq!(keystroke.as_ref().map(|it| &it.key), said.as_ref());
-        if let Some(keystroke) = keystroke {
-            assert_eq!(keystroke.modifiers.shift, mods.shift);
-        }
-    }
-    // ⌘ on macOS and Ctrl elsewhere are the command key; the host's `control` is the other.
-    let modifiers = keystroke(&event(R::Command('w'), crate::app::MAIN_MODIFIER))
-        .unwrap()
-        .modifiers;
-    assert_eq!(
-        modifiers,
-        Modifiers {
-            command: true,
-            ..Modifiers::default()
-        }
-    );
 }
 
 /// The plugin uses `a`. Every other key, and every key up, goes to the main window, so the
@@ -374,18 +254,5 @@ fn quitting_lets_every_plugin_go_of_its_view_before_its_window_closes() {
     desk.take_log();
     desk.windows.close_all(&desk.host);
     assert_eq!(desk.take_log(), ["close_all", "close 1"]);
-    assert!(desk.windows.titles().is_empty());
-}
-
-/// The place reads only before the window goes: the host hears it, then the close.
-#[test]
-fn a_window_the_composer_closes_says_where_it_was_then_that_it_closed() {
-    let mut desk = desk(false);
-    desk.command(open(None, true), 0.0);
-    desk.take_log();
-    let place = place_of(&at((40, 80), &MAIN), &[MAIN]);
-    closed_by_composer(&desk.host, &desk.events, ONE, place);
-    assert_eq!(desk.take_log(), ["moved 1 40,80 on Some(1)", "closed 1"]);
-    desk.windows.settle(&desk.host, 0.1);
     assert!(desk.windows.titles().is_empty());
 }

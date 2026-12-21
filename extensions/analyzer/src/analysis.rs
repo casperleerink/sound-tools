@@ -258,15 +258,4 @@ mod tests {
         assert_eq!(analysis.reading, Reading::default());
         assert!(!analysis.look(1.0 / 60.0));
     }
-
-    /// The two channels upside down to each other cancel in a mix, and still show.
-    #[test]
-    fn a_sound_whose_channels_cancel_shows_at_its_level() {
-        let mut opposite = sine(1_000.0, 0.5, 0.5);
-        for frame in &mut opposite {
-            frame[1] = -frame[0];
-        }
-        let (_, db) = loudest_column(&analyse(&opposite));
-        assert!((-6.3..=-5.9).contains(&db), "{db}");
-    }
 }

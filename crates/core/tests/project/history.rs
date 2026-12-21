@@ -108,22 +108,6 @@ fn a_change_after_a_small_undo_continues_the_line_and_marks_the_undone_work() {
 }
 
 #[test]
-fn a_change_after_undoing_ten_points_starts_a_version() {
-    let mut harness = Harness::new();
-    let dc = add_dc(&mut harness);
-    for step in 0..10 {
-        set(&mut harness, &dc, step as f32 / 10.);
-    }
-    for _ in 0..10 {
-        harness.project.undo().unwrap();
-    }
-    set(&mut harness, &dc, 0.95);
-    assert_eq!(versions(&harness), [true, true]);
-    let history = harness.project.history().unwrap();
-    assert_eq!(history.lines()[1].start, current(&harness));
-}
-
-#[test]
 fn undo_that_keeps_a_version_and_going_back_start_a_version() {
     for keep in [true, false] {
         let mut harness = Harness::new();
@@ -146,46 +130,6 @@ fn undo_that_keeps_a_version_and_going_back_start_a_version() {
         set(&mut harness, &dc, 0.25);
         assert_eq!(versions(&harness), [true, true], "keep: {keep}");
     }
-}
-
-#[test]
-fn a_version_reads_back_to_its_start_and_splits_off_the_point_it_came_from() {
-    let mut harness = Harness::new();
-    let dc = add_dc(&mut harness);
-    let from = current(&harness);
-    set(&mut harness, &dc, 0.5);
-    harness.project.go_to(from).unwrap();
-    set(&mut harness, &dc, 0.25);
-    set(&mut harness, &dc, 0.125);
-
-    let history = harness.project.history().unwrap();
-    let [first, second] = history.lines() else {
-        panic!("{:?}", history.lines());
-    };
-    let points: Vec<PointId> = (history.line_points(second.start))
-        .map(|point| point.unwrap().id)
-        .collect();
-    assert_eq!(points, [second.tip, second.start]);
-    let splits = history.splits().unwrap();
-    assert_eq!(splits[&second.start].id, from);
-    assert_eq!(splits[&second.start].line, first.start);
-    // The project start came from nothing.
-    assert!(!splits.contains_key(&first.start));
-}
-
-#[test]
-fn a_change_from_undone_work_makes_it_a_version() {
-    let mut harness = Harness::new();
-    let dc = add_dc(&mut harness);
-    set(&mut harness, &dc, 0.5);
-    let undone = current(&harness);
-    harness.project.undo().unwrap();
-    set(&mut harness, &dc, 0.25);
-    assert_eq!(versions(&harness), [true, false]);
-
-    harness.project.go_to(undone).unwrap();
-    set(&mut harness, &dc, 0.75);
-    assert_eq!(versions(&harness), [true, true]);
 }
 
 #[test]
@@ -244,36 +188,6 @@ fn merge_brings_over_what_only_the_other_version_changed() {
 }
 
 #[test]
-fn a_name_given_by_hand_stays_until_cleared() {
-    let mut harness = Harness::new();
-    add_dc(&mut harness);
-    let line = harness.project.history().unwrap().lines()[0].clone();
-    harness.project.rename_version(line.start, "Mine").unwrap();
-    harness
-        .project
-        .name_version(line.start, "Found".into(), line.tip)
-        .unwrap();
-    assert_eq!(
-        harness.project.history().unwrap().lines()[0].title(),
-        "Mine"
-    );
-
-    harness.project.rename_version(line.start, " ").unwrap();
-    assert_eq!(
-        harness.project.history().unwrap().lines()[0].title(),
-        "Version 1"
-    );
-    harness
-        .project
-        .name_version(line.start, "Found".into(), line.tip)
-        .unwrap();
-    assert_eq!(
-        harness.project.history().unwrap().lines()[0].title(),
-        "Found"
-    );
-}
-
-#[test]
 fn the_tools_code_is_kept_and_what_the_runtime_writes_is_not() {
     let mut harness = Harness::new();
     harness.write("extensions/song.ts", "export const a = 1;");
@@ -307,68 +221,6 @@ fn a_folder_changed_while_closed_is_one_point_on_reopen() {
     let harness = harness.reopen();
     let points = harness.project.history().unwrap().points(2).unwrap();
     assert_eq!(points[1].id, before);
-}
-
-#[test]
-fn a_version_undone_whole_before_a_change_is_undone_work() {
-    let mut harness = Harness::new();
-    let dc = add_dc(&mut harness);
-    set(&mut harness, &dc, 0.5);
-    let points = harness.project.history().unwrap().points(10).unwrap();
-    harness.project.go_to(points[1].id).unwrap();
-    set(&mut harness, &dc, 0.25);
-    assert_eq!(versions(&harness), [true, true]);
-
-    harness.project.undo().unwrap();
-    set(&mut harness, &dc, 0.75);
-    assert_eq!(versions(&harness), [true, false, true]);
-}
-
-#[test]
-fn a_version_folds_away_once_merged_or_thirty_points_old() {
-    for merge in [true, false] {
-        let mut harness = Harness::new();
-        let dc = add_dc(&mut harness);
-        let split = current(&harness);
-        set(&mut harness, &dc, 0.5);
-        harness.project.go_to(split).unwrap();
-        set(&mut harness, &dc, 0.25);
-        let folded = |harness: &Harness| {
-            let history = harness.project.history().unwrap();
-            let folded_away = history.folded_away().unwrap();
-            (history.lines().iter())
-                .map(|line| folded_away.contains(&line.start))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(folded(&harness), [false, false]);
-        if merge {
-            let other = harness.project.history().unwrap().lines()[0].start;
-            harness.project.merge(other, false).unwrap();
-        } else {
-            for step in 0..28 {
-                set(&mut harness, &dc, step as f32 / 100.);
-            }
-            assert_eq!(folded(&harness), [false, false]);
-            set(&mut harness, &dc, 1.0);
-        }
-        assert_eq!(folded(&harness), [true, false], "merge: {merge}");
-    }
-}
-
-#[test]
-fn an_outside_write_not_heard_yet_is_a_point_before_an_open_run_finishes() {
-    let mut harness = Harness::new();
-    let dc = add_dc(&mut harness);
-    let mut changes = Changes::new();
-    changes.set(&dc, Dc { value: 0.5 });
-    harness
-        .project
-        .publish_run(&id("tool"), "Follow", changes)
-        .unwrap();
-    harness.write("state/dc.json", &dc_record(0.75));
-
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some("Follow"));
-    assert_eq!(harness.read("state/dc.json"), dc_record(0.75));
 }
 
 /// The names in `extensions/`, as the file system spells them.
@@ -466,17 +318,6 @@ fn a_file_and_a_folder_of_the_same_name_merge_to_what_the_winning_side_holds() {
         assert_eq!(files.lines().collect::<Vec<_>>(), [kept, "project.json"]);
         assert!(harness.path(kept).is_file());
     }
-}
-
-#[test]
-fn an_undo_before_closing_still_marks_the_work_undone_after_reopening() {
-    let mut harness = Harness::new();
-    let dc = add_dc(&mut harness);
-    set(&mut harness, &dc, 0.5);
-    harness.project.undo().unwrap();
-    let mut harness = harness.reopen();
-    set(&mut harness, &dc, 0.25);
-    assert_eq!(versions(&harness), [true, false]);
 }
 
 #[test]

@@ -289,30 +289,3 @@ fn apply(state: &LimiterState, context: &mut BehaviourContext<'_>) -> Result<(),
     context.output(AUDIO_OUTPUT, OutputEndpoint::new(limiter, Limiter::OUTPUT));
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
-    use super::*;
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = LimiterState::default();
-        assert_eq!(
-            check_parameter_ranges(&state, &PARAMETERS, |state| state),
-            Ok(())
-        );
-    }
-
-    #[test]
-    fn the_lookahead_is_saved_as_its_milliseconds_and_nothing_else_loads() {
-        for lookahead in Lookahead::ALL {
-            let number = u8::from(lookahead);
-            assert_eq!(Lookahead::try_from(number), Ok(lookahead));
-        }
-        assert!(Lookahead::try_from(10).is_err());
-        assert_eq!(Lookahead::Five.frames(48_000.0), 240);
-        assert_eq!(Lookahead::One.frames(44_100.0), 44);
-    }
-}

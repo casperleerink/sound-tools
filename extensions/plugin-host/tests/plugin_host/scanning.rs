@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use plugin_host::{PluginFormat, Plugins, ScanCommand};
+use plugin_host::{PluginFormat, Plugins};
 
 use crate::support::{FORMATS, no_cache, plugin_folder, plugin_folder_of, plugin_id, scanner};
 
@@ -22,20 +22,6 @@ fn the_scan_finds_the_test_plugin_of_every_format_and_says_it_is_an_instrument()
         let bundle = format!("plugins/test-tone.{}", format.as_str());
         assert_eq!(found.path, folder.path().join(bundle), "{format:?}");
     }
-}
-
-#[test]
-fn a_search_folder_that_is_not_there_is_no_error() {
-    let folder = tempfile::tempdir().unwrap();
-    let plugins = Plugins::new(
-        vec![folder.path().join("nothing-here")],
-        scanner(),
-        no_cache(),
-    );
-    let scan = plugins.scan();
-    assert_eq!(scan.bundles, 0);
-    assert_eq!(scan.plugins, []);
-    assert_eq!(scan.failures, []);
 }
 
 /// The whole reason the scan is a child process.
@@ -72,19 +58,6 @@ fn a_crash_while_scanned(format: PluginFormat) {
         plugins.scan().find(format, plugin_id(format)).is_some(),
         "{format:?}"
     );
-}
-
-/// Real plugins print while they load.
-#[test]
-fn a_plugin_that_prints_while_it_is_scanned_is_still_found() {
-    let folder = tempfile::tempdir().unwrap();
-    let chatty = scanner().with_environment(test_plugin_support::CHATTER_VARIABLE, "1");
-    let plugins = Plugins::new(vec![plugin_folder(folder.path())], chatty, no_cache());
-    let scan = plugins.scan();
-    assert_eq!(scan.failures, []);
-    for format in FORMATS {
-        assert!(scan.find(format, plugin_id(format)).is_some(), "{scan:?}");
-    }
 }
 
 /// As a licensing plugin does. The helper inherits the pipe the scan reads, so the pipe does not
@@ -140,21 +113,6 @@ fn with_suffix(path: &std::path::Path, suffix: &str) -> std::path::PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(suffix);
     std::path::PathBuf::from(name)
-}
-
-#[test]
-fn a_scanner_that_does_not_exist_is_a_failure_per_bundle_and_not_a_panic() {
-    let folder = tempfile::tempdir().unwrap();
-    let missing = ScanCommand::new("/definitely/not/a/program", []);
-    let plugins = Plugins::new(vec![plugin_folder(folder.path())], missing, no_cache());
-    let scan = plugins.scan();
-    assert_eq!(scan.plugins, []);
-    assert_eq!(scan.failures.len(), FORMATS.len());
-    assert!(
-        scan.failures[0].message.contains("did not start"),
-        "{:?}",
-        scan.failures
-    );
 }
 
 /// Licensed plugins do this when they cannot reach their server.

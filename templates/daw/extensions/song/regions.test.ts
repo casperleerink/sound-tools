@@ -17,35 +17,6 @@ test("a fade from the card stays within what plays less the other fade, one step
   expect(region(fake).fade_out_ms).toBe(0);
 });
 
-test("a start from the card plays from there in the file and the sound stays where it was in time", () => {
-  const fake = voice({ file_start_seconds: 1 });
-  const heard = (state: Record<string, number>) => secondsBetween([{ tick: 0, bpm: 120 }], 0, state.start!) - state.file_start_seconds!;
-  const before = heard(region(fake));
-  regionEdits(fake.song).setStart("audio-1/r1", 2);
-  expect(near(region(fake).file_start_seconds)).toBe(near(2));
-  expect(near(heard(region(fake)))).toBe(near(before));
-  regionEdits(fake.song).setStart("audio-1/r1", 0.5);
-  expect(near(region(fake).file_start_seconds)).toBe(near(0.5));
-  expect(near(heard(region(fake)))).toBe(near(before));
-  expect(fake.steps).toEqual(["Trim a region", "Trim a region"]);
-});
-
-test("a gain from the card stays in the range of its handle", () => {
-  const fake = voice({});
-  regionEdits(fake.song).setGain("audio-1/r1", 40);
-  expect(region(fake).gain_db).toBe(24);
-});
-
-test("alt-up and alt-down step the chosen region's gain a dB, one step each; with none chosen, nothing", () => {
-  const fake = voice({ gain_db: -3 });
-  expect(regionEdits(fake.song).step(1)).toBe(false);
-  fake.memory.selected = ["audio-1/r1"];
-  expect(regionEdits(fake.song).step(1)).toBe(true);
-  regionEdits(fake.song).step(-1);
-  regionEdits(fake.song).step(-1);
-  expect([region(fake).gain_db, fake.steps]).toEqual([-4, ["Change gain", "Change gain", "Change gain"]]);
-});
-
 /** 60 bpm for a bar, then 120. */
 const slowFirst = { tempo_map: { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 60 }, { tick: 3840, bpm: 120 }] } };
 

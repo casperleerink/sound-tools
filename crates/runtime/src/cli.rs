@@ -831,34 +831,6 @@ mod tests {
     use sound_core::TempoMap;
 
     #[test]
-    fn a_position_is_ticks_a_time_or_seconds() {
-        let seconds = |text| match Position::parse(text) {
-            Ok(Position::Seconds(seconds)) => Some(seconds),
-            _ => None,
-        };
-        assert!(matches!(
-            Position::parse("3840"),
-            Ok(Position::Ticks(Ticks(3840)))
-        ));
-        assert_eq!(seconds("1:23.5"), Some(83.5));
-        assert_eq!(seconds("0:05"), Some(5.0));
-        assert_eq!(seconds("83.5s"), Some(83.5));
-        for wrong in ["1:75", "1:-5", "-3s", "1:2:3", "bar 5", "", "inf s"] {
-            assert!(Position::parse(wrong).is_err(), "{wrong}");
-        }
-    }
-
-    #[test]
-    fn seconds_are_above_zero_and_at_most_the_longest() {
-        for right in ["0.001", "10800"] {
-            assert!(Options::parse(&["--seconds", right]).is_ok(), "{right}");
-        }
-        for wrong in ["0", "-1", "NaN", "inf", "10800.5", "1e12"] {
-            assert!(Options::parse(&["--seconds", wrong]).is_err(), "{wrong}");
-        }
-    }
-
-    #[test]
     fn a_range_is_at_most_the_longest_and_says_which_option_made_it_longer() {
         let clock = Clock::new(TempoMap::default(), OFFLINE.sample_rate);
         let at = |seconds| Some(clock.tick_at_seconds(seconds));

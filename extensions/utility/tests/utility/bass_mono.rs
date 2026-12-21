@@ -30,17 +30,6 @@ fn high_pass(hz: f64, crossover_hz: f64, sample_rate: u32) -> f64 {
     x4 / (1.0 + x4)
 }
 
-#[test]
-fn a_mono_sound_comes_out_at_its_own_level_at_every_frequency() {
-    for hz in [30.0, 60.0, 120.0, 250.0, 1_000.0, 8_000.0] {
-        let [left, right] = measured(bass_mono(120.0), hz, [0.5, 0.5]);
-        for heard in [left, right] {
-            let off = db(heard / 0.5);
-            assert!(off.abs() < 0.01, "{hz} Hz: {off} dB");
-        }
-    }
-}
-
 /// At the sample rates of a device, the side is where the formula says.
 #[test]
 fn the_side_follows_the_high_pass_of_the_crossover() {

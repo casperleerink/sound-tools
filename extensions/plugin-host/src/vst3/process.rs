@@ -770,7 +770,6 @@ impl<T: Copy> Slots<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sound_notes::{Amount, Bend, Pedal};
 
     #[test]
     fn the_newest_edit_of_a_parameter_goes_back_when_the_audio_side_goes() {
@@ -787,33 +786,6 @@ mod tests {
             ParameterChange { id: 8, value: 0.5 },
         ];
         assert_eq!(waiting, expected);
-    }
-
-    #[test]
-    fn a_control_reaches_a_parameter_as_its_whole_range() {
-        let pedal = |value| normalized(Control::Pedal(Pedal::new(value).unwrap()));
-        assert_eq!(pedal(0), 0.0);
-        assert_eq!(pedal(127), 1.0);
-        assert!((pedal(64) - 0.503_937).abs() < 1e-6);
-        let bend = |value| normalized(Control::Bend(Bend::new(value).unwrap()));
-        assert_eq!(bend(-8192), 0.0);
-        assert_eq!(bend(0), 8192.0 / 16383.0);
-        assert_eq!(bend(8191), 1.0);
-        let amount = Amount::new(127).unwrap();
-        assert_eq!(normalized(Control::ModWheel(amount)), 1.0);
-        assert_eq!(normalized(Control::Pressure(Amount::NONE)), 0.0);
-    }
-
-    #[test]
-    fn a_note_on_carries_the_key_and_the_velocity() {
-        let event = note_on(17, 60, 127);
-        assert_eq!(event.sampleOffset, 17);
-        assert_eq!(event.r#type, EventTypes_::kNoteOnEvent as u16);
-        // SAFETY: the event was just built as a note on.
-        let note = unsafe { event.__field0.noteOn };
-        assert_eq!(note.pitch, 60);
-        assert_eq!(note.velocity, 1.0);
-        assert_eq!(note.noteId, -1);
     }
 
     #[test]

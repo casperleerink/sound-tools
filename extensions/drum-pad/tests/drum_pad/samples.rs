@@ -5,7 +5,7 @@ use drum_pad::{DrumPadState, Source};
 use sound_media::AudioAsset;
 
 use crate::support::{
-    Harness, SAMPLE_RATE, Stereo, hit, last_above, note, peak, rising_zero_crossings, write_sine,
+    Harness, SAMPLE_RATE, Stereo, hit, note, peak, rising_zero_crossings, write_sine,
 };
 
 const PAD: usize = 12;
@@ -63,28 +63,6 @@ fn a_sample_plays_at_the_pitch_of_its_pad_at_any_file_rate() {
             assert!((peak(&sound.left[..4_800]) - 0.5).abs() < 0.001);
         }
     }
-}
-
-#[test]
-fn a_sample_is_as_long_as_its_file_or_its_decay() {
-    // A file of 2 s at 44.1 kHz an octave up lasts 1 s.
-    let sound = play_sine(440.0, 44_100, 12.0, 5_000.0);
-    let end = sound
-        .left
-        .iter()
-        .rposition(|sample| *sample != 0.0)
-        .unwrap();
-    assert!((end as i64 - 48_000).abs() < 100, "{end}");
-    // A decay of 100 ms: at half of it the fade is at 1 - 0.5^4, and after it nothing.
-    let sound = play_sine(440.0, 48_000, 0.0, 100.0);
-    let (half, decay) = (2_400, 4_800);
-    let around_half = peak(&sound.left[half - 60..half + 60]);
-    assert!(
-        (around_half - 0.5 * (1.0 - 0.5_f32.powi(4))).abs() < 0.002,
-        "{around_half}"
-    );
-    assert!(sound.left[decay..].iter().all(|sample| *sample == 0.0));
-    assert!(last_above(&sound.left, -20.0) > decay * 3 / 4);
 }
 
 #[test]

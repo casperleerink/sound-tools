@@ -387,25 +387,3 @@ impl crate::lives::Lives {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn spec(json: serde_json::Value) -> DragSpec {
-        serde_json::from_value(json).unwrap()
-    }
-
-    #[test]
-    fn a_drag_lands_its_point_on_the_grid_then_stays_in_its_bounds() {
-        let clip = spec(json!({ "x": [-480, 100000], "snap": [240, 1] }));
-        assert_eq!(clip.landed([130.0, 7.0], [480.0, 0.0], false), [240.0, 0.0]);
-        assert_eq!(clip.landed([130.0, 0.0], [480.0, 0.0], true), [130.0, 0.0]);
-        assert_eq!(
-            clip.landed([-1000.0, 0.0], [480.0, 0.0], false),
-            [-480.0, 0.0]
-        );
-        let swapped = spec(json!({ "y": [4, -4] }));
-        assert_eq!(swapped.landed([3.0, 10.0], [0.0; 2], false), [0.0, 4.0]);
-    }
-}

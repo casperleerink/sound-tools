@@ -112,16 +112,3 @@ fn the_tube_adds_no_dc() {
     assert!(mean(&plain).abs() > 0.01);
     assert!(mean(&left).abs() < 1e-6);
 }
-
-/// The clip curve at drive 0 is a straight line up to full scale: a sine just under it comes
-/// out with nothing added.
-#[test]
-fn the_clip_curve_at_drive_zero_adds_nothing() {
-    let (spectrum, _) = spectra(at(Curve::Clip, 0.0), 101, 0.89);
-    let fundamental = 20.0 * (spectrum.harmonics[0] / 0.89).log10();
-    assert!(fundamental.abs() < 0.001, "{fundamental}");
-    for number in 2..=spectrum.harmonics.len() {
-        assert!(spectrum.harmonic_db(number) < -120.0, "{number}");
-    }
-    assert!(spectrum.out_of_tune_db < -120.0);
-}

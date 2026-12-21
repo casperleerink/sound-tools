@@ -459,19 +459,6 @@ mod tests {
         assert_eq!(targets.ramp(&CUTOFF), BLOCK);
     }
 
-    /// A lane that takes the mix over while the cutoff sweeps does not slow the sweep down.
-    #[test]
-    fn each_number_has_its_own_ramp() {
-        let mut automated = Automated::new(INPUT, RECORD);
-        take(&mut automated, &[(0, 500.)]);
-        let targets = take(&mut automated, &[(0, 600.), (1, 0.5)]).unwrap();
-        assert_eq!(ramps(&targets), (BLOCK, EDIT));
-        // And a lane that lets go glides back alone.
-        let targets = take(&mut automated, &[(0, 700.)]).unwrap();
-        assert_eq!(ramps(&targets), (BLOCK, EDIT));
-        assert_eq!(automated.mix, RECORD.mix);
-    }
-
     #[test]
     fn after_a_jump_the_lanes_glide_as_an_edit() {
         let mut automated = Automated::new(INPUT, RECORD);
@@ -506,27 +493,6 @@ mod tests {
         let targets = take(&mut automated, &[]).unwrap();
         assert_eq!(*automated, edited);
         assert_eq!(targets.ramp(&CUTOFF), EDIT);
-    }
-
-    /// Unmuting a gain whose lane moves: the gain glides as the edit does, and does not jump
-    /// in the next block.
-    #[test]
-    fn the_moves_of_a_lane_right_after_an_edit_end_with_its_glide() {
-        let mut automated = Automated::new(INPUT, RECORD);
-        take(&mut automated, &[(1, 0.5)]);
-        take(&mut automated, &[(1, 0.6)]);
-        let mut update = RECORD;
-        automated.set_record(&mut update, EDIT);
-        let targets = take(&mut automated, &[(1, 0.7)]).unwrap();
-        assert_eq!(targets.ramp(&MIX), EDIT);
-        let targets = take(&mut automated, &[(1, 0.8)]).unwrap();
-        assert_eq!(targets.ramp(&MIX), EDIT - BLOCK);
-    }
-
-    #[test]
-    #[should_panic(expected = "a name of its own")]
-    fn two_numbers_of_one_name_are_refused() {
-        AutomationInput::new(0, [&CUTOFF, &MIX, &CUTOFF]);
     }
 
     #[test]

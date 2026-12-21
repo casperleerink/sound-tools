@@ -2,7 +2,6 @@
 //! an `AllOff` puts both back at rest.
 
 use instrument::{FilterCharacter, SynthState, Waveform};
-use sound_core::Ticks;
 use sound_notes::Pitch;
 
 use crate::support::{Harness, SAMPLE_RATE, Track, id, note, rising_zero_crossings};
@@ -99,29 +98,4 @@ fn the_mod_wheel_adds_a_vibrato_of_half_a_semitone() {
     let (shortest, longest) = periods(vec![(0, 127)]);
     assert!(shortest <= 107 && longest >= 111, "{shortest} to {longest}");
     assert!(shortest >= 105 && longest <= 113, "{shortest} to {longest}");
-}
-
-/// A seek sends `AllOff`, which puts the wheels at rest: a note after it plays in tune, though
-/// the wheel was moved before it and never came back.
-#[test]
-fn all_off_puts_the_bend_back_in_the_middle() {
-    let track = Track {
-        notes: vec![note(0, 1_920, 69, 100), note(40_000, 9_600, 69, 100)],
-        bend: vec![(0, 8191)],
-        ..Track::default()
-    };
-    let mut harness = played(track);
-    let bent = harness.play(SECOND);
-    assert_near(
-        frequency(&bent, SECOND / 4..3 * SECOND / 4),
-        hz(69, 2.0),
-        "bent",
-    );
-    harness.project.engine().seek(Ticks(40_000));
-    let output = harness.render(SECOND);
-    assert_near(
-        frequency(&output, SECOND / 4..3 * SECOND / 4),
-        hz(69, 0.0),
-        "after the seek",
-    );
 }

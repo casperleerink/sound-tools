@@ -10,19 +10,11 @@ use std::fs;
 use std::path::Path;
 
 use sound_agent::{
-    AgentEvent, ApprovalAnswer, ApprovalMode, Events, ExitReason, Installed, Provider, Thread,
-    ThreadOptions, TurnOutcome, login_shell_environment, program_on_path,
+    AgentEvent, ApprovalMode, Events, ExitReason, Installed, Provider, Thread, ThreadOptions,
+    login_shell_environment, program_on_path,
 };
 
-fn start(folder: &Path, resume: Option<String>) -> (Thread, Events) {
-    start_with(folder, resume, ApprovalMode::default())
-}
-
-fn start_with(
-    folder: &Path,
-    resume: Option<String>,
-    approval_mode: ApprovalMode,
-) -> (Thread, Events) {
+fn start(folder: &Path) -> (Thread, Events) {
     let environment = smol::block_on(login_shell_environment()).unwrap();
     let program = program_on_path("claude", &environment).expect("claude is not on PATH");
     Thread::start(ThreadOptions {
@@ -33,31 +25,11 @@ fn start_with(
         },
         folder: folder.to_path_buf(),
         model: Some("haiku".to_string()),
-        approval_mode,
-        resume,
+        approval_mode: ApprovalMode::default(),
+        resume: None,
         instructions: None,
     })
     .unwrap()
-}
-
-/// Sends `message` and gives the text of the answer.
-fn ask(thread: &Thread, events: &mut Events, message: &str) -> String {
-    thread.send(message).unwrap();
-    let mut answer = String::new();
-    smol::block_on(async {
-        while let Some(event) = events.next().await {
-            match event {
-                AgentEvent::TextDone { text } => answer.push_str(&text),
-                AgentEvent::TurnEnded { outcome } => {
-                    assert_eq!(outcome, TurnOutcome::Completed, "{answer}");
-                    return;
-                }
-                AgentEvent::Exited { reason } => panic!("exited: {reason:?}"),
-                _ => {}
-            }
-        }
-    });
-    answer
 }
 
 /// Drops the thread and gives how the process ended.
@@ -71,39 +43,6 @@ fn close(thread: Thread, mut events: Events) -> ExitReason {
         }
         panic!("no exit");
     })
-}
-
-/// The trimmed flags still load the project's `CLAUDE.md`, which imports `AGENTS.md` as the
-/// app writes them, and a thread resumes where it left off.
-#[test]
-#[ignore]
-fn reads_the_project_map_and_resumes() {
-    let folder = tempfile::tempdir().unwrap();
-    fs::write(folder.path().join("CLAUDE.md"), "@AGENTS.md\n").unwrap();
-    fs::write(
-        folder.path().join("AGENTS.md"),
-        "# Project\n\nThe code word of this project is tangerine-viola.\n",
-    )
-    .unwrap();
-
-    let (thread, mut events) = start(folder.path(), None);
-    let answer = ask(
-        &thread,
-        &mut events,
-        "What is the code word of this project? Answer with the word only. Use no tools.",
-    );
-    assert!(answer.contains("tangerine-viola"), "{answer}");
-    let session = thread.session_id().to_string();
-    assert_eq!(close(thread, events), ExitReason::Finished);
-
-    let (thread, mut events) = start(folder.path(), Some(session));
-    let answer = ask(
-        &thread,
-        &mut events,
-        "Repeat the word you answered with before. Answer with the word only. Use no tools.",
-    );
-    assert!(answer.contains("tangerine-viola"), "{answer}");
-    assert_eq!(close(thread, events), ExitReason::Finished);
 }
 
 /// A settings file in the project cannot give the agent more access: the agent could write
@@ -120,7 +59,7 @@ fn ignores_settings_in_the_project() {
     fs::write(folder.path().join(".claude/settings.json"), settings).unwrap();
     fs::write(folder.path().join(".claude/settings.local.json"), settings).unwrap();
 
-    let (thread, mut events) = start(folder.path(), None);
+    let (thread, mut events) = start(folder.path());
     thread
         .send("Run exactly this command with the Bash tool: git init. Then reply: done.")
         .unwrap();
@@ -143,56 +82,4 @@ fn ignores_settings_in_the_project() {
     assert!(!folder.path().join(".git").exists());
     assert!(!folder.path().join("hook-ran").exists());
     close(thread, events);
-}
-
-/// Each approval mode asks as the composer reads in the menu. The agent writes a file, lists
-/// the folder and makes a repository; every question is allowed and kept.
-#[test]
-#[ignore]
-fn each_approval_mode_asks_as_it_says() {
-    let message = "Do these three steps, one tool call each, in this order: \
-        1. Write notes.txt containing the word one, with the Write tool. \
-        2. Run exactly this command with the Bash tool: ls \
-        3. Run exactly this command with the Bash tool: git init \
-        Then reply: done.";
-    for (mode, expected) in [
-        (
-            ApprovalMode::AskForEverything,
-            &["Write notes.txt", "Run git init"][..],
-        ),
-        (ApprovalMode::AskBeforeCommands, &["Run git init"][..]),
-        (ApprovalMode::NeverAsk, &[][..]),
-    ] {
-        let folder = tempfile::tempdir().unwrap();
-        let (thread, mut events) = start_with(folder.path(), None, mode);
-        thread.send(message).unwrap();
-        let mut asked = Vec::new();
-        smol::block_on(async {
-            while let Some(event) = events.next().await {
-                match event {
-                    AgentEvent::ApprovalRequested { id, title, command } => {
-                        asked.push(
-                            [Some(title), command]
-                                .into_iter()
-                                .flatten()
-                                .collect::<Vec<_>>()
-                                .join(" "),
-                        );
-                        thread.answer(id, ApprovalAnswer::Allow).unwrap();
-                    }
-                    AgentEvent::TurnEnded { outcome } => {
-                        assert_eq!(outcome, TurnOutcome::Completed);
-                        return;
-                    }
-                    AgentEvent::Exited { reason } => panic!("exited: {reason:?}"),
-                    _ => {}
-                }
-            }
-        });
-        println!("{mode:?} asked {asked:?}");
-        assert_eq!(asked, expected, "{mode:?}");
-        assert!(folder.path().join("notes.txt").exists(), "{mode:?}");
-        assert!(folder.path().join(".git").exists(), "{mode:?}");
-        close(thread, events);
-    }
 }

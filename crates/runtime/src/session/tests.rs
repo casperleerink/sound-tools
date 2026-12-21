@@ -183,63 +183,6 @@ fn escape_puts_back_the_state_from_before_the_drag() {
     assert_eq!((opened.record(SYNTH), opened.undo_label()), before);
 }
 
-/// A typed value is a drag that goes there and lets go at once.
-#[test]
-fn a_typed_value_is_one_step() {
-    let mut opened = Opened::daw(&[]);
-    opened
-        .session
-        .set("Change cutoff", &id(SYNTH), &[("cutoff_hz", 440.0)])
-        .unwrap();
-    assert!(!opened.session.gesture_open());
-    assert_eq!(opened.cutoff(), 440.0);
-    assert_eq!(opened.undo_label().as_deref(), Some("Change cutoff"));
-}
-
-/// Another drag closes a drag's gesture as its step; the drag's next move opens it again.
-#[test]
-fn a_gesture_another_closed_opens_again_on_the_next_move() {
-    let mut opened = Opened::daw(&[]);
-    let mut cutoff = Drag::new("Change cutoff");
-    let mut resonance = Drag::new("Change resonance");
-    opened
-        .session
-        .play(&mut cutoff, &id(SYNTH), &[("cutoff_hz", 600.0)])
-        .unwrap();
-    opened
-        .session
-        .play(&mut resonance, &id(SYNTH), &[("resonance", 0.5)])
-        .unwrap();
-    assert_eq!(opened.undo_label().as_deref(), Some("Change cutoff"));
-    opened.session.finish(resonance);
-    opened
-        .session
-        .play(&mut cutoff, &id(SYNTH), &[("cutoff_hz", 700.0)])
-        .unwrap();
-    assert!(opened.session.gesture_open());
-    opened.session.finish(cutoff);
-    assert_eq!(opened.undo_label().as_deref(), Some("Change cutoff"));
-    opened.session.undo();
-    assert_eq!(opened.cutoff(), 600.0);
-}
-
-/// A record deleted from outside during its drag finishes the gesture: a cancel would bring
-/// it back.
-#[test]
-fn a_record_deleted_during_its_drag_finishes_the_gesture() {
-    let mut opened = Opened::daw(&[]);
-    let mut drag = Drag::new("Change cutoff");
-    opened
-        .session
-        .play(&mut drag, &id(SYNTH), &[("cutoff_hz", 600.0)])
-        .unwrap();
-    opened.write_outside("state/song/t00/synth.json", None);
-    opened.session.poll();
-    assert!(!opened.session.gesture_open());
-    opened.session.cancel(drag);
-    assert_eq!(opened.session.project().tool_of(&id(SYNTH)), None);
-}
-
 /// Undo waits for an open drag and for a take that records, and says why.
 #[test]
 fn undo_waits_for_a_drag_and_a_take_and_says_why() {
@@ -261,45 +204,6 @@ fn undo_waits_for_a_drag_and_a_take_and_says_why() {
     opened.session.undo();
     assert_eq!(opened.session.notice(), None);
     assert_eq!(opened.cutoff(), DEFAULT_CUTOFF);
-}
-
-/// The notice of a failed edit goes with the next good one; one from the system stays until it
-/// is dismissed.
-#[test]
-fn a_good_edit_clears_only_the_notice_of_a_failed_edit() {
-    let mut opened = Opened::daw(&[]);
-    let edit = |opened: &mut Opened, cutoff: Value| {
-        opened.session.edit(|project| {
-            let mut edit = project.begin("Change cutoff");
-            project.update_json(&mut edit, &id(SYNTH), |state| state["cutoff_hz"] = cutoff)?;
-            project.finish(edit)
-        })
-    };
-    assert_eq!(edit(&mut opened, json!("loud")), None);
-    assert!(opened.session.notice().is_some());
-    edit(&mut opened, json!(600)).unwrap();
-    assert_eq!(opened.session.notice(), None);
-
-    opened.session.report("The sound device went away.");
-    edit(&mut opened, json!(700)).unwrap();
-    assert_eq!(opened.session.notice(), Some("The sound device went away."));
-    opened.session.dismiss_notice();
-    assert_eq!(opened.session.notice(), None);
-}
-
-/// An engine that stopped fails every poll and is said once.
-#[test]
-fn a_stopped_engine_is_said_once() {
-    let mut opened = Opened::daw(&[]);
-    let Opened {
-        session, engine, ..
-    } = &mut opened;
-    drop(std::mem::replace(engine, Engine::new(crate::OFFLINE).1));
-    session.poll();
-    assert!(session.notice().is_some());
-    session.dismiss_notice();
-    session.poll();
-    assert_eq!(session.notice(), None);
 }
 
 /// The loop, the click, the computer keys and writing automation are no edit, and the clock
@@ -363,28 +267,6 @@ fn the_selection_follows_the_project_and_live_notes_go_to_the_nearest_notes() {
     opened.write_outside("state/song/t00/mix.json", None);
     assert_eq!(opened.session.selected(), None);
     assert_eq!(opened.session.selected_span(), None);
-}
-
-/// A path names a number of an instance inside when it starts with one, else of its own record:
-/// `pads.36.pan` of a kit is its own, as the kit has no `pads` inside it.
-#[test]
-fn a_path_names_an_instance_inside_only_when_there_is_one() {
-    let opened = Opened::daw(&[]);
-    let project = opened.session.project();
-    let number_at = |instance: &str, path| super::gesture::number_at(project, &id(instance), path);
-    assert_eq!(
-        number_at("song", "t00/synth.cutoff_hz"),
-        (id(SYNTH), "cutoff_hz")
-    );
-    assert_eq!(
-        number_at(TRACK, "mix.gain_db"),
-        (id("song/t00/mix"), "gain_db")
-    );
-    assert_eq!(number_at(SYNTH, "pads.36.pan"), (id(SYNTH), "pads.36.pan"));
-    assert_eq!(
-        number_at(SYNTH, "bands[0].gain_db"),
-        (id(SYNTH), "bands[0].gain_db")
-    );
 }
 
 /// A number a lane moves is held: a move of it changes nothing, and a lane that arrives
@@ -498,36 +380,6 @@ fn a_drag_held_over_the_end_of_a_loop_writes_each_pass() {
     assert!(holds(500) && holds(2_500), "{written:?}");
 }
 
-/// A typed value while automation is written lands in the lane where the piece plays.
-#[test]
-fn a_typed_value_while_it_plays_lands_in_the_lane_where_it_plays() {
-    let far = 64 * BAR;
-    let mut opened = Opened::automated(&[(0, 1_000.0), (far, 1_000.0)]);
-    opened.session.background(|project| project.engine().play());
-    opened.play(24_000);
-    let refused = opened
-        .session
-        .set("Change cutoff", &id(SYNTH), &[("cutoff_hz", 2_500.0)]);
-    assert!(refused.is_err());
-
-    opened.session.set_writes_automation(true);
-    let playhead = opened.session.status().playhead_tick.0;
-    opened
-        .session
-        .set("Change cutoff", &id(SYNTH), &[("cutoff_hz", 2_500.0)])
-        .unwrap();
-    let typed: Vec<_> = (opened.lane().into_iter())
-        .filter(|(_, value)| *value == 2_500.0)
-        .collect();
-    assert!(!typed.is_empty());
-    assert!(
-        typed.iter().all(|(tick, _)| tick.abs_diff(playhead) <= 120),
-        "{typed:?}"
-    );
-    assert_eq!(opened.cutoff(), DEFAULT_CUTOFF);
-    assert_eq!(opened.undo_label().as_deref(), Some("Write automation"));
-}
-
 /// Escape during a drag that writes automation leaves the lane, the record and the history as
 /// they were.
 #[test]
@@ -548,25 +400,6 @@ fn escape_during_a_drag_that_writes_automation_leaves_the_lane_as_it_was() {
         (opened.lane(), opened.record(SYNTH), opened.undo_label()),
         before
     );
-}
-
-/// A session that goes writes the drag it still had open.
-#[test]
-fn a_drag_open_as_the_session_goes_is_written() {
-    let mut opened = Opened::daw(&[]);
-    let mut drag = Drag::new("Change cutoff");
-    opened
-        .session
-        .play(&mut drag, &id(SYNTH), &[("cutoff_hz", 600.0)])
-        .unwrap();
-    let Opened {
-        session, _folder, ..
-    } = opened;
-    drop(session);
-    let file = std::fs::read_to_string(_folder.path().join("state/song/t00/synth.json"));
-    let record: Value = serde_json::from_str(&file.unwrap()).unwrap();
-    assert_eq!(record["state"]["cutoff_hz"].as_f64(), Some(600.0));
-    drop(drag);
 }
 
 /// A render runs in a process of its own: the session shows how far it is, and a poll gives

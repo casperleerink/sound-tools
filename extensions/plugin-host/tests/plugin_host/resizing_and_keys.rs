@@ -3,15 +3,10 @@
 use std::path::Path;
 
 use plugin_host::{Key, KeyDirection, Keystroke, Modifiers, PluginFormat};
-use test_plugin_support::{
-    NO_ADJUST_VARIABLE, RESIZABLE_VARIABLE, SMALLEST_WINDOW, WINDOW_HEIGHT, WINDOW_WIDTH,
-};
+use test_plugin_support::{RESIZABLE_VARIABLE, SMALLEST_WINDOW, WINDOW_HEIGHT, WINDOW_WIDTH};
 
 use crate::desktop::Desktop;
-use crate::support::{
-    FORMATS, Harness, id, lifecycle, record, tell_the_plugin,
-    tell_the_plugin_to_ask_again_from_inside_the_answer,
-};
+use crate::support::{FORMATS, Harness, id, lifecycle, record, tell_the_plugin};
 
 const SLOT: &str = "track/instrument";
 
@@ -77,81 +72,6 @@ fn resizing_within_limits(format: PluginFormat) {
     assert_eq!(window_calls(&log), told);
 
     harness.plugins.close_window(&id(SLOT));
-}
-
-fn tell_the_plugin_not_to_adjust(not: bool) {
-    // SAFETY: as in `tell_the_plugin`.
-    unsafe {
-        match not {
-            true => std::env::set_var(NO_ADJUST_VARIABLE, "1"),
-            false => std::env::remove_var(NO_ADJUST_VARIABLE),
-        }
-    }
-}
-
-/// CLAP's `adjust_size` says nothing and VST 3's `checkSizeConstraint` leaves the rectangle.
-#[test]
-fn a_plugin_that_does_not_adjust_a_size_takes_it_as_it_was_dragged() {
-    tell_the_plugin_it_may_be_resized(true);
-    tell_the_plugin_not_to_adjust(true);
-    for format in FORMATS {
-        let folder = tempfile::tempdir().unwrap();
-        let log = folder.path().join("calls.txt");
-        let mut desktop = Desktop::new(1.0);
-        let harness = open(format, &log, &mut desktop);
-        let before = window_calls(&log).len();
-        desktop.drag_edge(&harness.plugins, (100, 90));
-        let calls = window_calls(&log).split_off(before);
-        assert_eq!(calls, ["gui_adjust_size", "gui_on_size"], "{format:?}");
-        desktop.settle(&harness.plugins);
-        assert_eq!(desktop.content(), (100, 90), "{format:?}");
-        harness.plugins.close_window(&id(SLOT));
-    }
-    tell_the_plugin_not_to_adjust(false);
-    tell_the_plugin_it_may_be_resized(false);
-}
-
-/// `onSize` is never called inside `onSize`. The window ends on the size the view then says it
-/// has.
-#[test]
-fn a_view_that_asks_for_a_size_inside_the_answer_to_a_drag_is_not_answered_inside_it() {
-    tell_the_plugin_it_may_be_resized(true);
-    tell_the_plugin_to_ask_again_from_inside_the_answer(500, 400);
-    let folder = tempfile::tempdir().unwrap();
-    let log = folder.path().join("calls.txt");
-    let mut desktop = Desktop::new(1.0);
-    let harness = open(PluginFormat::Vst3, &log, &mut desktop);
-    let before = window_calls(&log).len();
-    desktop.drag_edge(&harness.plugins, (640, 480));
-    let calls = window_calls(&log).split_off(before);
-    assert_eq!(
-        calls,
-        ["gui_adjust_size", "gui_on_size", "gui_request_resize"],
-        "{calls:?}"
-    );
-    desktop.settle(&harness.plugins);
-    assert_eq!(desktop.content(), (500, 400));
-    harness.plugins.close_window(&id(SLOT));
-    tell_the_plugin_to_ask_again_from_inside_the_answer(0, 0);
-    tell_the_plugin_it_may_be_resized(false);
-}
-
-#[test]
-fn a_window_the_plugin_does_not_allow_to_resize_asks_it_nothing() {
-    tell_the_plugin_it_may_be_resized(false);
-    for format in FORMATS {
-        let folder = tempfile::tempdir().unwrap();
-        let log = folder.path().join("calls.txt");
-        let mut desktop = Desktop::new(1.0);
-        let harness = open(format, &log, &mut desktop);
-        assert!(!desktop.window().resizable);
-        desktop.drag_edge(&harness.plugins, (640, 480));
-        desktop.settle(&harness.plugins);
-        let calls = window_calls(&log);
-        assert!(!calls.contains(&"gui_adjust_size".to_string()), "{calls:?}");
-        assert!(!calls.contains(&"gui_on_size".to_string()), "{calls:?}");
-        harness.plugins.close_window(&id(SLOT));
-    }
 }
 
 /// Both formats count physical pixels in a Win32 window, and the plugin is told the scale

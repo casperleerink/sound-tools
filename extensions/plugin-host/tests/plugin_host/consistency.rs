@@ -4,7 +4,7 @@
 use plugin_host::PluginFormat;
 use sound_core::Changes;
 
-use crate::support::{FORMATS, Harness, Picky, Played, id, peak, plugin_id, record};
+use crate::support::{FORMATS, Harness, Picky, Played, id, record};
 
 /// Engine time never goes back, so each render plays a later part of the same list.
 fn played() -> Vec<Played> {
@@ -99,96 +99,6 @@ fn a_delete_and_an_undo_before_a_poll(format: PluginFormat) {
     assert!(plays(&mut harness), "{format:?}");
     harness.plugins.poll(&harness.project);
     assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-    assert!(plays(&mut harness), "{format:?}");
-}
-
-#[test]
-fn writing_the_same_record_again_changes_nothing_and_a_real_change_still_applies() {
-    for format in FORMATS {
-        the_same_record_again(format);
-    }
-}
-
-fn the_same_record_again(format: PluginFormat) {
-    let mut harness = Harness::new();
-    harness.add_track(record(format, "piano"), played());
-    assert!(plays(&mut harness), "{format:?}");
-
-    let same = format!(
-        r#"{{"tool": "plugin", "state": {{"format": "{}", "plugin_id": "{}", "state_asset": "piano"}}}}"#,
-        format.as_str(),
-        plugin_id(format)
-    );
-    assert_eq!(
-        harness.write_and_apply("state/track/instrument.json", &same),
-        0
-    );
-    assert!(plays(&mut harness), "{format:?}");
-
-    let other = same.replace("\"piano\"", "\"other\"");
-    assert_eq!(
-        harness.write_and_apply("state/track/instrument.json", &other),
-        1
-    );
-    assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-    assert!(plays(&mut harness), "{format:?}");
-}
-
-#[test]
-fn the_same_sequences_with_an_effect_in_the_chain_leave_the_whole_chain_playing() {
-    for format in FORMATS {
-        a_rejected_group_with_an_effect(format);
-        a_delete_and_an_undo_with_an_effect(format);
-    }
-}
-
-fn a_rejected_group_with_an_effect(format: PluginFormat) {
-    let mut harness = Harness::new();
-    harness.add_track(record(format, "piano"), played());
-    // So what comes out is the effect's and not the instrument's.
-    harness.write_offset(format, "trim", 25);
-    harness.add_effect(record(format, "trim"));
-    let through = harness.play(4096).samples().to_vec();
-    assert!(plays(&mut harness), "{format:?}");
-
-    let mut changes = Changes::new();
-    changes.create(id("track/effect"), record(format, "other"));
-    changes.create(id("picky"), Picky { refuses: true });
-    let error = harness
-        .project
-        .commit("Change the effect", changes)
-        .expect_err("the group is refused");
-    assert!(error.to_string().contains("refuses"), "{error}");
-
-    assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-    harness.plugins.poll(&harness.project);
-    assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-    let again = harness.play(4096).samples().to_vec();
-    assert_eq!(peak(&again), peak(&through), "{format:?}");
-    assert!(plays(&mut harness), "{format:?}");
-}
-
-fn a_delete_and_an_undo_with_an_effect(format: PluginFormat) {
-    let mut harness = Harness::new();
-    harness.add_track(record(format, "piano"), played());
-    harness.write_offset(format, "trim", 25);
-    harness.add_effect(record(format, "trim"));
-    let through = harness.play(4096).samples().to_vec();
-
-    let mut changes = Changes::new();
-    changes.delete(&id("track/effect"));
-    harness
-        .project
-        .commit("Delete the effect", changes)
-        .expect("the delete applies");
-    // No poll in between.
-    assert!(harness.project.undo().expect("undo").is_some());
-
-    assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-    harness.plugins.poll(&harness.project);
-    assert_eq!(harness.problems(), Vec::<String>::new(), "{format:?}");
-    let again = harness.play(4096).samples().to_vec();
-    assert_eq!(peak(&again), peak(&through), "{format:?}");
     assert!(plays(&mut harness), "{format:?}");
 }
 

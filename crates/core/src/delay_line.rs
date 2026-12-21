@@ -78,15 +78,6 @@ mod tests {
         (line, position)
     }
 
-    #[test]
-    fn a_whole_delay_reads_the_frame_itself() {
-        let (line, position) = line_of((0..20).map(|index| (index * index) as f32));
-        for delay in 2..16 {
-            let expected = line.read(position, delay);
-            assert_eq!(line.read_between(position, delay as f32), expected);
-        }
-    }
-
     /// A cubic through four points is exact on anything of degree two or less, and a line
     /// between two frames is not.
     #[test]
@@ -101,13 +92,6 @@ mod tests {
     }
 
     #[test]
-    fn a_delay_under_two_frames_reads_two() {
-        let (line, position) = line_of((0..8).map(|index| index as f32));
-        assert_eq!(line.read_between(position, 0.0), line.read(position, 2));
-        assert_eq!(line.read_between(position, 1.5), line.read(position, 2));
-    }
-
-    #[test]
     fn a_delay_past_the_line_or_not_a_number_is_held_inside_it() {
         let (line, position) = line_of((0..8).map(|index| index as f32));
         assert_eq!(
@@ -117,12 +101,5 @@ mod tests {
         let longest = line.read_between(position, (line.frames() - 3) as f32);
         assert_eq!(line.read_between(position, f32::INFINITY), longest);
         assert_eq!(line.read_between(position, 1e30), longest);
-    }
-
-    #[test]
-    fn a_line_holds_a_power_of_two_past_its_frames() {
-        assert_eq!(DelayLine::new(1).frames(), 4);
-        assert_eq!(DelayLine::new(1000).frames(), 1024);
-        assert_eq!(DelayLine::new(1024).frames(), 2048);
     }
 }

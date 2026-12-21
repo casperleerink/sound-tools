@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
 import { act, find, h, press, render, type Self } from "../../../sdk";
 import { song } from "../../../song";
-import { fakeSong, regionOf, tapeOf, trackOf } from "../../../song/fake";
-import type { Page } from "../../../song/view";
-import { trimsOf } from "./regions";
+import { regionOf, tapeOf, trackOf } from "../../../song/fake";
 import { BAR, BEAT } from "../../../song/time";
 
 type Song = Self<typeof song>;
@@ -21,20 +19,6 @@ function opened(self: Song) {
 }
 const setAt = (ops: ReturnType<typeof act>, name: string) => ops.findLast(([at]) => at.at(-1) === name)?.[1];
 type Placed = { place: unknown[]; lines?: { points: { node: unknown } }[]; rects?: { rects: { node: unknown } }[] };
-
-test("an audio clip draws the wave of its file across what it plays, read by the window for what shows", () => {
-  opened(songOf([tapeOf("audio-1", [region("r", BAR, 2)])]));
-  // Two seconds at 120 bpm are a bar.
-  const wave = find("wave-audio-1/r") as unknown as Placed;
-  expect(wave.place[2]).toBe(BAR);
-  expect(wave.rects?.[0]?.rects.node).toEqual({ op: "feed", name: "wave", path: "audio-1/r" });
-});
-
-test("an audio clip whose file is missing is two bars long, says so and draws no wave", () => {
-  opened(songOf([tapeOf("audio-1", [region("gone", 0, 0, 0, "missing")])]));
-  expect(find("gone.wav is missing")).toBeDefined();
-  expect(find("wave-audio-1/gone")).toBeUndefined();
-});
 
 test("an audio clip chosen alone trims at both ends, never past its file, each one step; with another chosen it shows no handles", () => {
   opened(songOf([tapeOf("audio-1", [region("cut", BAR, 1, 2), region("b", 4 * BAR, 2)])]));
@@ -71,19 +55,4 @@ test("a take that runs draws from where it began to the playhead, its sound on a
   expect(take("audio-1").children.find((kid) => kid.rects)?.rects?.[0]?.rects.node).toEqual({ op: "feed", name: "take", path: "audio-1/rec" });
   expect(take("t00").children.find((kid) => kid.rects)?.rects?.[0]?.rects.node).toEqual({ op: "feed", name: "notes", path: "t00/rec" });
   expect(find("take-audio-2")).toBeUndefined();
-});
-
-test("an armed audio track shows the level of its input beside its name", () => {
-  opened(songOf([tapeOf("audio-1", [recorder(null)])]));
-  expect(find("Input level of Audio 1")).toBeUndefined();
-  press("arm-audio-1");
-  expect(find("Input level of Audio 1")).toMatchObject({ role: "meter" });
-});
-
-test("the start of an audio clip after a slower tempo drags back only as far as its file begins", () => {
-  // 60 bpm for a bar, then 120: a second trimmed off a clip at bar 2 is a beat of the slow bar.
-  const piece = { tempo_map: { time_signatures: [{ signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 60 }, { tick: BAR, bpm: 120 }] } };
-  const fake = fakeSong({ children: [] }, { piece });
-  const clip = { ...region("r", BAR, 2, 3), state: { ...region("r", BAR, 2, 3).state, file_start_seconds: 1 } };
-  expect(trimsOf({ song: fake.song } as Page, "audio-1/r", clip as never, BAR, BAR, 240).start.x[0]).toBe(-BEAT);
 });

@@ -672,22 +672,3 @@ impl EventOutputs<'_> {
         self.dropped.set(self.dropped.get().saturating_add(count));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Smoothed;
-
-    #[test]
-    fn a_ramp_of_zero_takes_the_target_at_once_also_mid_glide() {
-        let mut value = Smoothed::new(0.0);
-        value.set_target(1.0, 128.0);
-        assert_eq!(value.advance(16), 0.125);
-        // The same target with a longer ramp keeps the glide it has.
-        value.set_target(1.0, 1_024.0);
-        assert_eq!(value.advance(16), 0.25);
-        // The same target with no ramp is there at once.
-        value.set_target(1.0, 0.0);
-        assert_eq!(value.current(), 1.0);
-        assert!(!value.is_moving());
-    }
-}

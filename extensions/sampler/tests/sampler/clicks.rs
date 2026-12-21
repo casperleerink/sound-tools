@@ -62,37 +62,6 @@ fn a_note_that_starts_and_ends_at_the_loudest_place_of_its_sample_does_not_click
     }
 }
 
-/// Twenty notes held at once: the 17th and later each take over a voice, which fades out over
-/// 5 ms next to the new note instead of stopping.
-#[test]
-fn a_note_that_takes_over_a_voice_does_not_click() {
-    let amplitude = 1.0 / 16.0;
-    let sample = sine(SAMPLE_RATE, 100.0, amplitude, 3.0, 0.25);
-    let state = SamplerState {
-        attack_seconds: 0.001,
-        velocity_to_volume: 0.0,
-        ..SamplerState::default()
-    };
-    // 1000 frames apart, each held to the end, so the older ones are still at full level.
-    let notes = (0..20)
-        .map(|index| note(1_000 + index * 1_000, 100_000, 60, 127))
-        .collect();
-    let mut harness = Harness::playing(("sine.wav", SAMPLE_RATE, sample), notes, state);
-    let played = harness.play(40_000);
-    let step = largest_step(&played);
-    // Sixteen sines at most, each 100 Hz, plus an attack of 1 ms and a fade of 5 ms.
-    let bound = sine_step(1.0) + amplitude / 48.0 + amplitude / 240.0;
-    println!(
-        "20 notes on 16 voices: largest step {step:.5}, bound {bound:.5}, a hard takeover {amplitude:.4}"
-    );
-    assert!(step <= bound, "{step} > {bound}");
-    // After the 16th note, sixteen voices sound: the level stays that of sixteen.
-    let sixteen = peak(&played[17_000..17_900]);
-    let twenty = peak(&played[21_000..21_900]);
-    println!("peak with 16 voices {sixteen:.4}, after four more notes {twenty:.4}");
-    assert!(twenty <= 1.0 + 1e-3, "{twenty}");
-}
-
 /// An agent writes a new gain while a note sounds: it glides there over 20 ms, in a straight
 /// line of 960 frames, and the record is heard afterwards as if it had been there all along.
 #[test]

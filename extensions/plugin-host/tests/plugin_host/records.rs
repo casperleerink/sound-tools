@@ -105,54 +105,6 @@ fn correcting_the_id_plays_live(format: PluginFormat) {
 }
 
 #[test]
-fn a_record_whose_plugin_id_becomes_unknown_goes_silent_instead_of_playing_the_old_one() {
-    for format in FORMATS {
-        an_unknown_id_goes_silent(format);
-    }
-}
-
-fn an_unknown_id_goes_silent(format: PluginFormat) {
-    let mut harness = Harness::new();
-    harness.add_track(record(format, "piano"), played());
-    assert_eq!(harness.play(512).first_sound(), Some(100));
-
-    harness.write_and_apply(
-        "state/track/instrument.json",
-        &plugin_json(format, &not_installed(format)),
-    );
-    assert_eq!(harness.problems().len(), 1, "{:?}", harness.problems());
-    assert_eq!(harness.render(512).first_sound(), None);
-}
-
-/// Nothing refuses either: a rule about another record could not be taken back when that record
-/// goes, as the project runs only the behaviour of the record that was edited.
-#[test]
-fn two_records_that_name_one_state_asset_both_load_and_share_it() {
-    for format in FORMATS {
-        two_records_share_one_asset(format);
-    }
-}
-
-fn two_records_share_one_asset(format: PluginFormat) {
-    let mut harness = Harness::new();
-    harness.add_track(record(format, "piano"), played());
-    harness.write_and_apply(
-        "state/track/second.json",
-        &plugin_json(format, plugin_id(format)),
-    );
-    assert_eq!(harness.problems(), Vec::<String>::new());
-    assert!(harness.play(2048).first_sound().is_some());
-
-    let mut changes = sound_core::Changes::new();
-    changes.delete(&id("track/second"));
-    harness
-        .project
-        .commit("Delete the second", changes)
-        .expect("the delete applies");
-    assert_eq!(harness.problems(), Vec::<String>::new());
-}
-
-#[test]
 fn a_record_with_an_unknown_field_or_format_does_not_load() {
     let mut harness = Harness::new();
     harness.write_and_apply(

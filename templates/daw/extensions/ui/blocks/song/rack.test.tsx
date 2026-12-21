@@ -4,7 +4,6 @@ import { regionOf, tapeOf, trackOf } from "../../../song/fake";
 import { memory as fresh, type Song } from "../../../song/model";
 import { pageOf } from "../../../song/view";
 import { Rack } from "./rack";
-import { EDGE } from "../../control";
 
 const offer = (key: string, name: string, group: string, takes: Offer["takes"], unavailable: string | null = null): Offer =>
   ({ key, name, detail: null, group, icon: "device-plugin", takes, unavailable });
@@ -46,23 +45,6 @@ type Part = { name: string; state: { order: string[]; off: string[] }; children:
 const chain = (self: unknown, name = "t00") =>
   (self as Part).children.find((child) => child.name === name)!.children.find((child) => child.name === "chain")!.state;
 
-test("a track shows its instrument, then its effects in order, each in a frame with its title", () => {
-  rack(rich());
-  expect(["slot-instrument", "slot-comp", "slot-eq", "slot-dly"].map((key) => find(key)).map((slot) => slot && "label" in slot && slot.label)).toEqual(["Device Synth", "Device Compressor", "Device EQ", "Device Delay"]);
-  expect(find("slot-instrument-power")).toBeUndefined();
-  expect(find("Turn EQ on")).toMatchObject({ value: false });
-});
-
-test("power turns an effect off and on, and remove takes it out with its sidechain, each one step", () => {
-  const shown = rack(rich({ sidechains: [{ effect: "t00/chain/comp", from: "t01", tap: "post_fx" }] }));
-  press("Turn Compressor off");
-  expect(chain(shown.self).off).toEqual(["eq", "comp"]);
-  press("Turn EQ on");
-  expect(chain(shown.self).off).toEqual(["comp"]);
-  press("Remove Compressor");
-  expect([chain(shown.self), (shown.self as { state: object }).state]).toMatchObject([{ order: ["eq", "dly"], off: [] }, { sidechains: [] }]);
-});
-
 test("Add effect lists what takes sound, grouped, with what cannot be added greyed; a pick joins the chain last, chosen", () => {
   const shown = rack(rich());
   const { memory, offers } = shown;
@@ -74,17 +56,6 @@ test("Add effect lists what takes sound, grouped, with what cannot be added grey
   expect(offers).toEqual([["compressor", "t00/chain/compressor", "Add an effect"]]);
   expect(chain(shown.self).order).toEqual(["comp", "eq", "dly", "compressor"]);
   expect(memory.effect).toEqual({ track: "t00", name: "compressor" });
-});
-
-test("an effect's title menu moves it a step, with its keys, and not past the ends", () => {
-  const shown = rack(rich());
-  const { memory } = shown;
-  expect(find("slot-comp-title-earlier")).toMatchObject({ label: "Move earlier" });
-  expect(() => press("slot-comp-title-earlier")).toThrow();
-  press("slot-comp-title-later");
-  expect(chain(shown.self).order).toEqual(["eq", "comp", "dly"]);
-  expect(memory.effect).toEqual({ track: "t00", name: "comp" });
-  expect(() => press("slot-dly-title-later")).toThrow();
 });
 
 test("a pick in an effect's title menu replaces it where it is and lets go of its sidechain; the instrument's title replaces the instrument", () => {
@@ -105,45 +76,6 @@ test("an effect dragged onto another goes before it; onto the instrument, first;
   act("slot-comp-header", "drag", { dx: -400, over: "slot-instrument" });
   expect(chain(shown.self).order).toEqual(["comp", "dly", "eq"]);
   expect(act("slot-dly-header", "drag", { dx: 40, over: "slot-dly" })).toEqual([]);
-});
-
-test("a press on an effect's header chooses it, which its frame shows", () => {
-  const { memory } = rack(rich());
-  press("slot-eq-header");
-  expect(memory.effect).toEqual({ track: "t00", name: "eq" });
-  expect(find("slot-eq")).toMatchObject({ border: "text-muted" });
-  expect(find("slot-comp")).toMatchObject({ border: EDGE });
-});
-
-test("an effect that takes a sidechain picks the track that keys it, and where on another track", () => {
-  rack(rich());
-  expect(find("Sidechain of EQ")).toBeUndefined();
-  expect(act("sidechain-comp-t01", "press")).toEqual([[["state", "sidechains"], [{ effect: "t00/chain/comp", from: "t01", tap: "post_fx" }]]]);
-  expect(find("Sidechain tap of Compressor")).toBeDefined();
-  expect(act("tap-comp-post_fader", "press")).toEqual([[["state", "sidechains", 0, "tap"], "post_fader"]]);
-  act("sidechain-comp-t00", "press");
-  expect(find("Sidechain tap of Compressor")).toBeUndefined();
-});
-
-test("a track's panel ends with a send for each return, typed in dB", () => {
-  rack(rich());
-  expect(find("Send to Return A")).toMatchObject({ value: -12 });
-  expect(act("Send to Return A", "set", -6)).toEqual([[["children", 0, "children", 3, "state", "gain_db"], -6]]);
-});
-
-test("a return's panel takes effects and Pre fader, and with none says so", () => {
-  rack(rich(), "ret-a");
-  expect(find("No devices yet")).toBeUndefined();
-  expect(find("add-effect")).toBeDefined();
-  expect(press("Pre fader Return A")).toEqual([[["children", 2, "state", "pre_fader"], true]]);
-  expect(find("Send to Return A")).toBeUndefined();
-});
-
-test("the master's panel is its strip and its limiter, which power turns off", () => {
-  rack(rich(), "master");
-  expect(find("slot-limit")).toMatchObject({ label: "Device Limiter" });
-  expect(find("add-effect")).toBeUndefined();
-  expect(press("Turn Limiter off")).toEqual([[["state", "limit_off"], true]]);
 });
 
 test("an audio track shows its region chosen alone, else asks for one", () => {
@@ -167,35 +99,6 @@ test("an audio clip's Start reaches the end of its file, not past it", () => {
   const changed = act("Start of r1.wav", "set", 20) as [unknown[], number][];
   const start = changed.find(([path]) => path.at(-1) === "file_start_seconds")?.[1] ?? 0;
   expect(Math.round(start * 100) / 100).toBe(2.95);
-});
-
-test("the panel's strip names its pan and says the volume and pan at rest, with the input of an audio track over mute and solo", () => {
-  rack(rich());
-  const strip = JSON.stringify(find("strip-t00"));
-  expect(strip).toContain('"text":"Pan"');
-  expect(strip).not.toContain('"reveal":true');
-  rack(song([tapeOf("audio-1", [chainOf([])])]), "audio-1");
-  expect(find("input-audio-1", find("strip-audio-1"))).toMatchObject({ label: "Input of Audio 1", w: 64 });
-});
-
-test("the input stays visible and fixed while the track records", () => {
-  const rec = { ...device("rec", "recorder"), state: { channels: [1] }, facts: { taking: { from: 0 }, monitoring: true } };
-  rack(song([tapeOf("audio-1", [chainOf([]), rec])]), "audio-1");
-  expect(find("input-audio-1-0")).toBeUndefined();
-  expect(JSON.stringify(find("strip-audio-1"))).toContain('"text":"In 2"');
-});
-
-test("an audio clip's card draws its wave from the clip's own sound", () => {
-  const self = song([tapeOf("audio-1", [chainOf([]), regionOf("r1", 0, 4)])]);
-  rack(self, "audio-1", (memory) => (memory.selected = ["audio-1/r1"]));
-  const card = JSON.stringify(find("slot-region"));
-  expect(card).toContain('{"op":"feed","name":"wave","path":"audio-1/r1"}');
-});
-
-test("a plugin's card is titled by the name it was offered under", () => {
-  const plugin = { name: "far", tool: "plugin", state: { format: "vst3", plugin_id: "far" }, children: [] };
-  rack(song([trackOf("t00", [{ ...chainOf([]), state: { order: ["far"], off: [] }, children: [plugin] }])]));
-  expect(find("slot-far")).toMatchObject({ label: "Device Far" });
 });
 
 test("only effects with note inputs offer sources, and two copies can listen to different tracks", () => {

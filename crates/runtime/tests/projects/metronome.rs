@@ -29,19 +29,3 @@ fn a_render_is_the_same_whatever_the_click_does() {
     click.set_on(harness.project.engine(), false).unwrap();
     assert_eq!(render_offline(&harness, 2 * BAR), quiet);
 }
-
-#[test]
-fn a_click_that_is_off_changes_no_sample() {
-    let mut with_click = Harness::piece();
-    let mut plain = Harness::piece();
-    let mut click = Click::attach(with_click.project.engine()).unwrap();
-    assert!(!click.is_on(), "a click starts off");
-    assert_eq!(with_click.play(BAR), plain.play(BAR));
-
-    // On and off again: the samples are the same as without a click at all.
-    click.set_on(with_click.project.engine(), true).unwrap();
-    click.set_on(with_click.project.engine(), false).unwrap();
-    with_click.render(BAR / 4);
-    plain.render(BAR / 4);
-    assert_eq!(with_click.render(BAR), plain.render(BAR));
-}

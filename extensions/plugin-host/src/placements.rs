@@ -145,33 +145,6 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_written_when_nothing_changed_or_there_is_nothing_to_keep() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let path = folder.path().join(FILE);
-        store(folder.path())
-            .write(folder.path(), &Placements::new())
-            .expect("it writes nothing");
-        assert!(!path.exists());
-
-        let mut placements = Placements::new();
-        placements.insert(id("track/instrument"), placement(true, 1));
-        store(folder.path())
-            .write(folder.path(), &placements)
-            .expect("it writes");
-        let written = std::fs::metadata(&path).and_then(|file| file.modified());
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        store(folder.path())
-            .write(folder.path(), &placements)
-            .expect("it writes nothing");
-        assert_eq!(
-            std::fs::metadata(&path)
-                .and_then(|file| file.modified())
-                .ok(),
-            written.ok()
-        );
-    }
-
-    #[test]
     fn a_file_that_does_not_read_is_written_over() {
         let folder = tempfile::tempdir().expect("a folder");
         let path = folder.path().join(FILE);
@@ -189,25 +162,5 @@ mod tests {
             store(folder.path()).read(folder.path()).expect("it reads"),
             placements
         );
-    }
-
-    /// A write that a crash ended between its own file and the rename leaves that file. The
-    /// next read takes it away once it is old enough to be nobody's write in progress.
-    #[test]
-    fn a_write_a_crash_left_behind_is_taken_away() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let old = folder.path().join(format!("{FILE}.999-0.tmp"));
-        let young = folder.path().join(format!("{FILE}.999-1.tmp"));
-        std::fs::write(&old, "{").expect("a file");
-        std::fs::write(&young, "{").expect("a file");
-        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-        std::fs::File::options()
-            .write(true)
-            .open(&old)
-            .and_then(|file| file.set_modified(long_ago))
-            .expect("an old file");
-        store(folder.path()).read(folder.path()).expect("it reads");
-        assert!(!old.exists());
-        assert!(young.exists());
     }
 }

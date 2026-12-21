@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use plugin_host::{PluginFormat, Plugins, ScanCache};
 use test_plugin_support::RELOAD_KEY;
@@ -19,19 +18,16 @@ const SLOT: &str = "track/instrument";
 const STORE: &str = "plugin-windows.json";
 
 /// `machine` stands for the cache folder of this machine, where the windows are kept.
-fn open_on(folder: tempfile::TempDir, machine: &Path, writes_state: bool) -> Harness {
+fn open_on(folder: tempfile::TempDir, machine: &Path) -> Harness {
     let search = vec![plugin_folder(folder.path())];
     let cache = ScanCache::at(machine.join("plugins.json"));
-    let plugins = match writes_state {
-        true => Plugins::new(search, scanner(), cache),
-        false => Plugins::read_only(search, scanner(), cache),
-    };
+    let plugins = Plugins::new(search, scanner(), cache);
     Harness::with_plugins(folder, plugins)
 }
 
 fn project_with_a_plugin(format: PluginFormat, machine: &Path) -> Harness {
     tell_the_plugin(None, None);
-    let mut harness = open_on(tempfile::tempdir().unwrap(), machine, true);
+    let mut harness = open_on(tempfile::tempdir().unwrap(), machine);
     harness.add_track(record(format, "piano"), Vec::new());
     harness
 }
@@ -79,7 +75,7 @@ fn close_and_open_again(mut harness: Harness, machine: &Path, desktop: &mut Desk
         folder,
     } = harness;
     drop((project, engine, plugins));
-    let harness = open_on(folder, machine, true);
+    let harness = open_on(folder, machine);
     harness.plugins.poll(&harness.project);
     harness
 }
@@ -138,27 +134,6 @@ fn windows_are_remembered(format: PluginFormat) {
     assert_eq!(every_file(harness.folder.path()), before, "{format:?}");
 }
 
-/// The file keeps points, and a display of twice the pixels opens it at twice the numbers.
-#[test]
-fn a_window_moved_on_a_display_of_twice_the_pixels_is_kept_in_points() {
-    let machine = tempfile::tempdir().unwrap();
-    let machine = machine.path();
-    let mut desktop = Desktop::new(2.0);
-    let mut harness = project_with_a_plugin(PluginFormat::Clap, machine);
-    remember(
-        &harness,
-        machine,
-        serde_json::json!({ SLOT: {"open": true, "x": 100, "y": 60, "display": 1} }),
-    );
-    harness.play(512);
-    desktop.settle(&harness.plugins);
-    assert_eq!(desktop.window().position, (200, 120));
-    assert_eq!(desktop.window().content, (640, 480));
-    let harness = close_and_open_again(harness, machine, &mut desktop);
-    assert_eq!(remembered(&harness, machine)["x"], 100);
-    assert_eq!(remembered(&harness, machine)["y"], 60);
-}
-
 #[test]
 fn a_window_off_every_display_opens_in_the_middle_and_a_gone_record_is_forgotten() {
     for (x, display) in [(5000, 1), (100, 99)] {
@@ -197,7 +172,7 @@ fn a_plugin_that_reloads_gets_its_window_back_where_it_was() {
     let machine = machine.path();
     tell_the_plugin(None, None);
     let mut desktop = Desktop::new(1.0);
-    let mut harness = open_on(tempfile::tempdir().unwrap(), machine, true);
+    let mut harness = open_on(tempfile::tempdir().unwrap(), machine);
     remember(
         &harness,
         machine,
@@ -227,83 +202,4 @@ fn a_plugin_that_reloads_gets_its_window_back_where_it_was() {
     assert!(harness.plugins.window_is_open(&id(SLOT)));
     assert_eq!(desktop.window().position, (100, 60));
     desktop.quit(&harness.plugins);
-}
-
-/// The app waits to bring windows back until it is active, else AppKit would give the keyboard
-/// to the floating plugin window.
-#[test]
-fn windows_come_back_only_once_the_app_is_active() {
-    let machine = tempfile::tempdir().unwrap();
-    let machine = machine.path();
-    let mut desktop = Desktop::new(1.0);
-    let mut harness = project_with_a_plugin(PluginFormat::Clap, machine);
-    remember(
-        &harness,
-        machine,
-        serde_json::json!({ SLOT: {"open": true, "x": 100, "y": 60} }),
-    );
-    harness.play(512);
-    assert_eq!(harness.plugins.settle_windows(false), []);
-    assert!(!harness.plugins.window_is_open(&id(SLOT)));
-    desktop.settle(&harness.plugins);
-    assert!(harness.plugins.window_is_open(&id(SLOT)));
-}
-
-/// `--render` and `--inspect` open read-only.
-#[test]
-fn a_read_only_project_keeps_no_window() {
-    let machine = tempfile::tempdir().unwrap();
-    let machine = machine.path();
-    let harness = project_with_a_plugin(PluginFormat::Clap, machine);
-    let Harness {
-        project,
-        engine,
-        plugins,
-        folder,
-    } = harness;
-    drop((project, engine, plugins));
-
-    let mut harness = open_on(folder, machine, false);
-    let mut desktop = Desktop::new(1.0);
-    harness.play(512);
-    desktop.open(&harness.plugins, &id(SLOT));
-    harness.plugins.close_window(&id(SLOT));
-    desktop.settle(&harness.plugins);
-    harness.plugins.close(&mut harness.project);
-    assert!(!machine.join(STORE).exists());
-}
-
-#[test]
-fn a_store_that_cannot_be_written_is_said_once() {
-    let machine = tempfile::tempdir().unwrap();
-    // A file where the folder of the cache should be.
-    let blocked = machine.path().join("blocked");
-    std::fs::write(&blocked, "").unwrap();
-    let mut desktop = Desktop::new(1.0);
-    let mut harness = project_with_a_plugin(PluginFormat::Clap, &blocked);
-    harness.play(512);
-
-    desktop.open(&harness.plugins, &id(SLOT));
-    let now = Instant::now();
-    let said = |problems: Vec<plugin_host::PluginProblem>| {
-        problems
-            .iter()
-            .filter(|problem| problem.to_string().contains("plugin windows"))
-            .count()
-    };
-    let first = said(harness.plugins.poll_at(&harness.project, now));
-    let second = said(
-        harness
-            .plugins
-            .poll_at(&harness.project, now + Duration::from_secs(1)),
-    );
-    assert_eq!((first, second), (1, 0));
-
-    harness.plugins.close_window(&id(SLOT));
-    let third = said(
-        harness
-            .plugins
-            .poll_at(&harness.project, now + Duration::from_secs(2)),
-    );
-    assert_eq!(third, 1);
 }

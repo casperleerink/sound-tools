@@ -1,47 +1,6 @@
-//! Renders every sound of the default kit and a short beat to WAV files, for a person to listen
-//! to before trying the Drum pad in the window. Run by hand:
-//!
-//! ```sh
-//! cargo nextest run -p drum-pad --run-ignored only listen --no-capture
-//! ```
+//! A four-bar beat pattern shared by the performance test.
 
-use std::path::Path;
-
-use drum_pad::{DrumPadState, KIT, PADS};
-
-use crate::support::{Harness, QUARTER, hit, note, one_hit, peak};
-
-const FOLDER: &str = "/private/tmp/m4-step-4-sounds";
-
-#[test]
-#[ignore = "writes WAV files to listen to; run by hand"]
-fn listen_to_every_sound_and_a_beat() {
-    let folder = Path::new(FOLDER);
-    std::fs::create_dir_all(folder).unwrap();
-    for pad in 0..PADS {
-        let kit = &KIT[pad];
-        let seconds = f64::from(kit.decay_ms) / 1000.0 + 0.25;
-        let sound = one_hit(pad, 127, DrumPadState::default(), seconds);
-        let name = kit.name.to_lowercase().replace(' ', "-");
-        let path = folder.join(format!("{}-{name}.wav", note(pad)));
-        sound.write_wav(&path);
-        println!(
-            "{} peak {:.3} {}",
-            path.display(),
-            peak(&sound.left).max(peak(&sound.right)),
-            kit.name
-        );
-    }
-    let mut harness = Harness::with_track(beat(), DrumPadState::default());
-    let beat = harness.play(48_000 * 11);
-    let path = folder.join("beat.wav");
-    beat.write_wav(&path);
-    println!(
-        "{} peak {:.3}",
-        path.display(),
-        peak(&beat.left).max(peak(&beat.right))
-    );
-}
+use crate::support::{QUARTER, hit};
 
 /// Four bars at 120 bpm and the crash that follows them: a groove on the hats, the same with a
 /// ghost note and a clap, a bar on the ride with the pedal hat and the rim, and a fill down the

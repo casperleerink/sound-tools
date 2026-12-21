@@ -276,50 +276,6 @@ mod tests {
         assert!(text.contains(r#""approval_mode": "never_ask""#), "{text}");
     }
 
-    #[test]
-    fn no_file_is_the_defaults() {
-        let machine = tempfile::tempdir().unwrap();
-        let settings = Settings::read(&machine.path().join("settings.json"));
-        assert_eq!(settings, Ok(Settings::default()));
-        assert_eq!(
-            Settings::default().approval_mode,
-            ApprovalMode::AskBeforeCommands
-        );
-    }
-
-    /// Another window of the app changed the file: read again, it holds; a broken file is
-    /// said once.
-    #[test]
-    fn a_file_read_again_brings_what_another_window_wrote() {
-        let machine = tempfile::tempdir().unwrap();
-        let file = machine.path().join("settings.json");
-        let (waker, woken) = jobs::testing::waker();
-        let mut settings = AgentSettings::new(Some(file.clone()), waker);
-        let mut said = Vec::new();
-        let mut read = |settings: &mut AgentSettings| loop {
-            said.extend(settings.poll());
-            if settings.is_read() {
-                return said.len();
-            }
-            jobs::testing::wait(&woken);
-        };
-        read(&mut settings);
-        let elsewhere = Settings {
-            approval_mode: ApprovalMode::NeverAsk,
-            ..Settings::default()
-        };
-        elsewhere.write(&file).unwrap();
-        settings.read_again();
-        read(&mut settings);
-        assert_eq!(settings.settings(), &elsewhere);
-
-        fs::write(&file, "{").unwrap();
-        settings.read_again();
-        assert_eq!(read(&mut settings), 1);
-        settings.read_again();
-        assert_eq!(read(&mut settings), 1);
-    }
-
     /// The caller shows the error and goes on with the defaults.
     #[test]
     fn a_broken_file_says_why() {

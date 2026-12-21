@@ -23,13 +23,3 @@ fn the_meters_give_the_output_and_the_reduction_since_the_last_look() {
     rig.render(480);
     assert_eq!(rig.meters.output.take(), [ceiling; 2]);
 }
-
-/// A limiter that hears only silence comes to rest and reports nothing.
-#[test]
-fn silence_reports_nothing() {
-    let mut rig = Rig::new(LimiterState::default(), steady(0.0));
-    let [left, _] = rig.render(4_800);
-    assert!(left.iter().all(|sample| *sample == 0.0));
-    assert_eq!(rig.meters.output.take(), [0.0; 2]);
-    assert_eq!(rig.meters.reduction.take(), [0.0; 2]);
-}

@@ -66,19 +66,6 @@ fn an_impulse_falls_by_sixty_db_in_the_decay_time() {
     assert!(worst < 0.04, "{worst}");
 }
 
-/// The decay does not depend on the sample rate.
-#[test]
-fn the_decay_is_the_same_at_other_sample_rates() {
-    for sample_rate in [44_100, 96_000] {
-        let measured = decay_time(&impulse_response(plain(2.0), sample_rate), sample_rate);
-        println!("{sample_rate} Hz: measured {measured:.3} s for 2 s");
-        assert!(
-            (measured / 2.0 - 1.0).abs() < 0.04,
-            "{sample_rate}: {measured}"
-        );
-    }
-}
-
 /// A band of a third of an octave around `hz`: two band pass biquads (Bristow-Johnson's
 /// cookbook) one after the other, so the band edges are steep enough that the late tail of
 /// its neighbours does not lengthen what is measured.

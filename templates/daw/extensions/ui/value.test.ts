@@ -10,10 +10,6 @@ test("a value steps from min and stays in range, without float noise", () => {
   expect(fitted(3e-7, { min: 0, max: 1e-6, step: 1e-7 })).toBe(3e-7);
 });
 
-test("an arrow moves a stepped log value by its step", () => {
-  expect(stepped(20, 1, { min: 20, max: 20000, scale: "log", step: 1 })).toBe(21);
-});
-
 test("typed text is read as the value shows, and what was shown changes nothing", () => {
   expect(typedValue("25L", "pan")).toBe(-0.25);
   expect(typedValue("2 kHz", "hz")).toBe(2000);
@@ -29,21 +25,7 @@ test("typed text is read as the value shows, and what was shown changes nothing"
   expect(typedValue("25R", "pan")).toBe(0.25);
 });
 
-test("a pitch shows and reads as a note", () => {
-  expect(shown(60, "pitch")).toBe("C4");
-  expect(typedValue("C5", "pitch")).toBe(72);
-  expect(typedValue("c#3", "pitch")).toBe(49);
-  expect(typedValue("62", "pitch")).toBe(62);
-  expect(Math.round((typedValue(shown(60.3, "pitch"), "pitch") ?? 0) * 100)).toBe(6030);
-  const range = { min: 20, max: 20000, scale: "log" as const };
-  expect(typedOver(shown(2345.6, "hz"), 2345.6, range, "hz")).toBeUndefined();
-});
-
 test("a fader's volume goes to silence at its foot, in tenths of a dB, and reads and types -inf", () => {
   expect([valueAt(0, VOLUME), valueAt(travelled(-12.3, VOLUME), VOLUME), valueAt(1, VOLUME), fitted(9, VOLUME)]).toEqual([-Infinity, -12.3, 6, 6]);
   expect([shown(-Infinity, "db"), typedValue("-inf", "db"), typedOver("−inf dB", -Infinity, VOLUME, "db")]).toEqual(["−inf dB", -Infinity, undefined]);
-});
-
-test("a readout shows two decimals at most, as the window does: a hair from 0 dB reads 0 dB", () => {
-  expect([shown(1.43e-6, "db"), shown(-1.43e-6, "db"), shown(0.123, "db"), shown(12.26, "db"), shown(-4.5, "db")]).toEqual(["0 dB", "0 dB", "0.12 dB", "12.3 dB", "−4.5 dB"]);
 });

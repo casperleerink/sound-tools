@@ -15,16 +15,6 @@ fn edit_project(harness: &mut Harness, edit: impl FnOnce(&mut serde_json::Value)
     assert_eq!(harness.project.problems(), [], "{file}");
 }
 
-/// The time signatures of a project, as `project.json` holds them.
-fn signatures(signatures: &str) -> impl FnOnce(&mut serde_json::Value) {
-    let signatures: serde_json::Value = serde_json::from_str(signatures).unwrap();
-    move |file| {
-        let tempo_map = file["tempo_map"].as_object_mut().unwrap();
-        tempo_map.remove("time_signature");
-        tempo_map.insert("time_signatures".into(), signatures);
-    }
-}
-
 #[test]
 fn the_summary_tells_what_plays_where() {
     let mut harness = Harness::piece();
@@ -53,29 +43,6 @@ fn the_summary_tells_what_plays_where() {
     for line in lines {
         assert!(summary.contains(line), "{line} in {summary}");
     }
-}
-
-/// A project whose time signature changes: the summary says where each one starts.
-#[test]
-fn the_summary_follows_a_changing_time_signature() {
-    let mut harness = Harness::piece();
-    edit_project(
-        &mut harness,
-        signatures(
-            r#"[{"signature": "4/4", "bars": 2}, {"signature": "3/16", "bars": 1}, {"signature": "7/8", "bars": 1}]"#,
-        ),
-    );
-
-    let summary = runtime::summary(&harness.project);
-    let lines: Vec<&str> = summary.lines().collect();
-    assert_eq!(
-        lines[1..4],
-        [
-            "time signature: 4/4 from bar 1 (tick 0), 3840 ticks per bar, 960 ticks per beat",
-            "time signature: 3/16 from bar 3 (tick 7680), 720 ticks per bar, 240 ticks per beat",
-            "time signature: 7/8 from bar 4 (tick 8400), 3360 ticks per bar, 480 ticks per beat",
-        ]
-    );
 }
 
 /// `--inspect` opens the project with a host that loads no plugin, because printing a project

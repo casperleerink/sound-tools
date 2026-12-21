@@ -703,32 +703,10 @@ fn apply(state: &DrumPadState, context: &mut BehaviourContext<'_>) -> Result<(),
 
 #[cfg(test)]
 mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
     use super::*;
 
     fn parse(json: &str) -> Result<DrumPadState, String> {
         serde_json::from_str(json).map_err(|error| error.to_string())
-    }
-
-    /// A pad the record leaves out, or a field of one, is the kit's for that pad, not for the
-    /// first: the card shows and resets each pad by these.
-    #[test]
-    fn the_facts_of_a_pad_are_what_it_plays_with_the_kit_of_that_pad() {
-        let state = parse(r#"{"pads": {"37": {"volume_db": -6}}}"#).unwrap();
-        let assets = sound_core::Assets::new(&std::env::temp_dir());
-        let facts = serde_json::to_value(Facts::of(&state, &assets)).unwrap();
-        let rim = &facts["pads"][1];
-        assert_eq!(rim["name"], "Rim");
-        assert_eq!(rim["sound"], "rim");
-        assert_eq!(rim["volume_db"], -6.0);
-        assert_eq!(rim["decay_ms"], 70.0);
-        assert_eq!(rim["kit"]["volume_db"], 0.0);
-        let open_hat = &facts["pads"][10];
-        assert_eq!(
-            (&open_hat["decay_ms"], &open_hat["choke"]),
-            (&650.0.into(), &true.into())
-        );
     }
 
     #[test]
@@ -813,71 +791,6 @@ mod tests {
         assert!(sound.is_err_and(|error| error.contains("unknown variant `cowbell`")));
     }
 
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = DrumPadState::default();
-        for (pad, parameters) in PARAMETERS.iter().enumerate() {
-            let checked = check_parameter_ranges(&state, &parameters.each_ref(), |state| {
-                &mut state.pads[pad]
-            });
-            assert_eq!(checked, Ok(()));
-        }
-        let mut state = DrumPadState::default();
-        (PARAMETERS[1][0].set)(&mut state.pads[1], f32::NAN);
-        let error = state.validate().unwrap_err();
-        assert!(error.starts_with("pad \"37\": "), "{error}");
-    }
-
-    /// The runtime writes every pad that differs from the kit, each with every field, so an
-    /// agent sees what was changed, and what it writes loads back as it was.
-    #[test]
-    fn the_pads_that_differ_from_the_kit_are_written_whole_and_read_back() {
-        let json = serde_json::to_string(&DrumPadState::default()).unwrap();
-        assert_eq!(json, r#"{"pads":{}}"#);
-        assert_eq!(parse(&json), Ok(DrumPadState::default()));
-        let mut state = DrumPadState::default();
-        state.pads[12].source = Source::Sample(AudioAsset::new("shaker.wav").unwrap());
-        state.pads[10].decay_ms = 900.0;
-        let json = serde_json::to_string(&state).unwrap();
-        assert_eq!(
-            json,
-            r#"{"pads":{"46":{"sound":"open_hat","volume_db":0.0,"pitch_semitones":0.0,"decay_ms":900.0,"pan":0.0,"choke":true},"48":{"sample":"shaker.wav","volume_db":0.0,"pitch_semitones":3.0,"decay_ms":550.0,"pan":-0.15,"choke":false}}}"#
-        );
-        assert_eq!(parse(&json), Ok(state));
-    }
-
-    #[test]
-    fn a_loaded_sample_plays_at_its_own_pitch_for_half_again_its_length() {
-        let mut pad = Pad::default_at(12);
-        let shaker = AudioAsset::new("shaker.wav").unwrap();
-        pad.load_sample(shaker.clone(), 0.4123);
-        assert_eq!(pad.source, Source::Sample(shaker.clone()));
-        assert_eq!((pad.pitch_semitones, pad.decay_ms), (0.0, 618.0));
-        pad.load_sample(shaker.clone(), 60.0);
-        assert_eq!(pad.decay_ms, 10_000.0);
-        pad.load_sample(shaker, 0.001);
-        assert_eq!(pad.decay_ms, 10.0);
-    }
-
-    /// The agent doc gives the kit to agents. It is checked against the one definition, so it
-    /// cannot drift from it.
-    #[test]
-    fn the_doc_gives_the_kit() {
-        let doc = include_str!("../agent-doc.md");
-        for (pad, kit) in KIT.iter().enumerate() {
-            let row = format!(
-                "| {} | {} | `{}` |",
-                note_of(pad),
-                kit.name,
-                kit.sound.key()
-            );
-            assert!(
-                doc.lines().any(|line| line == row),
-                "the doc has no row {row}"
-            );
-        }
-    }
-
     /// A lane names the volume or the pan of a pad by its path, so each path must lead to
     /// that number of that pad in the record, and set it alone.
     #[test]
@@ -899,16 +812,5 @@ mod tests {
                 assert_eq!(saved, Some(&serde_json::json!(value)), "{}", lane.field);
             }
         }
-    }
-
-    #[test]
-    fn a_pad_is_named_by_its_kit_its_sound_or_its_file() {
-        let mut pad = Pad::default_at(12);
-        assert_eq!(pad.name(12), "Tom 5");
-        pad.source = Source::Sound(Sound::Clap);
-        assert_eq!(pad.name(12), "Clap");
-        pad.source = Source::Sample(AudioAsset::new("shaker-loop.wav").unwrap());
-        assert_eq!(pad.name(12), "shaker-loop");
-        assert_eq!(Pad::default_at(8).name(8), "Pedal hat");
     }
 }

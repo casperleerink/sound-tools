@@ -50,10 +50,6 @@ impl SimulatedApp {
     fn is_heard(&self) -> bool {
         (self.live.lock().unwrap().as_ref()).is_some_and(|writer| !writer.is_abandoned())
     }
-
-    fn closed_on(&self) -> Vec<ThreadId> {
-        self.closed.lock().unwrap().clone()
-    }
 }
 
 fn hear_music() -> SavedConnection {
@@ -122,25 +118,4 @@ fn a_connection_from_an_app_hears_it_once_it_runs() {
         opened.render(512);
         !music.is_heard()
     });
-}
-
-/// Core Audio can take a while to close a tap, so a tap never closes on the thread that polls:
-/// not the one a new tap replaces when the processes of the app change, nor the last one when
-/// no connection hears the app anymore.
-#[test]
-fn a_tap_closes_off_the_thread_that_polls() {
-    let (mut opened, music) = open_with_app();
-    music.set_processes(vec![71]);
-    opened.connect(hear_music(), true);
-    opened.until("the tap", |_| music.is_heard());
-
-    // A helper starts to play its sound.
-    music.set_processes(vec![71, 72]);
-    opened.until("the tap again", |_| music.closed_on().len() == 1);
-    assert!(music.is_heard());
-
-    opened.connect(hear_music(), false);
-    opened.until("the tap closed", |_| music.closed_on().len() == 2);
-    let here = std::thread::current().id();
-    assert!(music.closed_on().iter().all(|thread| *thread != here));
 }

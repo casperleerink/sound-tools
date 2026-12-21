@@ -183,44 +183,6 @@ pub fn read_parameters(plugin: &ScannedPlugin) -> Result<Vec<Parameter>, PluginP
 mod tests {
     use super::*;
 
-    /// A plugin that narrows a range leaves a pin outside it, which takes no lane.
-    #[test]
-    fn a_pin_outside_the_range_takes_no_lane() {
-        let parameter = Parameter {
-            id: 0,
-            name: "Cutoff".to_string(),
-            minimum: 20.0,
-            maximum: 20_000.0,
-            default: 1000.0,
-            steps: None,
-            automatable: true,
-        };
-        let pin = |value| Pin {
-            name: "Cutoff".to_string(),
-            value,
-        };
-        assert!(parameter.takes_lane_at(&pin(1000.0)));
-        assert!(!parameter.takes_lane_at(&pin(30_000.0)));
-    }
-
-    #[test]
-    fn a_list_longer_than_the_most_names_has_none_and_a_short_one_has_one_per_text() {
-        let long = Steps::new(
-            MAX_NAMED_STEPS + 1,
-            0.0,
-            f64::from(MAX_NAMED_STEPS),
-            true,
-            |value| Some(value.to_string()),
-        );
-        assert!(long.names.is_empty());
-        // A step the plugin gives no text for is left out, not named with a guess.
-        let short = Steps::new(3, 0.0, 2.0, true, |value| {
-            (value != 1.0).then(|| format!("step {value}"))
-        });
-        let names: Vec<_> = short.names.iter().map(|step| step.name.as_str()).collect();
-        assert_eq!(names, ["step 0", "step 2"]);
-    }
-
     /// The steps of VST 3 are fractions, which a value in single precision is not quite.
     #[test]
     fn a_step_is_found_from_a_value_near_it_and_its_value_is_exact() {

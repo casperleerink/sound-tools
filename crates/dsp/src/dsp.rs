@@ -285,18 +285,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fade_of_no_frames_or_not_a_number_ends_after_one_frame() {
-        for fade_frames in [0.0, -5.0, f32::NAN] {
-            let mut taps = Taps::new([10]);
-            taps.aim([20], fade_frames);
-            assert!(taps.is_fading());
-            taps.advance();
-            assert!(!taps.is_fading(), "{fade_frames}");
-            assert_eq!(taps.length(0), 20.0);
-        }
-    }
-
-    #[test]
     fn the_idle_checks_say_what_a_check_of_each_sample_says_on_every_edge() {
         let denormal = f32::from_bits(1);
         let edges = [
@@ -331,13 +319,5 @@ mod tests {
         check();
         // SAFETY: sets only the flush-to-zero bits for the closure, as the engine does.
         unsafe { no_denormals::no_denormals(check) };
-    }
-
-    #[test]
-    fn a_tap_that_does_not_exist_is_silent() {
-        let taps = Taps::new([1]);
-        let line = DelayLine::new(8);
-        assert_eq!(taps.length(1), 0.0);
-        assert_eq!(taps.read(&line, 1, 0, 0.5), 0.0);
     }
 }

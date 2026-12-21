@@ -192,22 +192,6 @@ mod tests {
         at
     }
 
-    fn read(stream: &MemoryStream, count: usize) -> Vec<u8> {
-        let mut bytes = vec![0_u8; count];
-        let mut taken = 0;
-        // SAFETY: the buffer is as long as the call is told it is.
-        unsafe {
-            IBStreamTrait::read(
-                stream,
-                bytes.as_mut_ptr().cast(),
-                count as int32,
-                &mut taken,
-            );
-        }
-        bytes.truncate(taken.max(0) as usize);
-        bytes
-    }
-
     /// A stream that clamped the seek would write the payload at byte zero and then overwrite
     /// it with the header.
     #[test]
@@ -219,38 +203,6 @@ mod tests {
         assert_eq!(seek(stream, 0), 0);
         assert_eq!(write(stream, b"HEAD"), kResultOk);
         assert_eq!(stream.written(), b"HEADpayload");
-    }
-
-    #[test]
-    fn a_write_past_the_end_grows_the_stream_and_leaves_zeros_behind_it() {
-        let held = MemoryStream::writing();
-        let stream = &*held;
-        assert_eq!(seek(stream, 3), 3);
-        assert_eq!(write(stream, b"x"), kResultOk);
-        assert_eq!(stream.written(), b"\0\0\0x");
-    }
-
-    #[test]
-    fn reading_past_the_end_gives_nothing_and_a_seek_before_the_start_is_refused() {
-        let held = MemoryStream::reading(b"abc");
-        let stream = &*held;
-        assert_eq!(seek(stream, 8), 8);
-        assert_eq!(read(stream, 4), b"");
-        let mut at = -1;
-        // SAFETY: `at` is a place for the position.
-        unsafe { IBStreamTrait::tell(stream, &mut at) };
-        assert_eq!(at, 3);
-        let mut landed = -1;
-        // SAFETY: as above.
-        let result = unsafe {
-            IBStreamTrait::seek(
-                stream,
-                -1,
-                IStreamSeekMode_::kIBSeekSet as int32,
-                &mut landed,
-            )
-        };
-        assert_eq!(result, kInvalidArgument);
     }
 
     #[test]

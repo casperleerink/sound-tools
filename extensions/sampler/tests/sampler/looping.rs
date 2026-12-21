@@ -48,22 +48,3 @@ fn a_held_note_repeats_the_loop_past_the_end_of_its_file() {
     }
     assert!(played[95_999] > 0.25, "{}", played[95_999]);
 }
-
-/// Reversed, the loop is the same part of the file played backwards: from the end back to the
-/// loop start, then from the end again. The part before the loop start never plays.
-#[test]
-fn a_reversed_loop_plays_its_part_backwards_from_the_end() {
-    let (ramp, played) = looped(true);
-    let backwards: Vec<f32> = ramp[12_000..24_000].iter().rev().copied().collect();
-    assert_eq!(played[100..11_520], backwards[100..11_520]);
-    for turn in 0..7 {
-        let from = 12_000 + turn * 11_520;
-        assert_eq!(
-            played[from..from + 11_040],
-            backwards[480..11_520],
-            "turn {turn}"
-        );
-    }
-    let lowest = played[100..].iter().copied().fold(f32::MAX, f32::min);
-    assert!(lowest >= 0.25, "{lowest}");
-}

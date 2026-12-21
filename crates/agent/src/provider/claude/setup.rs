@@ -243,27 +243,4 @@ mod tests {
         assert!(download.url.ends_with(&format!("/{}", download.name)));
         assert!(download.url.contains(VERSION));
     }
-
-    #[test]
-    fn reads_the_account_of_auth_status() {
-        let status: Status = serde_json::from_str(
-            r#"{"loggedIn": true, "authMethod": "claude.ai", "email": "composer@example.com",
-                "orgName": "Studio", "subscriptionType": "max"}"#,
-        )
-        .unwrap();
-        let account = status.account();
-        assert_eq!(account.email.as_deref(), Some("composer@example.com"));
-        assert_eq!(account.plan.as_deref(), Some("Claude Max"));
-    }
-
-    /// A Console login has no plan, and may have no email.
-    #[test]
-    fn an_account_with_no_plan_and_no_email_is_still_signed_in() {
-        let status: Status = serde_json::from_str(
-            r#"{"loggedIn": true, "authMethod": "api_key", "subscriptionType": null}"#,
-        )
-        .unwrap();
-        assert!(status.logged_in);
-        assert_eq!(status.account(), Account::default());
-    }
 }

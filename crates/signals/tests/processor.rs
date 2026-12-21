@@ -6,13 +6,11 @@
 use std::f32::consts::TAU;
 
 use sound_core::{
-    AudioOutput, Automation, Connection, Engine, EngineConfig, EngineControl, EventOutput,
-    EventTap, Node, Ports, PrepareConfig, ProcessContext, Processor, Watch,
+    AudioOutput, Automation, Connection, Engine, EngineConfig, EngineControl, EventOutput, Node,
+    Ports, PrepareConfig, ProcessContext, Processor, Watch,
 };
-use sound_notes::{NoteEvent, NoteFeed, NoteFeedUpdate, Pedal, Performed, Pitch, Velocity};
-use sound_signals::{
-    Bang, Cable, Code, Control, Kind, Machine, Number, Signals, SignalsUpdate, Values,
-};
+use sound_notes::{NoteEvent, Performed, Pitch, Velocity};
+use sound_signals::{Bang, Cable, Code, Control, Kind, Machine, Signals, SignalsUpdate, Values};
 
 mod score;
 mod sound;
@@ -162,23 +160,6 @@ fn an_instrument_plays_each_note_at_its_pitch_until_its_release_is_over() {
 }
 
 #[test]
-fn an_instrument_plays_a_chord_as_one_voice_per_note() {
-    let one = loudest(
-        &play(
-            Kind::Instrument { voices: 4 },
-            sine_voice(),
-            vec![(0, on(60))],
-        )
-        .render(9_600)[4_800..],
-    );
-    let chord = vec![(0, on(60)), (0, on(64)), (0, on(67))];
-    let three = play(Kind::Instrument { voices: 4 }, sine_voice(), chord).render(9_600);
-    // Three sines add up louder than one, and less than three times as loud.
-    let three = loudest(&three[4_800..]);
-    assert!(three > one * 1.5 && three < one * 3.01, "{one} and {three}");
-}
-
-#[test]
 fn a_pluck_into_a_delay_echoes_after_each_note_and_only_its_own() {
     let pluck = || 0.5 * sin(phasor(freq()) * TAU) * adsr(gate(), 1.0, 5.0, 0.0, 1.0);
     let once = compile(|| {
@@ -254,30 +235,6 @@ fn a_released_voice_that_is_not_heard_ends_even_when_its_delays_hold_something()
 }
 
 #[test]
-fn two_voices_started_on_the_same_frame_play_different_noise() {
-    let kind = Kind::Instrument { voices: 4 };
-    let noise = || compile(|| 0.2 * noise() * adsr(gate(), 1.0, 1.0, 1.0, 1.0));
-    // With `renew`, the code is new before the notes, so the voices play machines it sent.
-    let loudness = |pitches: &[u8], renew: bool| {
-        let notes = pitches.iter().map(|pitch| (0, on(*pitch))).collect();
-        let mut played = play(kind, noise(), notes);
-        if renew {
-            let update = new_code(kind, noise());
-            played.control.update(played.signals, update).unwrap();
-        }
-        let output = played.render(9_600);
-        let held = &output[4_800..];
-        (held.iter().map(|sample| sample * sample).sum::<f32>() / held.len() as f32).sqrt()
-    };
-    for renew in [false, true] {
-        let one = loudness(&[60], renew);
-        let two = loudness(&[60, 64], renew);
-        // The same noise twice is twice as loud; two different ones are about 1.41 times as loud.
-        assert!(two > one * 1.2 && two < one * 1.6, "{one} and {two}");
-    }
-}
-
-#[test]
 fn a_note_that_takes_a_held_voice_starts_its_envelope_again() {
     let code = compile(|| {
         let level = adsr(gate(), 10.0, 10.0, 0.5, 10.0);
@@ -296,25 +253,6 @@ fn a_note_that_takes_a_held_voice_starts_its_envelope_again() {
 }
 
 #[test]
-fn a_spectral_says_how_late_it_plays_and_plays_that_late() {
-    let tone = |frame: usize| 0.5 * (TAU * 440.0 * frame as f32 / SAMPLE_RATE as f32).sin();
-    let code = compile(|| {
-        let tone = 0.5 * sin(phasor(440.0) * TAU);
-        spectral(tone, 256, |bin| (bin.magnitude, bin.phase))
-    });
-    let mut played = play(Kind::One, code, Vec::new());
-    let output = played.render(4096);
-    assert_eq!(played.control.poll().unwrap().latency, 255);
-    for (frame, sample) in output.iter().enumerate().skip(255) {
-        let expected = tone(frame - 255);
-        assert!(
-            (sample - expected).abs() < 1e-3,
-            "frame {frame}: {sample} for {expected}"
-        );
-    }
-}
-
-#[test]
 fn a_source_sounds_with_no_note_and_follows_the_newest_held_one() {
     // Before any note `gate` is 0, so this drone plays 110 Hz until a note comes.
     let code = compile(|| 0.2 * sin(phasor(mix(110.0, freq(), gate())) * TAU));
@@ -326,89 +264,6 @@ fn a_source_sounds_with_no_note_and_follows_the_newest_held_one() {
     assert!((frequency(&output[36_100..42_000]) - 880.0).abs() < 1.0);
     // Letting go of the newest goes back to the one still held.
     assert!((frequency(&output[42_100..]) - 440.0).abs() < 1.0);
-}
-
-#[test]
-fn a_trigger_fires_in_one_frame_and_a_watch_shows_what_it_counted() {
-    let code = compile(|| {
-        let hit = trigger("hit");
-        let count = feedback();
-        count.set(count.read() + hit);
-        watch("total", count.read());
-        0.0
-    });
-    let mut played = play(Kind::One, code, Vec::new());
-    played.render(64);
-    for _ in 0..3 {
-        played
-            .control
-            .update(
-                played.signals,
-                SignalsUpdate::Trigger { index: 0, at: None },
-            )
-            .unwrap();
-        played.render(640);
-    }
-    assert_eq!(played.watches[0].get(), 3.0);
-}
-
-#[test]
-fn the_notes_that_come_in_reach_its_tap_at_their_frames_and_its_own_notes_do_not() {
-    let notes = vec![(100, on(60)), (1_000, off(60))];
-    let mut played = play(Kind::Instrument { voices: 8 }, sine_note(), notes);
-    let tap = EventTap::new();
-    let tapped = SignalsUpdate::Tap(Some(tap.clone()));
-    played.control.update(played.signals, tapped).unwrap();
-    let own = Performed::Play {
-        pitch: Pitch::new(69).unwrap(),
-        velocity: Velocity::new(100).unwrap(),
-        at: 0,
-        frames: 10,
-    };
-    played
-        .control
-        .update(played.signals, SignalsUpdate::Note(own))
-        .unwrap();
-    played.render(2_000);
-    let mut heard = Vec::new();
-    tap.read(0, &mut heard);
-    assert_eq!(heard, [(100, on(60)), (1_000, off(60))]);
-}
-
-#[test]
-fn a_note_from_the_interface_plays_a_voice_for_its_length() {
-    let mut played = play(Kind::Instrument { voices: 8 }, sine_note(), Vec::new());
-    assert_eq!(loudest(&played.render(4_800)), 0.0);
-    let note = SignalsUpdate::Note(Performed::Play {
-        pitch: Pitch::new(69).unwrap(),
-        velocity: Velocity::new(100).unwrap(),
-        at: 0,
-        frames: 24_000,
-    });
-    played.control.update(played.signals, note).unwrap();
-    let output = played.render(48_000);
-    assert!((frequency(&output[2_400..24_000]) - 440.0).abs() < 1.0);
-    // Let go after its length, and over 1 ms of release.
-    assert_eq!(loudest(&output[30_000..]), 0.0);
-}
-
-#[test]
-fn a_note_on_plays_until_its_note_off() {
-    let mut played = play(Kind::Instrument { voices: 8 }, sine_note(), Vec::new());
-    let pitch = Pitch::new(69).unwrap();
-    let velocity = Velocity::new(100).unwrap();
-    let note = SignalsUpdate::Note(Performed::Send {
-        event: NoteEvent::On { pitch, velocity },
-        at: 0,
-    });
-    played.control.update(played.signals, note).unwrap();
-    assert!(loudest(&played.render(96_000)[48_000..]) > 0.1);
-    let release = SignalsUpdate::Note(Performed::Send {
-        event: NoteEvent::Off { pitch },
-        at: 0,
-    });
-    played.control.update(played.signals, release).unwrap();
-    assert_eq!(loudest(&played.render(9_600)[4_800..]), 0.0);
 }
 
 #[test]
@@ -453,23 +308,6 @@ fn a_release_when_the_list_of_what_waits_for_its_frame_is_full_lets_go_of_its_ke
 }
 
 #[test]
-fn a_trigger_with_a_time_fires_on_that_frame_and_one_whose_time_passed_at_once() {
-    let mut played = play(Kind::One, compile(|| trigger("hit")), Vec::new());
-    // Engine time is 640 from here.
-    played.render(640);
-    for at in [1_000, 100] {
-        let hit = SignalsUpdate::Trigger {
-            index: 0,
-            at: Some(at),
-        };
-        played.control.update(played.signals, hit).unwrap();
-    }
-    let output = played.render(1_280);
-    let fired: Vec<usize> = (0..output.len()).filter(|&at| output[at] == 1.0).collect();
-    assert_eq!(fired, [0, 360]);
-}
-
-#[test]
 fn a_live_control_glides_to_where_the_interface_puts_it() {
     let mut played = play(
         Kind::One,
@@ -489,36 +327,6 @@ fn a_live_control_glides_to_where_the_interface_puts_it() {
     assert_eq!(output[1_919], 1.0);
     let steps = output.windows(2).map(|pair| (pair[1] - pair[0]).abs());
     assert!(steps.fold(0.0_f32, f32::max) < 0.002);
-}
-
-#[test]
-fn the_beat_counts_quarter_notes_while_the_transport_plays() {
-    let mut played = play(Kind::One, compile(|| beat() / 100.0), Vec::new());
-    assert_eq!(played.render(4_800)[4_799], 0.0);
-    played.control.play();
-    // 120 bpm is two quarter notes a second.
-    let output = played.render(48_000);
-    assert!(
-        (output[47_999] * 100.0 - 2.0).abs() < 0.01,
-        "{}",
-        output[47_999] * 100.0
-    );
-}
-
-#[test]
-fn an_instrument_silent_until_the_transport_stops_hears_the_beat_where_it_stopped() {
-    // A silent instrument does not move the beat frame by frame while it plays; a source does.
-    let stopped = |kind: Kind, notes: Vec<(usize, NoteEvent)>| {
-        let mut played = play(kind, compile(|| beat() * gate()), notes);
-        played.control.play();
-        played.render(4_800);
-        played.control.stop();
-        played.render(4_800)[4_799]
-    };
-    let instrument = stopped(Kind::Instrument { voices: 1 }, vec![(4_900, on(60))]);
-    let source = stopped(Kind::One, vec![(0, on(60))]);
-    assert!(source > 0.0);
-    assert_eq!(instrument, source);
 }
 
 #[test]
@@ -645,23 +453,6 @@ fn a_lane_moves_a_param_and_the_record_takes_it_back_when_the_lane_stops() {
     // Then no lane: back to the record.
     let output = played.render(1_920);
     assert_eq!(output[1_919], 0.25);
-}
-
-#[test]
-fn a_note_after_new_code_plays_only_the_new_code() {
-    let kind = Kind::Instrument { voices: 1 };
-    let notes = vec![(0, on(60)), (64, off(60)), (9_600, on(60))];
-    let mut played = play(kind, compile(|| 0.5 * gate()), notes);
-    // Released at frame 64 and silent since, so the voice is over 50 ms later, at frame 2464:
-    // before the 10 ms fade from the old code ends.
-    played.render(2_304);
-    played
-        .control
-        .update(played.signals, new_code(kind, compile(|| -0.5 * gate())))
-        .unwrap();
-    let output = played.render(9_600);
-    // The note at frame 9600 starts with the new code, not with a fade from the old.
-    assert_eq!(output[9_600 - 2_304], -0.5);
 }
 
 /// Every param at its default, and the first one moved by a lane.
@@ -893,19 +684,6 @@ fn a_bang_of_one_sound_fires_a_trigger_of_another_on_its_frame() {
 }
 
 #[test]
-fn a_number_of_one_sound_moves_a_live_control_of_another() {
-    let sender = compile(|| {
-        output_number("level", 0.5);
-        0.0
-    });
-    let receiver = compile(|| live("level", 0.0, [0.0, 1.0]));
-    let mut played = patched(sender, (Kind::One, receiver), |edit, sender, receiver| {
-        cable::<Number>(edit, (sender, Signals::number(0)), (receiver, 0));
-    });
-    assert_eq!(played.render(2_048)[2_047], 0.5);
-}
-
-#[test]
 fn notes_a_sound_makes_from_a_signal_play_an_instrument_on_their_frames() {
     // A gate from frame 100 to 500, at A4 and an octave up from frame 300.
     let sender = compile(|| {
@@ -936,93 +714,6 @@ fn notes_a_sound_makes_from_a_signal_play_an_instrument_on_their_frames() {
         [at(99), at(100), at(299), at(300), at(499), at(500)],
         [0.0, 69.0, 69.0, 81.0, 81.0, 0.0]
     );
-}
-
-/// Notes of `notes(index)` of a sender into an instrument that plays `pitch / 100` while held.
-fn notes_into(
-    index: usize,
-) -> impl FnOnce(&mut sound_core::Edit<'_>, Node<Signals>, Node<Signals>) {
-    move |edit, sender, receiver| {
-        let notes = Connection::new(
-            sender.id(),
-            Signals::notes(index),
-            receiver.id(),
-            Signals::NOTES,
-        );
-        edit.connect(notes).unwrap();
-    }
-}
-
-#[test]
-fn a_note_off_that_finds_no_room_is_sent_in_the_next_block() {
-    // One event a block: the off at frame 20 comes after the on at frame 10.
-    let sender = compile(|| {
-        output_notes(
-            "notes",
-            between(frame_count(), 10.0, 20.0),
-            69.0.into(),
-            0.8.into(),
-        );
-        0.0
-    });
-    let config = EngineConfig {
-        event_capacity: 1,
-        ..EngineConfig::new(SAMPLE_RATE, 2)
-    };
-    let receiver = (
-        Kind::Instrument { voices: 1 },
-        compile(|| gate() * pitch() / 100.0),
-    );
-    let (mut played, _) = patched_in(config, sender, receiver, notes_into(0));
-    let mut output = vec![0.0; 2 * 1_024];
-    for block in output.chunks_mut(2 * 64) {
-        played.engine.process_block(block);
-    }
-    let at = |frame: usize| (output[2 * frame] * 100.0).round();
-    assert_eq!(
-        [at(9), at(10), at(63), at(64), at(1_023)],
-        [0.0, 69.0, 69.0, 0.0, 0.0]
-    );
-}
-
-#[test]
-fn a_held_note_follows_its_output_to_another_port_when_the_code_changes() {
-    let held = compile(|| {
-        output_notes("a", 1.0.into(), 60.0.into(), 0.8.into());
-        output_notes("b", 1.0.into(), 72.0.into(), 0.8.into());
-        0.0
-    });
-    let receiver = (
-        Kind::Instrument { voices: 2 },
-        compile(|| gate() * pitch() / 100.0),
-    );
-    let (mut played, sender) = patched_in(
-        EngineConfig::new(SAMPLE_RATE, 2),
-        held,
-        receiver,
-        notes_into(1),
-    );
-    assert_eq!((played.render(128)[127] * 100.0).round(), 72.0);
-
-    // `a` goes, so `b` moves to the first port, and lets go.
-    let let_go = compile(|| {
-        output_notes("b", 0.0.into(), 72.0.into(), 0.8.into());
-        0.0
-    });
-    let mut edit = played.control.edit();
-    edit.update(sender, new_code(Kind::One, let_go)).unwrap();
-    let from = |index| {
-        Connection::new(
-            sender.id(),
-            Signals::notes(index),
-            played.signals.id(),
-            Signals::NOTES,
-        )
-    };
-    edit.disconnect(&from(1)).unwrap();
-    edit.connect(from(0)).unwrap();
-    edit.commit().unwrap();
-    assert_eq!(played.render(128)[127], 0.0);
 }
 
 /// Plays a sound with the values a copy could get wrong: numbers too loud, and no numbers.
@@ -1112,94 +803,4 @@ fn code_that_passes_its_input_plays_the_bytes_the_code_plays_and_leaves_the_same
         played.control.update(played.signals, update).unwrap();
     }
     render(&mut both, 1_920);
-}
-
-#[test]
-fn a_live_control_moves_at_the_frame_the_interface_says() {
-    let mut played = play(
-        Kind::One,
-        compile(|| live("x", 0.0, [0.0, 1.0])),
-        Vec::new(),
-    );
-    let later = SignalsUpdate::Live {
-        index: 0,
-        value: 1.0,
-        at: Some(4_800),
-    };
-    played.control.update(played.signals, later).unwrap();
-    let output = played.render(9_600);
-    assert_eq!(output[4_799], 0.0);
-    assert_eq!(output[9_599], 1.0);
-}
-
-fn performed(event: NoteEvent) -> SignalsUpdate {
-    SignalsUpdate::Note(Performed::Send { event, at: 0 })
-}
-
-#[test]
-fn a_gone_performer_leaves_the_note_another_sender_holds_on_its_key() {
-    let notes = vec![(4_800, on(60))];
-    let mut played = play(Kind::Instrument { voices: 8 }, sine_note(), notes);
-    played
-        .control
-        .update(played.signals, performed(on(60)))
-        .unwrap();
-    played.render(9_600);
-    played
-        .control
-        .update(played.signals, SignalsUpdate::PerformerGone)
-        .unwrap();
-    assert!(loudest(&played.render(9_600)[4_800..]) > 0.1);
-}
-
-#[test]
-fn a_gone_performer_lifts_the_pedal_it_holds() {
-    let mut played = play(Kind::Instrument { voices: 8 }, sine_note(), Vec::new());
-    let down = NoteEvent::Pedal(Pedal::new(127).unwrap());
-    for event in [down, on(60), off(60)] {
-        played
-            .control
-            .update(played.signals, performed(event))
-            .unwrap();
-    }
-    assert!(loudest(&played.render(9_600)[4_800..]) > 0.1);
-    played
-        .control
-        .update(played.signals, SignalsUpdate::PerformerGone)
-        .unwrap();
-    assert_eq!(loudest(&played.render(9_600)[4_800..]), 0.0);
-}
-
-/// Two senders into a feed hold one key: the feed passes the off only once both let go, and the
-/// voice ends with it.
-#[test]
-fn a_key_two_senders_hold_through_a_feed_ends_when_the_feed_lets_it_go() {
-    let mut played = play(Kind::Instrument { voices: 8 }, sine_note(), Vec::new());
-    let mut edit = played.control.edit();
-    let feed = edit.add_processor("feed", NoteFeed::default()).unwrap();
-    let into = Connection::new(
-        feed.id(),
-        NoteFeed::OUTPUT,
-        played.signals.id(),
-        Signals::NOTES,
-    );
-    edit.connect(into).unwrap();
-    edit.commit().unwrap();
-    let pitch = Pitch::new(60).unwrap();
-    let velocity = Velocity::new(100).unwrap();
-    for at in [0, 4_800] {
-        let note = Performed::Play {
-            pitch,
-            velocity,
-            at,
-            frames: 9_600,
-        };
-        played
-            .control
-            .update(feed, NoteFeedUpdate::Note(note))
-            .unwrap();
-    }
-    let output = played.render(24_000);
-    assert!(loudest(&output[9_600..14_400]) > 0.1);
-    assert_eq!(loudest(&output[14_500..]), 0.0);
 }

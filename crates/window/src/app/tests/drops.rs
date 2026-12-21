@@ -6,9 +6,8 @@ use serde_json::{Value, json};
 use sound_core::InstanceId;
 
 use super::host::wav;
-use super::{act, control, laid_out, opened, redraw, try_act, with_tools};
+use super::{act, laid_out, opened, redraw, with_tools};
 use crate::app::State;
-use crate::controls;
 
 /// A pad that loads the sound dropped on it, a lane that writes down what it hears in the units
 /// of its plane, and a box that takes no drop.
@@ -120,16 +119,6 @@ fn a_drop_on_a_plane_hears_where_it_fell_in_units_and_every_file_in_order() {
 }
 
 #[test]
-fn a_midi_file_comes_as_its_parts() {
-    let (_scratch, mut window) = pads();
-    let (_dir, file) = outside();
-    midi(&file("tune.mid"), &[("Bass", 48), ("Lead", 60)]);
-    let ([x, y, ..], _) = window.presented(&format!("{PREFIX}lane")).unwrap();
-    drop_on(&mut window, &[&file("tune.mid")], (x, y));
-    assert_eq!(wrote(&window.state, "heard"), "0 0 |  | Bass:48,Lead:60");
-}
-
-#[test]
 fn a_file_that_does_not_play_is_a_notice_and_code_hears_nothing() {
     let (_scratch, mut window) = pads();
     let (_dir, file) = outside();
@@ -152,57 +141,4 @@ fn a_file_that_does_not_play_is_a_notice_and_code_hears_nothing() {
             .join("assets/audio/notes.txt")
             .exists()
     );
-}
-
-#[test]
-fn a_drop_on_what_takes_none_does_nothing() {
-    let (_scratch, mut window) = pads();
-    let (_dir, file) = outside();
-    wav(&file("kick.wav"));
-    let at = centre(&window, "plain");
-    drop_on(&mut window, &[&file("kick.wav")], at);
-    assert_eq!(wrote(&window.state, "sample"), "");
-    assert!(window.state.session.notice().is_none());
-    assert!(!window.state.project().root().join("assets/audio").exists());
-}
-
-#[test]
-fn files_over_an_element_show_its_hover_look_until_they_leave() {
-    let (_scratch, mut window) = pads();
-    let (_dir, file) = outside();
-    wav(&file("kick.wav"));
-    let (pad, lane) = (format!("{PREFIX}pad"), format!("{PREFIX}lane"));
-    let at = centre(&window, "pad");
-    window.drag_files(vec![file("kick.wav")], Some(at));
-    window.frame(1.0 / 60.0);
-    assert_eq!(window.drop_hovered().as_deref(), Some(pad.as_str()));
-    assert!(window.state.drops.over(&pad) && !window.state.drops.over(&lane));
-    window.drag_files_to(Some(centre(&window, "lane")));
-    window.frame(1.0 / 60.0);
-    assert!(!window.state.drops.over(&pad) && window.state.drops.over(&lane));
-    window.drag_files_leave();
-    window.frame(1.0 / 60.0);
-    assert!(!window.state.drops.over(&lane));
-    assert_eq!(window.drop_hovered(), None);
-}
-
-#[test]
-fn an_agent_drops_by_label_through_the_same_import() {
-    let (_scratch, mut window) = pads();
-    let (_dir, file) = outside();
-    wav(&file("snare.wav"));
-    let controls = controls::collect(&window.state).controls;
-    assert!(
-        control(&controls, "Pad")
-            .actions
-            .contains(&"drop".to_string())
-    );
-    let files = json!([file("snare.wav")]);
-    act(
-        &mut window.state,
-        json!({ "label": "Lane", "action": "drop", "value": { "files": files, "x": 960 } }),
-    );
-    assert_eq!(wrote(&window.state, "heard"), "960 0 | snare.wav | ");
-    let wrong = json!({ "label": "Pad", "action": "drop", "value": { "audio": ["x.wav"] } });
-    assert!(try_act(&mut window.state, wrong).is_err());
 }

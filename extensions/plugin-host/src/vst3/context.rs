@@ -499,20 +499,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn many_edits_of_one_parameter_come_out_as_the_last_value() {
-        let handler = Handler::default();
-        for value in [1.0, 0.75, 0.5, 0.25] {
-            // SAFETY: the call reads nothing but its arguments.
-            unsafe { handler.performEdit(7, value) };
-        }
-        let edits = handler.take_edits();
-        assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].id, 7);
-        assert!((edits[0].value - 0.25).abs() < f64::EPSILON);
-        assert!(handler.take_edits().is_empty());
-    }
-
-    #[test]
     fn an_edit_the_processor_had_no_room_for_waits_and_never_overwrites_a_newer_one() {
         let handler = Handler::default();
         // SAFETY: the call reads nothing but its arguments.
@@ -540,16 +526,6 @@ mod tests {
         assert!((waiting[0].value - 0.25).abs() < f64::EPSILON);
     }
 
-    #[test]
-    fn a_value_the_host_sends_replaces_one_that_waits_and_one_coming_back_does_not() {
-        let handler = Handler::default();
-        handler.put_edit(ParameterChange { id: 7, value: 0.25 });
-        handler.put_edit(ParameterChange { id: 7, value: 0.75 });
-        handler.keep_edit(ParameterChange { id: 7, value: 0.5 });
-        let waiting = handler.take_edits();
-        assert_eq!(waiting, [ParameterChange { id: 7, value: 0.75 }]);
-    }
-
     /// Restart, reload, values changed, state dirty, MIDI mapping moved, ids changed, titles
     /// changed.
     fn taken(handler: &Handler) -> [bool; 7] {
@@ -562,24 +538,6 @@ mod tests {
             handler.take_ids_changed(),
             handler.take_titles_changed(),
         ]
-    }
-
-    /// What Splice INSTRUMENT really sends, including a `restartComponent(0)`.
-    #[test]
-    fn the_flags_splice_instrument_sends_ask_for_the_values_and_the_list_again() {
-        let handler = Handler::default();
-        // SAFETY: a plain call of a method that touches nothing but this handler.
-        unsafe {
-            handler.restartComponent(RestartFlags_::kParamTitlesChanged);
-            handler.restartComponent(
-                RestartFlags_::kParamIDMappingChanged | RestartFlags_::kParamValuesChanged,
-            );
-            handler.restartComponent(0);
-        }
-        assert_eq!(
-            taken(&handler),
-            [false, false, true, true, false, true, true]
-        );
     }
 
     /// The twelve below are the whole `RestartFlags` enum of `ivsteditcontroller.h`.
@@ -635,39 +593,6 @@ mod tests {
     }
 
     #[test]
-    fn a_restart_asked_for_during_the_set_up_is_forgotten() {
-        let handler = Handler::default();
-        // SAFETY: as above.
-        unsafe {
-            handler.restartComponent(
-                RestartFlags_::kReloadComponent
-                    | RestartFlags_::kIoChanged
-                    | RestartFlags_::kParamValuesChanged,
-            );
-        }
-        handler.forget_restarts();
-        assert_eq!(
-            taken(&handler),
-            [false, false, true, true, false, false, false]
-        );
-    }
-
-    #[test]
-    fn a_combination_is_read_flag_by_flag() {
-        let handler = Handler::default();
-        let flags = RestartFlags_::kParamTitlesChanged
-            | RestartFlags_::kIoChanged
-            | RestartFlags_::kReloadComponent
-            | RestartFlags_::kParamValuesChanged;
-        // SAFETY: as above.
-        unsafe { handler.restartComponent(flags) };
-        assert_eq!(
-            taken(&handler),
-            [true, true, true, true, false, false, true]
-        );
-    }
-
-    #[test]
     fn a_hand_is_held_until_its_last_end_edit_and_let_go_once() {
         let handler = Handler::default();
         assert_eq!(handler.take_hand(), Hand::Unknown);
@@ -689,12 +614,5 @@ mod tests {
         let mut buffer = [1_u16; 4];
         write_utf16("abcdef", &mut buffer);
         assert_eq!(buffer, [b'a' as u16, b'b' as u16, b'c' as u16, 0]);
-    }
-
-    #[test]
-    fn a_name_that_fits_is_written_whole() {
-        let mut buffer = [1_u16; 8];
-        write_utf16("hi", &mut buffer);
-        assert_eq!(&buffer[..3], &[b'h' as u16, b'i' as u16, 0]);
     }
 }

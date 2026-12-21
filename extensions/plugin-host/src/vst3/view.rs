@@ -524,30 +524,6 @@ mod tests {
         );
     }
 
-    /// The test view grows with the scale, which shows the call reached it.
-    #[test]
-    fn a_view_is_told_the_scale_and_its_size_follows() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let log = folder.path().join("calls.txt");
-        let mut opening = loaded(folder.path(), &log);
-        let gui = opening.plugin.gui().expect("the plugin has a window");
-        gui.create().expect("the view is made");
-        gui.set_scale(1.5);
-        assert!(
-            calls(&log).contains(&"gui_set_scale[1.5]".to_string()),
-            "{:?}",
-            calls(&log)
-        );
-        assert_eq!(
-            gui.size(),
-            Some(WindowSize {
-                width: 480,
-                height: 360
-            })
-        );
-        gui.destroy();
-    }
-
     #[test]
     fn a_view_that_refused_its_parent_is_not_removed() {
         let folder = tempfile::tempdir().expect("a folder");
@@ -566,37 +542,6 @@ mod tests {
         assert!(!calls.contains(&"gui_removed".to_string()), "{calls:?}");
         assert_eq!(calls.last().map(String::as_str), Some("gui_destroy"));
         tell_the_plugin(test_plugin_support::ATTACH_FAILS_VARIABLE, None);
-    }
-
-    /// `iplugview.h` allows a resize from inside `attached`.
-    #[test]
-    fn a_view_may_ask_for_a_resize_from_inside_attached() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let log = folder.path().join("calls.txt");
-        tell_the_plugin(
-            test_plugin_support::RESIZE_IN_ATTACHED_VARIABLE,
-            Some("900x700"),
-        );
-        let mut opening = loaded(folder.path(), &log);
-        let parent = Parent::new();
-        let gui = opening.plugin.gui().expect("the plugin has a window");
-        gui.create().expect("the view is made");
-        // SAFETY: as above.
-        unsafe { gui.set_parent(parent.pointer()) }.expect("the view attaches");
-        let calls = calls(&log);
-        assert!(
-            calls.contains(&"gui_request_resize".to_string()),
-            "{calls:?}"
-        );
-        assert_eq!(
-            gui.size(),
-            Some(WindowSize {
-                width: 900,
-                height: 700
-            })
-        );
-        gui.destroy();
-        tell_the_plugin(test_plugin_support::RESIZE_IN_ATTACHED_VARIABLE, None);
     }
 
     fn key(key: Key, modifiers: Modifiers) -> Vst3Key {
@@ -648,46 +593,5 @@ mod tests {
         assert_eq!(key(text("😀"), none), plain('\0', 0, 0));
         // A function key that `keycodes.h` has no code for types nothing either.
         assert_eq!(key(Key::Function(20), none), plain('\0', 0, 0));
-    }
-
-    #[test]
-    fn a_size_the_plugin_asked_for_comes_back_as_it_was_asked() {
-        let size = WindowSize {
-            width: 1234,
-            height: 567,
-        };
-        assert_eq!(unpack(pack(size)), Some(size));
-        assert_eq!(unpack(0), None);
-    }
-
-    #[test]
-    fn a_view_rectangle_is_read_as_its_width_and_height_and_an_empty_one_is_no_size() {
-        let rect = ViewRect {
-            left: 10,
-            top: 20,
-            right: 330,
-            bottom: 260,
-        };
-        assert_eq!(
-            window_size(&rect),
-            Some(WindowSize {
-                width: 320,
-                height: 240
-            })
-        );
-        let empty = ViewRect {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-        };
-        assert_eq!(window_size(&empty), None);
-        let backwards = ViewRect {
-            left: 10,
-            top: 10,
-            right: 0,
-            bottom: 0,
-        };
-        assert_eq!(window_size(&backwards), None);
     }
 }

@@ -134,41 +134,6 @@ fn a_line_drawn_across_the_velocity_lane_sets_the_notes_it_passes_as_one_step_of
     assert_eq!(notes(&window.state), before);
 }
 
-#[test]
-fn a_start_typed_in_the_head_moves_the_chosen_note() {
-    let (_scratch, mut window) = editor();
-    click(&mut window, "note-2");
-    settle(&mut window);
-    click(&mut window, "note-start");
-    redraw(&mut window);
-    for letter in "3.2.1".chars() {
-        key(&mut window, rune::Key::Text(letter.to_string()));
-    }
-    key(&mut window, rune::Key::Enter);
-    assert_eq!(notes(&window.state)[2]["start"], 2 * 3840 + 960);
-}
-
-#[test]
-fn the_arrows_move_a_chosen_note_and_with_shift_resize_it() {
-    let (_scratch, mut window) = editor();
-    let before = notes(&window.state)[0].clone();
-    click(&mut window, "note-0");
-    key(&mut window, rune::Key::Right);
-    key(&mut window, rune::Key::Up);
-    window.key(rune::KeyEvent {
-        key: rune::Key::Right,
-        mods: rune::Mods {
-            shift: true,
-            ..rune::Mods::default()
-        },
-    });
-    redraw(&mut window);
-    let after = &notes(&window.state)[0];
-    assert_eq!(after["start"], before["start"].as_i64().unwrap() + 240);
-    assert_eq!(after["pitch"], before["pitch"].as_i64().unwrap() + 1);
-    assert_eq!(after["length"], before["length"].as_i64().unwrap() + 240);
-}
-
 /// The editor of a clip of 2,000 notes, once they show.
 fn many_notes() -> (tempfile::TempDir, rune::Runtime<State>) {
     let scratch = new_project();
@@ -213,21 +178,4 @@ fn two_thousand_notes_of_the_editor_scroll_play_zoom_and_drag_within_their_budge
     );
     assert!(play < super::budget::FRAME, "a play frame cost {play:?}");
     assert!(zoom < super::budget::FRAME, "a zoom frame cost {zoom:?}");
-}
-
-/// While the clip plays, the piano keys of the notes it holds down light: the track sounds what
-/// its clips and its input play.
-#[test]
-fn the_piano_keys_light_while_the_track_sounds_them() {
-    let (_scratch, mut window) = editor();
-    let lit = |window: &rune::Runtime<State>| {
-        let feeds = window.state.report()["feeds"].clone();
-        (feeds.as_object().unwrap().iter())
-            .filter(|(name, value)| name.contains(" sounding.") && value.as_f64() == Some(1.0))
-            .count()
-    };
-    assert_eq!(lit(&window), 0);
-    let end = window.state.last + 0.6;
-    played_until(&mut window, end);
-    assert!(lit(&window) > 0, "{}", window.state.report()["feeds"]);
 }

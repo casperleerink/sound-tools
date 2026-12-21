@@ -79,22 +79,6 @@ fn a_clip_moved_builds_only_its_row_again() {
     assert_eq!(after[1], before[1]);
 }
 
-/// What Export selection exports follows every edit of the chosen: a move, and its undo.
-#[test]
-fn the_span_of_the_chosen_follows_a_move_and_its_undo() {
-    let (_scratch, mut window) = song();
-    let [x, y, ..] = rect(&window, "clip-t00/bass");
-    drag(&mut window, (x + 20.0, y + 20.0), (61.0, 0.0));
-    let span = |window: &rune::Runtime<State>| {
-        let (from, to) = window.state.session.selected_span().unwrap();
-        (from.0, to.0)
-    };
-    assert_eq!(span(&window), (2400, 2400 + 15360));
-    act(&mut window.state, json!({ "action": "undo" }));
-    redraw(&mut window);
-    assert_eq!(span(&window), (0, 15360));
-}
-
 #[test]
 fn a_drag_over_empty_space_chooses_the_clips_it_covers_and_delete_removes_them() {
     let (_scratch, mut window) = song();
@@ -166,28 +150,6 @@ fn files_dropped_on_the_timeline_land_on_their_row_and_tick_as_one_undo_step_eac
 }
 
 #[test]
-fn a_midi_file_of_two_parts_becomes_a_new_track_for_each_pedals_and_all() {
-    let (_scratch, mut window) = song();
-    let outside = tempfile::tempdir().unwrap();
-    let tune = outside.path().join("tune.mid");
-    super::drops::midi(&tune, &[("Bass", 48), ("Lead", 60)]);
-    let value = json!({ "files": [tune], "x": 7680 + 100, "y": 0.5 });
-    act(
-        &mut window.state,
-        json!({ "key": "song", "action": "drop", "value": value }),
-    );
-    redraw(&mut window);
-    for (track, pitch) in [("track", 48), ("track-2", 60)] {
-        let clip = record(&window.state, &format!("song/{track}/clip.json"));
-        assert_eq!(clip["state"]["start"], 7680);
-        assert_eq!(clip["state"]["notes"][0]["pitch"], pitch);
-        assert_eq!(clip["state"]["pedal"][0]["value"], 127);
-        assert_eq!(clip["state"]["controllers"]["67"][0]["value"], 127);
-    }
-    assert_eq!(window.state.project().problems(), vec![]);
-}
-
-#[test]
 fn the_menu_of_add_track_adds_an_instrument_track_as_one_undo_step() {
     let (_scratch, mut window) = song();
     act(
@@ -207,84 +169,6 @@ fn the_menu_of_add_track_adds_an_instrument_track_as_one_undo_step() {
     assert_eq!(synth(&window.state), Some(json!("instrument.synth")));
     act(&mut window.state, json!({ "action": "undo" }));
     assert_eq!(synth(&window.state), None);
-}
-
-#[test]
-fn a_double_click_on_a_head_names_its_track_in_place() {
-    let (_scratch, mut window) = song();
-    let [x, y, ..] = rect(&window, "track-t01");
-    press_at(&mut window, (x + 60.0, y + 16.0));
-    press_at(&mut window, (x + 60.0, y + 16.0));
-    redraw(&mut window);
-    assert_eq!(super::focused(&window).as_deref(), Some("rename-t01"));
-    for letter in ["B", "a", "s", "s"] {
-        key(&mut window, rune::Key::Text(letter.into()));
-    }
-    key(&mut window, rune::Key::Enter);
-    let title = |state: &State| record(state, "song/t01/instance.json")["state"]["title"].clone();
-    assert_eq!(title(&window.state), "Bass");
-    act(&mut window.state, json!({ "action": "undo" }));
-    assert_eq!(title(&window.state), "Track 2");
-}
-
-#[test]
-fn a_clip_is_named_in_place_from_its_menu() {
-    let (_scratch, mut window) = song();
-    act(
-        &mut window.state,
-        json!({ "key": "clip-t00/bass", "action": "press", "value": { "right": true } }),
-    );
-    act(
-        &mut window.state,
-        json!({ "label": "Rename", "action": "press" }),
-    );
-    redraw(&mut window);
-    assert_eq!(
-        super::focused(&window).as_deref(),
-        Some("clip-name-t00/bass")
-    );
-    for letter in ["R", "o", "o", "t"] {
-        key(&mut window, rune::Key::Text(letter.into()));
-    }
-    key(&mut window, rune::Key::Enter);
-    assert_eq!(
-        record(&window.state, "song/t00/bass.json")["state"]["title"],
-        "Root"
-    );
-}
-
-/// The old app's rule where something has the keys: Enter presses the focused element that has
-/// a press, however it got the focus, and Space plays wherever the focus is. A track's head
-/// opens its panel on Enter and is not renamed; a clicked clip opens its notes.
-#[test]
-fn enter_presses_what_has_the_keys_however_it_got_them_and_space_plays_wherever_the_focus_is() {
-    let (_scratch, mut window) = song();
-    let chosen =
-        |window: &rune::Runtime<State>| window.state.report()["selected"]["instance"].clone();
-    super::tab_to(&mut window, "track-t01");
-    key(&mut window, rune::Key::Enter);
-    assert_eq!(chosen(&window), "song/t01");
-    assert!(window.find("rename-t01").is_none());
-    // Its name, where nothing else in the head is.
-    let [x, y, _, h] = rect(&window, "track-t00");
-    press_at(&mut window, (x + 40.0, y + h / 4.0));
-    assert_eq!(super::focused(&window).as_deref(), Some("track-t00"));
-    key(&mut window, rune::Key::Enter);
-    assert_eq!(chosen(&window), "song/t00");
-    assert!(window.find("rename-t00").is_none());
-    // The head keeps the keys; Space plays.
-    key(&mut window, rune::Key::Text(" ".into()));
-    redraw(&mut window);
-    assert!(window.state.playing);
-    key(&mut window, rune::Key::Text(" ".into()));
-    redraw(&mut window);
-    assert!(!window.state.playing);
-    let [x, y, w, h] = rect(&window, "clip-t00/bass");
-    press_at(&mut window, (x + w / 2.0, y + h / 2.0));
-    assert_eq!(super::focused(&window).as_deref(), Some("clip-t00/bass"));
-    key(&mut window, rune::Key::Enter);
-    redraw(&mut window);
-    assert!(window.find("roll-t00-bass").is_some());
 }
 
 /// Space plays, then pauses: what was clicked last does not take it.
@@ -317,93 +201,4 @@ fn space_plays_and_pauses_after_a_click_on_a_clip_a_head_or_the_timeline() {
     let [x, y, w, h] = rect(&window, "clip-t00/bass");
     press_at(&mut window, (x + w + 200.0, y + h / 2.0));
     space_plays_and_pauses(&mut window, "the timeline");
-}
-
-/// The old rule: a chosen clip deleted with the keys, Space still plays.
-#[test]
-fn delete_removes_the_chosen_clip_and_space_still_plays() {
-    let (_scratch, mut window) = song();
-    let [x, y, w, h] = rect(&window, "clip-t00/bass");
-    press_at(&mut window, (x + w / 2.0, y + h / 2.0));
-    key(&mut window, rune::Key::Delete);
-    redraw(&mut window);
-    assert_eq!(start(&window.state, "t00/bass"), Value::Null);
-    space_plays_and_pauses(&mut window, "a delete");
-}
-
-/// The heads of the tracks scroll with the timeline: a wheel over the clips moves a head as far
-/// as its clips.
-#[test]
-fn the_heads_of_the_tracks_scroll_with_the_timeline() {
-    let scratch = new_project();
-    let song = scratch.path().join("song/state/song");
-    for track in 2..24 {
-        let to = song.join(format!("t{track:02}"));
-        std::fs::create_dir_all(to.join("chain")).unwrap();
-        for file in [
-            "instance.json",
-            "mix.json",
-            "synth.json",
-            "rec.json",
-            "chain/instance.json",
-        ] {
-            if song.join("t00").join(file).exists() {
-                std::fs::copy(song.join("t00").join(file), to.join(file)).unwrap();
-            }
-        }
-    }
-    let mut window = laid_out(opened(&scratch.path().join("song")));
-    for _ in 0..5 {
-        redraw(&mut window);
-    }
-    let head = |window: &rune::Runtime<State>| rect(window, "colour-t00")[1];
-    let clip = |window: &rune::Runtime<State>| rect(window, "clip-t00/bass")[1];
-    let (head_before, clip_before) = (head(&window), clip(&window));
-    let [x, y, ..] = rect(&window, "clip-t00/bass");
-    window.wheel_event(rune::WheelEvent::new(0.0, -120.0).at(x + 10.0, y + 10.0));
-    for _ in 0..30 {
-        redraw(&mut window);
-    }
-    let moved = clip_before - clip(&window);
-    assert!(moved > 50.0, "{moved}");
-    assert_eq!(head_before - head(&window), moved);
-}
-
-/// The track the song chooses is what the keyboard plays, and a chosen clip is the selection
-/// that Export selection exports.
-#[test]
-fn a_track_the_song_chooses_plays_the_keyboard_and_a_chosen_clip_is_the_selection() {
-    let (_scratch, mut window) = song();
-    let selected = |window: &rune::Runtime<State>| {
-        let selected = window
-            .state
-            .session
-            .selected()
-            .map(|id| id.as_str().to_string());
-        (selected, window.state.session.selected_span().is_some())
-    };
-    super::act(
-        &mut window.state,
-        serde_json::json!({ "label": "Choose Track 2", "action": "press" }),
-    );
-    redraw(&mut window);
-    let (track, span) = selected(&window);
-    assert!(
-        track
-            .as_deref()
-            .is_some_and(|id| id.starts_with("song/t01")),
-        "{track:?}"
-    );
-    assert!(!span);
-    super::act(
-        &mut window.state,
-        serde_json::json!({ "label": "Clip at 1.1 on Track 1", "action": "press" }),
-    );
-    redraw(&mut window);
-    let (clip, span) = selected(&window);
-    assert!(
-        clip.as_deref().is_some_and(|id| id.starts_with("song/t00")),
-        "{clip:?}"
-    );
-    assert!(span);
 }

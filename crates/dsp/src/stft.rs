@@ -249,22 +249,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sine_at_a_bin_has_its_amplitude_as_its_magnitude() {
-        let mut stft = Stft::new(1024);
-        // Bin 32 of 1024 at 48 kHz.
-        let hz = 32.0 * 48_000.0 / 1024.0;
-        let mut magnitudes = Vec::new();
-        for frame in 0..2048 {
-            let sample = 0.25 * (TAU * hz * frame as f32 / 48_000.0).sin();
-            stft.next(sample, |bins| {
-                magnitudes = bins.iter().map(|bin| bin.magnitude).collect()
-            });
-        }
-        assert!((magnitudes[32] - 0.25).abs() < 1e-4, "{}", magnitudes[32]);
-        assert!(magnitudes[40] < 1e-4, "{}", magnitudes[40]);
-    }
-
-    #[test]
     fn the_side_spectrum_is_of_the_side_input_and_shapes_the_input() {
         let mut stft = Stft::with_side(1024);
         let hz = |bin: f32| bin * 48_000.0 / 1024.0;

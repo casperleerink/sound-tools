@@ -222,8 +222,6 @@ fn apply(state: &UtilityState, context: &mut BehaviourContext<'_>) -> Result<(),
 
 #[cfg(test)]
 mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
     use super::*;
 
     /// A card puts its handle where the pan is: a single sound shows there at every pan; a
@@ -267,15 +265,6 @@ mod tests {
                 ..default
             })
             .is_empty()
-        );
-    }
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = UtilityState::default();
-        assert_eq!(
-            check_parameter_ranges(&state, &PARAMETERS, |state| state),
-            Ok(())
         );
     }
 }

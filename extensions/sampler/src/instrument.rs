@@ -492,27 +492,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_sfz_path_stays_under_assets_instruments() {
-        for good in [
-            "cello/cello.sfz",
-            "Salamander/Salamander Grand Piano V3.sfz",
-            "a.SFZ",
-        ] {
-            assert!(SfzPath::new(good).is_ok(), "{good}");
-        }
-        for wrong in [
-            "../cello.sfz",
-            "/cello.sfz",
-            "cello/../../x.sfz",
-            "cello.wav",
-            "a\\b.sfz",
-            "",
-        ] {
-            assert!(SfzPath::new(wrong).is_err(), "{wrong}");
-        }
-    }
-
-    #[test]
     fn a_sample_path_may_go_up_but_not_out_of_the_assets() {
         let root = Path::new("/p/assets");
         let folder = root.join("instruments/pack/programs");

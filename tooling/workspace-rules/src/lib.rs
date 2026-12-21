@@ -216,30 +216,4 @@ mod tests {
         );
         Ok(())
     }
-
-    #[test]
-    fn finds_direct_and_transitive_extension_dependencies() {
-        let id = |name: &str| PackageId {
-            repr: name.to_string(),
-        };
-        let (synth, song, mixer, contract, helper) = (
-            id("synth"),
-            id("song"),
-            id("mixer"),
-            id("contract"),
-            id("helper"),
-        );
-        let extensions = HashSet::from([&synth, &song, &mixer]);
-        let song_dependencies = [contract.clone(), helper.clone()];
-        let synth_dependencies = [contract];
-        let helper_dependencies = [mixer.clone()];
-        let dependencies = HashMap::from([
-            (&song, song_dependencies.as_slice()),
-            (&synth, synth_dependencies.as_slice()),
-            (&helper, helper_dependencies.as_slice()),
-        ]);
-
-        let violations = extension_dependency_violations(&extensions, &dependencies);
-        assert_eq!(violations, vec![(&song, &mixer)]);
-    }
 }

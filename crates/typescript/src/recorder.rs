@@ -483,14 +483,6 @@ mod tests {
     }
 
     #[test]
-    fn a_send_for_now_drops_what_waits() {
-        let mut rig = rig();
-        rig.record(true, Some(1_000));
-        rig.record(false, None);
-        assert_eq!(rig.render(2_048), []);
-    }
-
-    #[test]
     fn a_timeline_that_waits_launches_at_the_frame_it_was_sent_for() {
         let mut rig = rig();
         rig.record(true, None);

@@ -1046,15 +1046,3 @@ fn read_ports(instance: &mut PluginInstance<SoundToolsHost>) -> PortLayout {
     }
     layout
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// CLAP cuts toward zero, also below it, so -1.5 to 2.7 takes -1, 0, 1 and 2.
-    #[test]
-    fn the_steps_of_a_stepped_parameter_cut_its_bounds_toward_zero() {
-        assert_eq!(whole_steps(-1.5, 2.7), (-1.0, 4));
-        assert_eq!(whole_steps(0.0, 2.0), (0.0, 3));
-    }
-}

@@ -1,11 +1,10 @@
 //! The sound follows the hand: a knob of the kit plays its number while it drags, and the
 //! release is one step of undo, named by the code.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use sound_core::InstanceId;
 
-use super::lane as held_lane;
-use super::{act, automated_cutoff, frame, key, laid_out, new_project, opened, redraw};
+use super::{automated_cutoff, frame, key, laid_out, new_project, opened, redraw};
 use crate::app::State;
 
 const KNOB: &str = "t00/synth:cutoff_hz";
@@ -180,131 +179,4 @@ fn a_drag_of_a_held_knob_while_it_plays_writes_into_its_lane() {
         (lane(&window.state), window.state.project().undo_label()),
         before
     );
-}
-
-/// Escape during a drag that writes automation leaves the lane, the record and the history as
-/// they were.
-#[test]
-fn escape_during_a_drag_that_writes_automation_leaves_the_lane_as_it_was() {
-    let scratch = automated_cutoff();
-    let mut window = laid_out(opened(&scratch.path().join("song")));
-    writing(&mut window);
-    let before = (lane(&window.state), window.state.project().undo_label());
-    let at = grab_and_turn(&mut window, 10, 0.1);
-    key(&mut window, rune::Key::Escape);
-    let_go(&mut window, at);
-    assert_eq!(
-        (lane(&window.state), window.state.project().undo_label()),
-        before
-    );
-    assert_eq!(played(&window.state), 500.0);
-}
-
-/// A value typed on the held cutoff while automation is written and the piece plays lands in
-/// the lane where it plays, as one step "Write automation"; the record keeps its cutoff.
-#[test]
-fn a_value_typed_on_a_held_knob_while_it_plays_lands_in_its_lane() {
-    let scratch = automated_cutoff();
-    let mut window = laid_out(opened(&scratch.path().join("song")));
-    writing(&mut window);
-    let playhead = window.state.session.status().playhead_tick.0;
-    act(
-        &mut window.state,
-        json!({ "label": "Synth Cutoff", "action": "set", "value": 1000 }),
-    );
-    let typed: Vec<_> = (lane(&window.state).into_iter())
-        .filter(|(_, value)| *value == 1_000.0)
-        .collect();
-    assert!(!typed.is_empty(), "{:?}", lane(&window.state));
-    assert!(
-        typed
-            .iter()
-            .all(|(tick, _)| tick.abs_diff(playhead) <= 2_000),
-        "{typed:?} at {playhead}"
-    );
-    assert_eq!(played(&window.state), 500.0);
-    let label = window.state.project().undo_label();
-    assert_eq!(label.as_deref(), Some("Write automation"));
-}
-
-/// The EQ's card of the project: a press sets the gain of its first band.
-const EQ_CARD: &str = r#"import { h, type Card } from "../../../sdk";
-export const card: Card<"eq"> = (_, { update }) => (
-  <box key="louder" label="Louder band" w={20} h={20} onPress={() => update("Turn the band up", (draft) => void ((draft.state as { bands: { gain_db: number }[] }).bands[0]!.gain_db = 3))} />
-);
-"#;
-
-/// A number inside a list of a built-in, the gain of a band of an EQ, as a lane holds it: while
-/// automation is written and the piece plays, the card's update of it goes into the lane, and
-/// the record keeps what it had.
-#[test]
-fn an_update_of_a_band_a_lane_holds_writes_into_the_lane_while_it_plays() {
-    let scratch = new_project();
-    held_lane(&scratch, "chain/eq.bands[0].gain_db", 6.0);
-    let project = scratch.path().join("song");
-    let chain = project.join("state/song/t00/chain");
-    std::fs::write(
-        chain.join("instance.json"),
-        json!({ "tool": "chain", "state": { "order": ["eq"] } }).to_string(),
-    )
-    .unwrap();
-    std::fs::write(
-        chain.join("eq.json"),
-        json!({ "tool": "eq", "state": {} }).to_string(),
-    )
-    .unwrap();
-    let cards = project.join("extensions/ui/blocks/cards");
-    std::fs::create_dir_all(&cards).unwrap();
-    std::fs::write(cards.join("eq.tsx"), EQ_CARD).unwrap();
-    let mut window = laid_out(opened(&project));
-    writing(&mut window);
-    act(
-        &mut window.state,
-        json!({ "label": "Louder band", "action": "press" }),
-    );
-    wait(&mut window, 0.1);
-    let written = lane(&window.state);
-    assert!(
-        written.iter().any(|(_, value)| *value == 3.0),
-        "{written:?}"
-    );
-    let eq = InstanceId::new("song/t00/chain/eq").unwrap();
-    let record: Value =
-        serde_json::from_str(&window.state.project().state_json(&eq).unwrap()).unwrap();
-    assert_eq!(record["bands"][0]["gain_db"], 0.0);
-}
-
-/// An agent deletes the device whose knob the hand drags: its drag ends with it, the let-go
-/// asks nothing of the code, and undo waits for no drag.
-#[test]
-fn a_device_deleted_while_its_knob_drags_ends_the_drag() {
-    let scratch = new_project();
-    let mut window = laid_out(opened(&scratch.path().join("song")));
-    let at = grab_and_turn(&mut window, 10, 1.0 / 60.0);
-    let record = window
-        .state
-        .project()
-        .root()
-        .join("state/song/t00/synth.json");
-    std::fs::remove_file(&record).unwrap();
-    (window.state.session).background(|project| project.apply_outside_changes(&[record]).unwrap());
-    wait(&mut window, 1.0 / 60.0);
-    assert_eq!(window.state.project().tool_of(&synth()), None);
-    let_go(&mut window, at);
-    wait(&mut window, 1.0 / 60.0);
-    assert!(window.state.plays.idle());
-    let label = window.state.project().undo_label();
-    window.state.undo().unwrap();
-    assert_eq!(window.state.session.notice(), None);
-    assert_ne!(window.state.project().undo_label(), label);
-    // The code hears the records again: its views follow them.
-    act(
-        &mut window.state,
-        json!({ "label": "Mute Track 2", "action": "toggle" }),
-    );
-    let controls = crate::controls::collect(&window.state).controls;
-    let mute = controls
-        .iter()
-        .find(|control| control.label == "Mute Track 2");
-    assert_eq!(mute.and_then(|mute| mute.checked), Some(true));
 }

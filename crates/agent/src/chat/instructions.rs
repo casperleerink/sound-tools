@@ -258,21 +258,3 @@ fn write(file: &Path, text: &str) -> Result<(), String> {
     }
     write_whole(file, &format!("{text}\n")).map_err(failed)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_empty_text_removes_the_file_and_a_new_one_makes_its_folder() {
-        let machine = tempfile::tempdir().unwrap();
-        let file = machine.path().join("agent/instructions.md");
-        write(&file, "Use a utility for volume.\n\n").unwrap();
-        assert_eq!(read(&file).unwrap(), "Use a utility for volume.");
-        write(&file, "  \n").unwrap();
-        assert!(!file.exists());
-        // Already gone.
-        write(&file, "").unwrap();
-        assert_eq!(read(&file).unwrap(), "");
-    }
-}

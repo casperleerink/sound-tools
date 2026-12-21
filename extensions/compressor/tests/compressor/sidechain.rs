@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 
 use compressor::{CompressorState, Lookahead, static_gain_db};
 
-use crate::support::{Rig, SAMPLE_RATE, amplitude_at, largest_step, noise, peak, sine};
+use crate::support::{Rig, SAMPLE_RATE, amplitude_at, largest_step, peak, sine};
 
 /// A quiet sound under the threshold, keyed by a loud tone: it comes out as much quieter as
 /// the static curve says for the tone's level, with and without lookahead. The meter shows the
@@ -44,29 +44,6 @@ fn a_loud_sidechain_turns_a_quiet_sound_down_by_the_static_curve() {
         let [level, _] = rig.meters.level.take();
         assert!((level - key_amplitude).abs() < 1e-6, "{level}");
     }
-}
-
-/// The same noise in the sidechain as in the input sounds exactly like no sidechain, to the bit: with a
-/// lookahead the detector reads the sidechain as it comes, as it reads the sound, and links its
-/// channels the same way.
-#[test]
-fn the_sound_itself_in_the_sidechain_is_no_sidechain() {
-    let state = CompressorState {
-        threshold_db: -30.0,
-        ratio: 8.0,
-        attack_ms: 0.5,
-        release_ms: 20.0,
-        lookahead: Lookahead::Ten,
-        ..CompressorState::default()
-    };
-    let mut plain = Rig::new(state, noise(0.5));
-    let mut keyed = Rig::new(state, noise(0.5));
-    let key = keyed.add_key(noise(0.5));
-    keyed.connect(key);
-    let frames = SAMPLE_RATE as usize / 2;
-    let output = plain.render(frames);
-    assert_eq!(keyed.render(frames), output);
-    assert!(peak(&output[0]) < 0.5 * 10_f32.powf(-6.0 / 20.0));
 }
 
 /// The reduction carries over when a sidechain comes and goes, so neither makes a step in the

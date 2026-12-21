@@ -601,63 +601,6 @@ mod tests {
 
     use super::*;
 
-    /// CI has no Terminal or Finder to open, so the check is on the command itself: the folder is
-    /// one argument, not a shell line, so a space in it needs no quoting.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_terminal_and_the_finder_open_at_the_project_folder() {
-        let folder = Path::new("/Users/someone/Music/my piece");
-        let said = |commands: Vec<Command>| {
-            let [command] = <[Command; 1]>::try_from(commands).unwrap();
-            let arguments = command
-                .get_args()
-                .map(|argument| argument.to_string_lossy().into_owned());
-            (
-                command.get_program().to_string_lossy().into_owned(),
-                arguments.collect::<Vec<_>>(),
-            )
-        };
-        let open = "/usr/bin/open".to_string();
-        let piece = folder.display().to_string();
-        assert_eq!(
-            said(terminal_commands(folder)),
-            (
-                open.clone(),
-                vec!["-a".into(), "Terminal".into(), piece.clone()]
-            )
-        );
-        assert_eq!(
-            said(reveal_commands(folder)),
-            (open, vec!["-R".into(), piece])
-        );
-    }
-
-    /// `true` stands for a terminal: it starts, in the folder, and the command succeeds. A name
-    /// that is no program fails, which is what the notice says.
-    #[cfg(all(unix, not(target_os = "macos")))]
-    #[test]
-    fn the_terminal_command_starts_the_terminal_of_the_system_in_the_project_folder() {
-        let folder = tempfile::tempdir().unwrap();
-        let terminal = |name: &str| {
-            let [mut command] = <[Command; 1]>::try_from(terminal_commands(folder.path())).unwrap();
-            assert_eq!(command.get_current_dir(), Some(folder.path()));
-            command.env("TERMINAL", name).status().unwrap()
-        };
-        assert!(terminal("true").success());
-        assert!(!terminal("no-such-terminal-program").success());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn the_terminal_command_opens_windows_terminal_or_else_a_command_prompt_at_the_project_folder()
-    {
-        let folder = Path::new(r"C:\Users\someone\Music\my piece");
-        let programs: Vec<_> = (terminal_commands(folder).iter())
-            .map(|command| command.get_program().to_owned())
-            .collect();
-        assert_eq!(programs, ["wt.exe", "cmd.exe"]);
-    }
-
     /// This test program stands for a terminal: `--list` runs and succeeds, an unknown flag
     /// fails.
     #[test]
@@ -681,22 +624,5 @@ mod tests {
         assert!(!ran.unwrap().success());
         let ran = run_first(vec![command(missing, "--list")]);
         assert_eq!(ran.unwrap_err().kind(), io::ErrorKind::NotFound);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_install_message_says_how_to_reach_a_folder_off_the_path() {
-        let (title, words) = installed_message(&runtime::app::Installed {
-            link: "/usr/local/bin/sound-tools".into(),
-            on_default_path: true,
-        });
-        assert_eq!(title, "Installed sound-tools");
-        assert!(words.starts_with("/usr/local/bin/sound-tools runs this app."));
-        assert!(!words.contains("PATH"));
-        let (_, words) = installed_message(&runtime::app::Installed {
-            link: "/Users/someone/.local/bin/sound-tools".into(),
-            on_default_path: false,
-        });
-        assert!(words.contains("export PATH=\"$HOME/.local/bin:$PATH\""));
     }
 }

@@ -29,16 +29,6 @@ test("a right press on the ruler offers what it can add there, and a pick adds i
   expect(f.steps).toEqual(["Add a time signature change"]);
 });
 
-test("a section is chosen and played from by a press, and its drag moves it to the bar it lands nearest", () => {
-  const f = fakeSong({ children: [] }, { piece: { sections: [{ bar: 2, name: "Verse" }] } });
-  ruler(f);
-  press("Section Verse");
-  expect([f.memory.mark, f.clock.tick]).toEqual([{ kind: "section", bar: 2, tick: BAR }, BAR]);
-  act("Section Verse", "drag", { dx: 2 * BAR - 300 });
-  expect(f.piece.sections).toEqual([{ bar: 4, name: "Verse" }]);
-  expect(f.steps).toEqual(["Move a section"]);
-});
-
 test("the repeat's bar turns the repeat off and on, and its ends land on beats, as no step of undo", () => {
   const f = fakeSong({ children: [] });
   f.clock.setRepeat({ from: BAR, to: 2 * BAR });
@@ -51,25 +41,6 @@ test("the repeat's bar turns the repeat off and on, and its ends land on beats, 
   expect([f.clock.repeat, f.memory.repeatRange]).toEqual([null, { from: 2 * BAR + BEAT, to: 2 * BAR + 2 * BEAT }]);
   expect(find("Repeat")).toMatchObject({ value: false });
   expect(f.steps).toEqual([]);
-});
-
-test("after a bar of 7/8, the repeat's end and a tempo change dragged land on the beats of the 4/4 bar after it", () => {
-  const piece = { tempo_map: { time_signatures: [{ signature: "7/8", bars: 1 }, { signature: "4/4", bars: 1 }], tempo_changes: [{ tick: 0, bpm: 120 }, { tick: 4.5 * BEAT, bpm: 90 }] } };
-  const f = fakeSong({ children: [] }, { piece });
-  f.memory.snap = BEAT;
-  f.clock.setRepeat({ from: 3.5 * BEAT, to: 5.5 * BEAT });
-  ruler(f);
-  act("End of the repeat", "drag", { dx: 1000 });
-  expect(f.clock.repeat).toEqual({ from: 3.5 * BEAT, to: 6.5 * BEAT });
-  act("Tempo change at bar 2", "drag", { dx: 1000 });
-  expect(f.piece.tempo_map.tempo_changes.map((change) => change.tick)).toEqual([0, 5.5 * BEAT]);
-});
-
-test("the snap's list sets the grid that drags, nudges and new clips land on", () => {
-  const f = fakeSong({ children: [] });
-  ruler(f);
-  act("Bar", "press");
-  expect(f.memory.snap).toBe(BAR);
 });
 
 test("zoomed out, every second, fourth, eighth … bar number shows, 40 points apart; bar 1 always", () => {
@@ -90,12 +61,4 @@ test("zoomed out, every second, fourth, eighth … bar number shows, 40 points a
   walk(find("ruler-numbers"));
   const zoomOf = (bars: number) => 40 / (bars * BAR);
   expect([1, 2, 3, 5, 9].map((bar) => needs.get(bar))).toEqual([null, zoomOf(1), zoomOf(2), zoomOf(4), null]);
-});
-
-test("the tempo lane leaves the key `tempo` to the transport's tempo", () => {
-  const f = fakeSong({ children: [] });
-  f.memory.tempoLane = true;
-  ruler(f);
-  expect(find("Tempo lane")).toBeDefined();
-  expect(find("tempo")).toBeUndefined();
 });

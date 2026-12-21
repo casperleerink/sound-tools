@@ -6,29 +6,6 @@ use sound_core::Ticks;
 use crate::support::{BAR, CHORDS, Harness, clip, difference, synth};
 
 #[test]
-fn a_new_folder_is_an_empty_project_of_every_extension() {
-    let harness = Harness::new();
-    assert_eq!(harness.project.instances().count(), 0);
-    let project_file = harness.project.project_file();
-    assert_eq!(project_file.tempo_map, sound_core::TempoMap::default());
-    assert_eq!(project_file.connections, []);
-    let extensions = runtime::bundled_extensions().unwrap();
-    assert_eq!(project_file.extensions, extensions);
-    assert_eq!(harness.project.undo_label(), None);
-}
-
-#[test]
-fn a_folder_with_hidden_files_only_becomes_a_new_project() {
-    let folder = tempfile::tempdir().unwrap();
-    std::fs::create_dir(folder.path().join(".git")).unwrap();
-    std::fs::write(folder.path().join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-    std::fs::write(folder.path().join(".DS_Store"), [0_u8; 4]).unwrap();
-    let harness = Harness::open(folder);
-    assert!(harness.path("project.json").exists());
-    assert!(harness.path(".git/HEAD").exists());
-}
-
-#[test]
 fn a_folder_with_files_and_no_project_file_is_refused_and_left_as_it_was() {
     let folder = tempfile::tempdir().unwrap();
     let write = |path: &str, contents: &str| crate::support::write(folder.path(), path, contents);

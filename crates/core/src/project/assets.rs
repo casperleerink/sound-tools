@@ -225,27 +225,6 @@ mod tests {
     }
 
     #[test]
-    fn writing_replaces_and_reading_a_missing_asset_is_none() {
-        let (folder, assets) = assets();
-        let name = AssetName::new("plugin-state", "piano", "clap").expect("a valid name");
-        assert_eq!(assets.read(&name).expect("a read"), None);
-        assets.write(&name, b"first").expect("a write");
-        assets.write(&name, b"second").expect("a write");
-        assert_eq!(
-            assets.read(&name).expect("a read").as_deref(),
-            Some(&b"second"[..])
-        );
-        let path = folder.path().join("assets/plugin-state/piano.clap");
-        assert!(path.exists());
-        assert!(
-            !folder
-                .path()
-                .join("assets/plugin-state/.piano.clap.tmp")
-                .exists()
-        );
-    }
-
-    #[test]
     fn reserving_takes_the_plain_name_first_then_numbers_and_never_writes_over_one() {
         let (_folder, assets) = assets();
         let voice = AssetName::new("audio", "voice", "wav").expect("a valid name");

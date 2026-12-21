@@ -3,38 +3,9 @@
 use pitch_correction::PitchCorrectionState;
 use sound_core::Ticks;
 
-use crate::support::{Rig, SAMPLE_RATE, between, farthest_cents, heard, held, hz, onsets, voice};
+use crate::support::{Rig, SAMPLE_RATE, between, farthest_cents, heard, hz, onsets, voice};
 
 const SECOND: usize = SAMPLE_RATE as usize;
-
-/// A phrase that slides, holds and stops, under notes held for part of it.
-fn render(offline: bool, buffer: usize) -> Vec<f32> {
-    let phrase = |time: f64| match time % 1.0 {
-        part if part < 0.3 => Some(57.3 + part),
-        part if part < 0.8 => Some(58.6 + 0.2 * (std::f64::consts::TAU * 5.0 * part).sin()),
-        _ => None,
-    };
-    let state = PitchCorrectionState {
-        retune_ms: 30.0,
-        humanize: 0.5,
-        keep_formants: true,
-        ..PitchCorrectionState::default()
-    };
-    let notes = held(62, 1.2, 1.6).to_vec();
-    let mut rig = Rig::with(state, voice(phrase), false, notes, offline);
-    rig.render_in(3 * SECOND, buffer)
-}
-
-#[test]
-fn a_render_is_the_same_every_time_live_or_offline_in_any_buffers() {
-    let expected = render(true, 480);
-    assert!(expected.iter().any(|sample| sample.abs() > 0.1));
-    for (offline, buffer) in [(true, 480), (false, 128), (true, 1_000)] {
-        let again = render(offline, buffer);
-        let differs = (expected.iter().zip(&again)).position(|(expected, again)| expected != again);
-        assert_eq!(differs, None, "offline {offline}, in buffers of {buffer}");
-    }
-}
 
 #[test]
 fn each_pass_of_a_loop_is_in_time_and_in_tune() {

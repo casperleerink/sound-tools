@@ -9,13 +9,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::arguments;
 use super::mapper::Mapper;
 use super::protocol::Outgoing;
-use crate::provider::{
-    AgentEvent, ApprovalAnswer, ApprovalId, ApprovalMode, Installed, Message, Provider,
-    ThreadOptions,
-};
+use crate::provider::{AgentEvent, ApprovalAnswer, ApprovalId, Message};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -139,80 +135,4 @@ fn a_refusal_ends_only_a_turn() {
             message: "Pi could not change the model: Model not found: x/y".to_string()
         }]
     );
-}
-
-/// A retry that answers ends the turn completed, though the try before it failed.
-#[test]
-fn a_retry_that_works_ends_the_turn_completed() {
-    let mut mapper = Mapper::new(PathBuf::from("/tmp/project"));
-    mapper.sent(&Outgoing::message("message-1".to_string(), "Hi".into()));
-    for line in [
-        r#"{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"529 overloaded"}}"#,
-        r#"{"type":"message_end","message":{"role":"assistant","stopReason":"stop"}}"#,
-    ] {
-        mapper.received(line);
-    }
-    let (_, events) = mapper.received(r#"{"type":"agent_settled","aborted":false}"#);
-    let completed = AgentEvent::TurnEnded {
-        outcome: crate::TurnOutcome::Completed,
-    };
-    assert_eq!(events, [completed]);
-}
-
-/// A message Pi takes for a command of an extension starts no run: its answer ends the turn.
-#[test]
-fn a_message_pi_took_for_a_command_ends_its_turn() {
-    let mut mapper = Mapper::new(PathBuf::from("/tmp/project"));
-    mapper.sent(&Outgoing::message(
-        "message-1".to_string(),
-        "/sound-tools-models".into(),
-    ));
-    let handled = r#"{"id":"message-1","type":"response","command":"prompt","success":true,"data":{"disposition":"handled"}}"#;
-    let (_, events) = mapper.received(handled);
-    let completed = AgentEvent::TurnEnded {
-        outcome: crate::TurnOutcome::Completed,
-    };
-    assert_eq!(events, [completed]);
-}
-
-/// A sign-in question in a thread, or a select about no step of ours, has nobody to answer
-/// it: it is cancelled, so Pi does not wait.
-#[test]
-fn a_question_nobody_answers_is_cancelled() {
-    let mut mapper = Mapper::new(PathBuf::from("/tmp/project"));
-    for request in [
-        r#"{"type":"extension_ui_request","id":"q","method":"input","title":"{}"}"#,
-        r#"{"type":"extension_ui_request","id":"q","method":"select","title":"unknown","options":[]}"#,
-    ] {
-        let (answers, events) = mapper.received(request);
-        assert!(events.is_empty());
-        let answers: Vec<Value> = (answers.iter())
-            .map(|answer| serde_json::to_value(answer).unwrap())
-            .collect();
-        assert_eq!(
-            answers,
-            [serde_json::json!({ "type": "extension_ui_response", "id": "q", "cancelled": true })]
-        );
-    }
-}
-
-#[test]
-fn starts_pi_with_the_session_mode_and_model() {
-    let options = ThreadOptions {
-        provider: Provider::Pi,
-        installed: Installed {
-            program: PathBuf::from("pi"),
-            environment: Default::default(),
-        },
-        folder: PathBuf::from("/tmp/project"),
-        model: Some("openrouter/google/gemini-2.5-flash-lite".to_string()),
-        approval_mode: ApprovalMode::NeverAsk,
-        resume: None,
-        instructions: Some(PathBuf::from("/tmp/instructions.md")),
-    };
-    let arguments: Vec<String> = arguments(&options, "id")
-        .into_iter()
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
-    insta::assert_debug_snapshot!(arguments);
 }

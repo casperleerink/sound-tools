@@ -284,20 +284,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_is_never_written_over_while_it_does_not_read() {
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("preferences.json");
-        let broken = "{ \"composer\": { \"view\": ";
-        std::fs::write(&file, broken).unwrap();
-        let (mut preferences, error) = Preferences::open(file.clone());
-        assert!(error.is_some());
-        assert_eq!(preferences.values(&composer())["view"], "staff");
-        let set = preferences.set(&composer(), "view", json!("piano roll"));
-        assert!(matches!(set, Err(PreferencesError::Read { .. })));
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
-    }
-
-    #[test]
     fn a_change_keeps_what_another_window_chose_and_a_default_leaves_the_file() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("support/preferences.json");

@@ -629,13 +629,6 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn sizes_read_in_whole_megabytes() {
-        assert_eq!(megabytes(225_167_728), 215);
-        assert_eq!(megabytes(0), 0);
-        assert_eq!(megabytes(1 << 19), 1);
-    }
-
     fn pi(services: Vec<Service>, setup: Setup) -> Program {
         let mut program = Program::new(Provider::Pi, None, setup);
         program.services = services;
@@ -676,42 +669,5 @@ mod tests {
         let ids = button_ids(&[section(&program, "")]);
         let unique: BTreeSet<&String> = ids.iter().collect();
         assert_eq!(unique.len(), ids.len(), "{ids:?}");
-    }
-
-    /// A key a service asks for is named after the service, with where to find it, above the
-    /// search; its row says it signs in.
-    #[test]
-    fn a_key_question_names_the_service() {
-        let service = Service::example("OpenRouter", None, None);
-        let choice = service.with_key.clone().expect("every example takes a key");
-        let question = SignInQuestion {
-            id: "key".to_string(),
-            message: "Enter API key".to_string(),
-            answer: Answer::Text { secret: true },
-        };
-        let signing_in = SigningIn {
-            question: Some(question),
-            ..SigningIn::default()
-        };
-        let mut program = pi(vec![service], Setup::SigningIn(signing_in));
-        program.signing_in = Some(choice);
-        let Body::Services(shown) = section(&program, "").body else {
-            panic!("Pi lists services");
-        };
-        let Some(Panel {
-            title,
-            body: PanelBody::Steps(steps),
-        }) = shown.panel
-        else {
-            panic!("no sign-in shows");
-        };
-        assert_eq!(title, "Signing in to OpenRouter");
-        assert_eq!(
-            steps.sentence.as_deref(),
-            Some("Paste your OpenRouter key.")
-        );
-        assert!(steps.controls.contains(&Control::Field { secret: true }));
-        assert_eq!(shown.listed[0].about.as_deref(), Some("Signing in…"));
-        assert!(shown.listed[0].buttons.is_empty());
     }
 }

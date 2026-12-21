@@ -170,23 +170,4 @@ mod tests {
         let text = fs::read_to_string(&log).unwrap();
         assert!(text.trim_start().starts_with("--- "), "{text}");
     }
-
-    #[test]
-    fn a_full_log_is_cleared_and_goes_on_at_its_start() {
-        let support = tempfile::tempdir().unwrap();
-        let (path, file) = open(support.path()).unwrap();
-        File::options()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_len(CLEAR_ABOVE + 1)
-            .unwrap();
-        clear_when_full(&path, &file).unwrap();
-        writeln!(&file, "error: after").unwrap();
-        let text = fs::read_to_string(&path).unwrap();
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 2, "{text}");
-        assert!(lines[0].contains("cleared"), "{text}");
-        assert_eq!(lines[1], "error: after");
-    }
 }

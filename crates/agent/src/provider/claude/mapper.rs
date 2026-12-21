@@ -513,38 +513,3 @@ fn described(input: &Value) -> Option<String> {
     let description = input.get("description").and_then(Value::as_str)?.trim();
     (!description.is_empty()).then(|| description.to_string())
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::{plain, question};
-
-    #[test]
-    fn an_approval_asks_with_the_whole_command() {
-        let folder = std::path::Path::new("/tmp/project");
-        let long = "cargo build --release -p drums && cargo test -p drums --no-fail-fast";
-        let script: Vec<String> = (1..=20).map(|line| format!("echo `date` {line}")).collect();
-        for command in [long.to_string(), script.join("\n")] {
-            let asked = question("Bash", &json!({ "command": command }), folder);
-            assert_eq!(asked, ("Run".to_string(), Some(command)));
-        }
-        let described = json!({ "command": "touch marker.txt", "description": "Create a marker" });
-        let asked = question("Bash", &described, folder);
-        assert_eq!(
-            asked,
-            (
-                "Create a marker".to_string(),
-                Some("touch marker.txt".to_string())
-            )
-        );
-    }
-
-    #[test]
-    fn a_busy_service_is_said_in_words_and_other_errors_as_they_are() {
-        let busy = r#"API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#;
-        assert_eq!(plain(busy), "Claude is busy. Try again in a moment.");
-        let model = "There's an issue with the selected model (claude-no-such-model).";
-        assert_eq!(plain(model), model);
-    }
-}

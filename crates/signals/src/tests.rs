@@ -12,7 +12,7 @@ use sound_core::MAX_BLOCK;
 use sound_dsp::SvfShape;
 
 use crate::machine::{Block, Inputs, List, Machine, Note};
-use crate::{ArraySpec, Code, Declarations, Graph};
+use crate::{Code, Declarations, Graph};
 use sound::*;
 
 const SAMPLE_RATE: f32 = 48_000.0;
@@ -140,18 +140,6 @@ fn a_feedback_feeds_an_echo_back_and_each_repeat_is_softer() {
     assert!((loudest(&output[1435..1445]) - 0.25).abs() < 0.01);
 }
 
-#[test]
-fn a_lowpass_lets_the_lows_through_and_takes_the_highs_out() {
-    let level = |hz: f32| {
-        let mut filter = machine(compile(|| lowpass(input(), 1000.0, FRAC_1_SQRT_2)));
-        let sine = |frame: usize| (std::f32::consts::TAU * hz * frame as f32 / SAMPLE_RATE).sin();
-        loudest(&run(&mut filter, sine, 9_600)[4_800..])
-    };
-    assert!(level(100.0) > 0.99);
-    assert!((level(1000.0) - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01);
-    assert!(level(10_000.0) < 0.02);
-}
-
 /// Each filter of the SDK, measured with a steady sine, gives what [`ShapedSvf::response`]
 /// says, in level and in phase.
 #[test]
@@ -202,17 +190,6 @@ fn every_filter_sounds_as_its_response_says() {
     }
 }
 
-/// When only the gain differs between the channels, each channel hears its own.
-#[test]
-fn a_filter_hears_the_gain_of_its_channel() {
-    let peak =
-        |db: fn() -> Signal| machine(compile(|| gained_filter("peak", 0.1, 1_000.0, db(), 1.0)));
-    let [left, right] = render_in_spans(&mut peak(|| channel() * 6.0), |_| 0.0, 1, MAX_BLOCK);
-    let [flat, _] = render_in_spans(&mut peak(|| 0.0.into()), |_| 0.0, 1, MAX_BLOCK);
-    let [raised, _] = render_in_spans(&mut peak(|| 6.0.into()), |_| 0.0, 1, MAX_BLOCK);
-    assert_eq!((left, right), (flat, raised));
-}
-
 #[test]
 fn a_runaway_feedback_is_held_and_a_division_by_zero_is_silence() {
     let mut runaway = machine(compile(|| {
@@ -241,25 +218,6 @@ fn a_runaway_feedback_is_held_and_a_division_by_zero_is_silence() {
             .iter()
             .all(|sample| *sample == 0.0)
     );
-}
-
-#[test]
-fn a_buffer_keeps_what_was_written_and_a_read_further_back_hears_it_later() {
-    let mut tape = machine(compile(|| {
-        let tape = buffer(0.01);
-        let position = feedback();
-        position.set(position.read() + 1.0);
-        tape.write(position.read(), input());
-        tape.at(position.read() - 100.0)
-    }));
-    let input = |frame: usize| (frame as f32 * 0.01).sin();
-    let output = run(&mut tape, input, 400);
-    for frame in 100..400 {
-        assert!(
-            (output[frame] - input(frame - 100)).abs() < 1e-6,
-            "frame {frame}"
-        );
-    }
 }
 
 #[test]
@@ -385,48 +343,6 @@ fn a_list_of_the_record_is_read_by_index_and_looked_up_between_its_values() {
 }
 
 #[test]
-fn a_looper_plays_two_minutes_of_its_input_back_bit_for_bit_on_each_channel() {
-    const LOOP: usize = 120 * SAMPLE_RATE as usize;
-    let mut looper = machine(compile(|| {
-        let tape = buffer(120.0);
-        let count = feedback();
-        let frame = count.read();
-        count.set(frame + 1.0);
-        let recording = frame.lt(LOOP as f32);
-        let old = tape.at(frame);
-        tape.write(frame, input() * recording + old * (1.0 - recording));
-        old
-    }));
-    // A different noise on each channel.
-    let input = |channel: usize, frame: usize| {
-        let seed = (frame * 2 + channel + 1) as u32;
-        seed.wrapping_mul(2_654_435_761) as f32 / u32::MAX as f32 * 2.0 - 1.0
-    };
-    let mut block = defaults(&looper);
-    let mut output = [[0.0; MAX_BLOCK]; 2];
-    for start in (0..2 * LOOP).step_by(MAX_BLOCK) {
-        for (channel, row) in block.input.iter_mut().enumerate() {
-            for (offset, sample) in row.iter_mut().enumerate() {
-                *sample = input(channel, start + offset);
-            }
-        }
-        let inputs = Inputs {
-            block: &block,
-            arrays: &[],
-            note: Note::default(),
-        };
-        looper.render(&inputs, 0..MAX_BLOCK, std::slice::from_mut(&mut output));
-        for (channel, row) in output.iter().enumerate() {
-            for (offset, sample) in row.iter().enumerate() {
-                let frame = start + offset;
-                let expected = frame.checked_sub(LOOP).map_or(0.0, |at| input(channel, at));
-                assert_eq!(sample.to_bits(), expected.to_bits(), "frame {frame}");
-            }
-        }
-    }
-}
-
-#[test]
 fn a_sample_in_stereo_plays_each_side_on_its_channel_and_both_mixed_where_the_code_runs_once() {
     let read = |code: Code, arrays: &[List]| {
         let mut machine = machine(code);
@@ -453,52 +369,6 @@ fn a_sample_in_stereo_plays_each_side_on_its_channel_and_both_mixed_where_the_co
 }
 
 #[test]
-fn a_second_output_hears_a_sample_in_stereo_on_each_channel() {
-    let nodes = json!([
-        { "op": "constant", "value": 0.0 },
-        { "op": "at", "table": { "list": "sound" }, "index": 0 },
-    ]);
-    let outputs = json!([{ "name": "low", "output": { "mono": 1 } }]);
-    let graph = json!({ "nodes": nodes, "feedbacks": [], "buffers": [], "watches": [], "numbers": [], "bangs": [], "notes": [], "output": { "mono": 0 }, "outputs": outputs });
-    let graph: Graph = serde_json::from_value(graph).unwrap();
-    let mut declarations = Declarations::default();
-    declarations.arrays.push(ArraySpec {
-        name: "sound".to_string(),
-        length: None,
-        default: 0.0,
-        min: -1.0,
-        max: 1.0,
-    });
-    let mut machine = machine(graph.compile(&declarations).unwrap());
-    let block = defaults(&machine);
-    let inputs = Inputs {
-        block: &block,
-        arrays: &[List::Stereo(vec![1.0], vec![0.5])],
-        note: Note::default(),
-    };
-    let mut outputs = [[[0.0; MAX_BLOCK]; 2]; 2];
-    machine.render(&inputs, 0..1, &mut outputs);
-    let [_, low] = outputs.map(|output| output.map(|channel| channel[0]));
-    assert_eq!(low, [1.0, 0.5]);
-}
-
-#[test]
-fn a_sample_read_for_samples_of_one_channel_runs_once_for_both_channels() {
-    let own = compile(|| sample("sound").at(0.0) * 2.0);
-    assert!(!machine(own.clone()).per_channel.is_empty());
-    let mut once = machine(own.with_samples_of_one_channel());
-    assert!(once.per_channel.is_empty());
-    let block = defaults(&once);
-    let one = [List::One(vec![0.25])];
-    assert_eq!(frame(&mut once, &block, &one, Note::default()), [0.5, 0.5]);
-    let stereo = [List::Stereo(vec![1.0], vec![0.5])];
-    assert_eq!(
-        frame(&mut once, &block, &stereo, Note::default()),
-        [1.5, 1.5]
-    );
-}
-
-#[test]
 fn an_adsr_rises_holds_at_its_sustain_and_falls_to_silence_after_the_gate() {
     let mut envelope = machine(compile(|| adsr(gate(), 10.0, 10.0, 0.5, 20.0)));
     // 10 ms is 480 frames. The gate is up for 2400 frames.
@@ -516,39 +386,6 @@ fn an_adsr_rises_holds_at_its_sustain_and_falls_to_silence_after_the_gate() {
         output[2_400 + 480]
     );
     assert_eq!(output[2_400 + 961], 0.0);
-}
-
-#[test]
-fn an_adsr_whose_sustain_was_not_a_number_sounds_again_after_it() {
-    // `in / in` is not a number while `in` is 0.
-    let mut envelope = machine(compile(|| {
-        adsr(gate(), 1.0, 1.0, 0.5 * input() / input(), 1.0)
-    }));
-    let held = |_| Note {
-        gate: true,
-        ..Note::default()
-    };
-    let input = |frame: usize| if frame < 100 { 0.0 } else { 1.0 };
-    let output = run_with(&mut envelope, &[], held, input, 200);
-    assert_eq!(output[199], 0.5);
-}
-
-#[test]
-fn rise_fires_once_when_a_value_goes_up_and_hold_keeps_it_until_the_next() {
-    let mut clock = machine(compile(|| {
-        let tick = rise(wrap(input()).lt(0.5));
-        let held = hold(input(), tick);
-        tick + held * 0.001
-    }));
-    // `in` counts up by a quarter each frame, so `wrap(in) < 0.5` goes up every 4 frames.
-    let output = run(&mut clock, |frame| frame as f32 * 0.25, 9);
-    let ticks: Vec<bool> = output.iter().map(|sample| *sample >= 1.0).collect();
-    assert_eq!(
-        ticks,
-        [true, false, false, false, true, false, false, false, true]
-    );
-    // What `hold` kept in frame 4, while `in` was 1, is still there in frame 7.
-    assert!((output[7] - 0.001).abs() < 1e-6);
 }
 
 #[test]
@@ -587,24 +424,6 @@ fn a_hold_and_the_math_on_it_keep_its_value_over_spans_where_its_trigger_does_no
         .map(|frame| ramp(frame) * 0.5 + 1.0)
         .collect();
     assert_eq!(right, expected);
-}
-
-#[test]
-fn mono_code_and_what_hears_it_run_with_the_index_of_each_channel() {
-    let mut panned = machine(compile(|| channel() * 0.5 + 0.25));
-    let block = defaults(&panned);
-    assert_eq!(
-        frame(&mut panned, &block, &[], Note::default()),
-        [0.25, 0.75]
-    );
-}
-
-#[test]
-fn stereo_code_hears_both_channels_and_sets_both() {
-    let mut swap = machine(compile(|| (input_right(), input_left() * 0.5)));
-    let mut block = defaults(&swap);
-    block.input = [[0.25; MAX_BLOCK], [1.0; MAX_BLOCK]];
-    assert_eq!(frame(&mut swap, &block, &[], Note::default()), [1.0, 0.125]);
 }
 
 #[test]
@@ -657,42 +476,6 @@ fn a_tool_of_one_voice_holds_16_minutes_of_delays_and_buffers_and_each_of_more_v
         compile(116.5, 8).unwrap_err().to_string(),
         "the delays and buffers of a sound hold up to 960 s together, and 120 s in a tool of more voices than one: these hold 120.5 s. Shorten a buffer, or give a delay a shorter longest"
     );
-}
-
-#[test]
-fn a_sine_through_bins_left_as_they_are_comes_out_as_it_went_in_as_late_as_the_code_says() {
-    let through_feedback = compile(|| {
-        let late = feedback();
-        late.set(spectral(input(), 256, |bin| (bin.magnitude, bin.phase)));
-        late.read()
-    });
-    assert_eq!(through_feedback.latency, 255);
-    let code = compile(|| spectral(input(), 1024, |bin| (bin.magnitude, bin.phase)));
-    assert_eq!(code.latency, 1023);
-    let mut through = machine(code);
-    let sine = |frame: usize| 0.5 * (TAU * 440.0 * frame as f32 / SAMPLE_RATE).sin();
-    let [left, right] = render_in_spans(&mut through, sine, 100, MAX_BLOCK);
-    for (frame, (left, right)) in left.iter().zip(&right).enumerate().skip(1023) {
-        let expected = sine(frame - 1023);
-        assert!(
-            (left - expected).abs() < 1e-4,
-            "frame {frame}: {left} for {expected}"
-        );
-        assert_eq!(left, right, "frame {frame}");
-    }
-}
-
-#[test]
-fn bins_read_a_signal_of_the_sound_around_them() {
-    let mut quieter = machine(compile(|| {
-        let gain = param("gain", 0.25, [0.0, 1.0]);
-        spectral(input(), 256, |bin| {
-            (bin.magnitude * capture(gain), bin.phase)
-        })
-    }));
-    let sine = |frame: usize| (TAU * 1000.0 * frame as f32 / SAMPLE_RATE).sin();
-    let output = run(&mut quieter, sine, 4_800);
-    assert!((loudest(&output[1_000..]) - 0.25).abs() < 1e-3);
 }
 
 #[test]

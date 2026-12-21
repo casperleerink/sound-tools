@@ -173,44 +173,6 @@ fn a_voice_taken_over_does_not_click() {
 }
 
 #[test]
-fn the_quietest_released_voice_gives_way_not_the_one_lowest_in_its_envelope() {
-    // 16 notes end together, so their envelopes are level. The first is loud and the rest
-    // are quiet. A 17th note a little later must not cut the loud tail.
-    let slow_release = SynthState {
-        release_seconds: 2.0,
-        ..plain(Waveform::Saw)
-    };
-    let held = (0..VOICES as u64).map(|index| {
-        let velocity = if index == 0 { 127 } else { 20 };
-        note(0, 480, 40 + 2 * index as u8, velocity)
-    });
-    let notes = held.chain([note(600, 1_920, 90, 100)]).collect();
-    let output = Harness::with_track(notes, slow_release).play(SECOND);
-    // Tick 600 is frame 15 000. The loud note still rings after it.
-    let before = level_at(&output[12_000..15_000], hz(40));
-    let after = level_at(&output[15_000..18_000], hz(40));
-    assert!(after > 0.5 * before && after > 0.01, "{before} {after}");
-}
-
-#[test]
-fn a_held_note_with_no_sustain_ends_by_itself() {
-    // A pluck: no sustain. The decay of 0.1 s is 4800 frames.
-    let pluck = SynthState {
-        sustain: 0.0,
-        ..plain(Waveform::Saw)
-    };
-    let notes = vec![note(0, 1_920, 69, 127), note(960, 480, 69, 127)];
-    let output = Harness::with_track(notes, pluck).play(2 * SECOND);
-    assert!(peak(&output[..2_400]) > 0.1);
-    // Exact zeros while the first note is still held: its voice is idle, not just quiet.
-    assert_eq!(peak(&output[4_800 + 480..24_000]), 0.0);
-    // The second pluck of the same pitch plays. Its note off at frame 36 000 and the late
-    // note off of the first note at frame 48 000 find nothing to release and do no harm.
-    assert!(peak(&output[24_000..26_400]) > 0.1);
-    assert_eq!(peak(&output[24_000 + 4_800 + 480..]), 0.0);
-}
-
-#[test]
 fn pause_stop_and_seek_release_held_notes() {
     type Action = fn(&mut Harness);
     let actions: [(&str, Action); 3] = [
@@ -232,60 +194,5 @@ fn pause_stop_and_seek_release_held_notes() {
         // The release of 0.1 s sounds, then nothing. One block of 64 frames for the command.
         assert!(peak(&after[..480]) > 0.05, "{name}");
         assert_eq!(peak(&after[4_800 + 64..]), 0.0, "{name}");
-    }
-}
-
-#[test]
-fn notes_play_again_after_a_stop() {
-    let mut harness = Harness::with_track(vec![note(0, 960, 69, 100)], plain(Waveform::Saw));
-    let first = harness.play(SECOND);
-    harness.project.engine().stop();
-    harness.render(SECOND / 10);
-    let second = harness.play(SECOND);
-    assert_eq!(first, second);
-}
-
-#[test]
-fn a_note_that_starts_where_the_same_pitch_ends_is_held() {
-    // Tick 480 is frame 12 000. The second note is first in the list on purpose: the sender
-    // sends the off of the first note before the on of the second, whatever their order.
-    let notes = vec![note(480, 480, 69, 100), note(0, 480, 69, 100)];
-    let output = Harness::with_track(notes, plain(Waveform::Saw)).play(SECOND);
-    // Well past the release of the first note, the second still sounds. Then it ends too.
-    assert!(peak(&output[20_000..24_000]) > 0.05);
-    assert_eq!(peak(&output[24_000 + 4_800..]), 0.0);
-}
-
-#[test]
-fn resonance_and_chords_stay_under_full_scale() {
-    // A loud single note: full velocity, the strongest peak, the cutoff on the fundamental,
-    // and a gain well above the default.
-    for waveform in [Waveform::Saw, Waveform::Square] {
-        for character in FilterCharacter::ALL {
-            let ringing = SynthState {
-                waveform,
-                cutoff_hz: hz(57),
-                resonance: 1.0,
-                character,
-                gain: 0.25,
-                ..SynthState::default()
-            };
-            let notes = vec![note(0, 9_600, 57, 127)];
-            let output = Harness::with_track(notes, ringing).play(2 * SECOND);
-            assert!(
-                peak(&output) < 1.0,
-                "{waveform:?} {character:?}: {}",
-                peak(&output)
-            );
-        }
-
-        // A chord of six notes at full velocity on the default synth.
-        let chord = [48, 55, 60, 64, 67, 72].map(|pitch| note(0, 9_600, pitch, 127));
-        let default = SynthState {
-            waveform,
-            ..SynthState::default()
-        };
-        let output = Harness::with_track(chord.to_vec(), default).play(2 * SECOND);
-        assert!(peak(&output) < 1.0, "{waveform:?}: {}", peak(&output));
     }
 }

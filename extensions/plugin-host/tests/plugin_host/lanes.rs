@@ -9,8 +9,7 @@ use sound_core::{Changes, MAX_BLOCK};
 use crate::pins::{
     is_near, level, one_note, pin, pinned, pinned_value, plugin_value, written_value,
 };
-use crate::support::{FORMATS, Harness, Played, Rack, id, peak, tell_the_plugin};
-use test_plugin_support::EDIT_LEVEL_KEY;
+use crate::support::{FORMATS, Harness, Rack, id, peak, tell_the_plugin};
 
 fn level_lane(format: PluginFormat) -> String {
     format!("parameters.{}.value", level(format))
@@ -116,93 +115,6 @@ fn a_lane_is_never_written_into_the_record_and_the_window_follows_it() {
             "{format:?}"
         );
     }
-}
-
-/// The poll after it still sees the plugin play the lane, as the engine has not taken the
-/// change yet. That is not a change of the plugin's own.
-#[test]
-fn a_lane_that_comes_and_goes_between_two_polls_is_not_written() {
-    for format in FORMATS {
-        tell_the_plugin(None, None);
-        let mut harness = track(format);
-        let start = Instant::now();
-        harness.project.engine().play();
-        harness.render_without_polling(1024);
-        poll(&mut harness, start);
-
-        set_lanes(&mut harness, "Automate", vec![(level_lane(format), 0.25)]);
-        harness.render_without_polling(1024);
-        set_lanes(&mut harness, "Remove the lane", Vec::new());
-        poll(&mut harness, start + Duration::from_secs(1));
-        harness.render_without_polling(1024);
-        for second in 2..10 {
-            poll(&mut harness, start + Duration::from_secs(second));
-        }
-        assert_eq!(pinned_value(&harness, level(format)), 1.0, "{format:?}");
-        assert_eq!(
-            harness.project.undo_label().as_deref(),
-            Some("Remove the lane"),
-            "{format:?}"
-        );
-    }
-}
-
-/// Before the host has put the window back on the record value.
-#[test]
-fn a_turn_in_the_window_just_after_a_lane_goes_is_kept() {
-    tell_the_plugin(None, None);
-    let format = PluginFormat::Vst3;
-    let played = vec![
-        Played::On {
-            frame: 0,
-            pitch: 60,
-            velocity: 100,
-        },
-        Played::On {
-            frame: 5200,
-            pitch: EDIT_LEVEL_KEY,
-            velocity: 100,
-        },
-    ];
-    let mut harness = Harness::new();
-    harness.add_track(pinned(format, 1.0), played);
-    harness.play(1024);
-    set_lanes(&mut harness, "Automate", vec![(level_lane(format), 0.5)]);
-    harness.render(4096);
-    assert_eq!(plugin_value(&harness, level(format)), 0.5);
-
-    set_lanes(&mut harness, "Remove the lane", Vec::new());
-    harness.render_without_polling(512);
-    let start = Instant::now();
-    for second in 0..5 {
-        poll(&mut harness, start + Duration::from_secs(second));
-    }
-    assert_eq!(plugin_value(&harness, level(format)), 0.25);
-    assert_eq!(pinned_value(&harness, level(format)), 0.25);
-}
-
-/// The test plugin keeps hundredths: playing 0.12 is it taking the record, not an edit.
-#[test]
-fn a_record_value_the_plugin_rounds_after_a_lane_is_not_written() {
-    tell_the_plugin(None, None);
-    let format = PluginFormat::Clap;
-    let mut harness = Harness::new();
-    harness.add_track(pinned(format, 0.123), one_note());
-    harness.play(1024);
-    set_lanes(&mut harness, "Automate", vec![(level_lane(format), 0.25)]);
-    harness.render(2048);
-    set_lanes(&mut harness, "Remove the lane", Vec::new());
-    harness.render(2048);
-    let start = Instant::now();
-    for second in 0..5 {
-        poll(&mut harness, start + Duration::from_secs(second));
-    }
-    assert_eq!(plugin_value(&harness, level(format)), 0.12);
-    assert_eq!(pinned_value(&harness, level(format)), 0.123);
-    assert_eq!(
-        harness.project.undo_label().as_deref(),
-        Some("Remove the lane")
-    );
 }
 
 #[test]

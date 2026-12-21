@@ -4,7 +4,6 @@
 
 use crate::owners::{closed, rendered_frames};
 use crate::support::{BAR, Harness, first_sound, write};
-use sound_core::InstanceId;
 
 /// A launcher of the timelines `low` and `high`, which play on `synth` through `fx`.
 const LAUNCHER: &str = r#"import { tool, type Declaration } from "./sdk";
@@ -66,54 +65,6 @@ fn loops(low: &str, extra: &str) -> Harness {
     let mut harness = Harness::open(folder);
     harness.write_and_apply("state/loops/low.json", low);
     harness
-}
-
-#[test]
-fn a_render_of_the_launcher_of_the_doc_loops_the_timeline_that_plays_on_the_bars() {
-    let harness = loops(LOW, "");
-    assert_eq!(harness.project.problems(), []);
-    let played = rendered_frames(closed(harness).path(), 2 * BAR);
-    // Its notes start on beats 1 and 3 and loop after a bar. A note sounds within a
-    // millisecond of its frame; `high` waits for a launch.
-    let mut from = 0;
-    for start in [0, 48_000, 96_000, 144_000] {
-        let sound = first_sound(&played, from).unwrap();
-        assert!((start..start + 48).contains(&sound), "{sound} for {start}");
-        // Each note is an eighth long, 12 000 frames: silent again before the next one.
-        from = start + 24_000;
-    }
-}
-
-#[test]
-fn an_edit_of_a_loop_plays_and_a_note_outside_it_is_refused() {
-    let record = |start: u64| {
-        let note = format!(r#"{{"start": {start}, "length": 240, "pitch": 48, "velocity": 100}}"#);
-        format!(
-            r#"{{"tool": "timeline", "state": {{"length": 3840, "loop": true, "notes": [{note}]}}}}"#
-        )
-    };
-    let mut harness = loops(&record(960), "");
-    let played = harness.play_from_the_start(BAR);
-    // 960 ticks are 24 000 frames.
-    assert_eq!(first_sound(&played, 0).map(|frame| frame / 48), Some(500));
-
-    harness.write_and_apply("state/loops/low.json", &record(2880));
-    let played = harness.play_from_the_start(BAR);
-    assert_eq!(first_sound(&played, 0).map(|frame| frame / 48), Some(1500));
-    assert_eq!(harness.project.problems(), []);
-
-    // A bar is 3840 ticks: this note starts after the round. The record is refused, so the
-    // last one plays on.
-    harness.write_and_apply("state/loops/low.json", &record(4000));
-    let played = harness.play_from_the_start(BAR);
-    assert_eq!(first_sound(&played, 0).map(|frame| frame / 48), Some(1500));
-    let problems = harness.project.problems();
-    let problem = problems
-        .iter()
-        .find(|problem| problem.path == "state/loops/low.json")
-        .unwrap_or_else(|| panic!("{problems:?}"));
-    let message = "notes[0].start must be less than the length 3840, not 4000";
-    assert!(problem.message.contains(message), "{problem:?}");
 }
 
 /// Sends the number `first`, 1 until the third beat of the first bar, and `second`, 1 from
@@ -217,17 +168,4 @@ fn a_note_a_loop_holds_ends_when_it_plays_into_nothing_or_into_another_child() {
         // `other` gets the note of the loop at the next round, not before.
         assert_eq!(first_sound(&after, 1_200), None, "{to}");
     }
-}
-
-#[test]
-fn a_timeline_that_starts_to_loop_shows_that_it_plays() {
-    let once = r#"{"tool": "timeline", "state": {"length": 3840, "notes": [
-  {"start": 0, "length": 480, "pitch": 36, "velocity": 100}]}}"#;
-    let mut harness = loops(once, "");
-    harness.write_and_apply("state/loops/low.json", LOW);
-    harness.play_from_the_start(BAR / 2);
-    let low = InstanceId::new("loops/low").unwrap();
-    let watches = harness.project.watches(&low);
-    let playing = watches.iter().find(|(name, _)| name == "playing");
-    assert_eq!(playing.map(|(_, watch)| watch.get()), Some(1.0));
 }

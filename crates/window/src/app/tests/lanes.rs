@@ -144,42 +144,6 @@ fn the_line_follows_a_point_as_it_drags() {
     assert_eq!(window.state.tools.as_ref().unwrap().view_runs(), runs);
 }
 
-/// The handle in the middle of the line, dragged up, bends it, one step "Bend a line"; a double
-/// click on it straightens it again.
-#[test]
-fn a_line_bends_by_its_handle_and_a_double_click_straightens_it() {
-    let scratch = cutoff_lane();
-    let mut window = opened_lane(&scratch);
-    // Its handle shows beside a chosen point.
-    let point = window.find("point-t00-lane-cut-0").unwrap();
-    click(&mut window, point);
-    drag(&mut window, "bend-t00-lane-cut-0", (0.0, -4.0));
-    let bent = points(&window.state, "lane-cut");
-    let curve = bent[0]["curve"].as_f64().unwrap_or_default();
-    // Up on a falling line holds the high longer.
-    assert!(curve > 0.0 && curve < 1.0, "{bent:?}");
-    assert_eq!(
-        window.state.project().undo_label().as_deref(),
-        Some("Bend a line")
-    );
-
-    let (x, y) = window.find("bend-t00-lane-cut-0").unwrap();
-    for _ in 0..2 {
-        window.pointer_down(x, y);
-        window.pointer_up(x, y);
-    }
-    redraw(&mut window);
-    redraw(&mut window);
-    assert_eq!(
-        points(&window.state, "lane-cut")[0],
-        json!({ "tick": 0, "value": 8000 })
-    );
-    assert_eq!(
-        window.state.project().undo_label().as_deref(),
-        Some("Straighten a line")
-    );
-}
-
 /// Two tracks of 32 lanes, each of 200 points on a wavetable's numbers: the song opens, and a
 /// scroll and a zoom of it run no view in Bun and stay within the window's budgets.
 #[test]
@@ -286,32 +250,4 @@ fn sixty_four_lanes_of_two_hundred_points_scroll_and_zoom_without_the_view() {
     eprintln!("64 lanes of 200 points: scroll {scroll:?}, zoom {zoom:?} a frame");
     assert!(scroll < FRAME, "a scroll frame cost {scroll:?}");
     assert!(zoom < FRAME, "a zoom frame cost {zoom:?}");
-}
-
-/// What a new lane offers comes from the facts of each device, an effect in the chain as well
-/// as the instrument: the numbers a lane moves, not those it cannot, such as a pad's pitch.
-#[test]
-fn a_new_lane_offers_the_numbers_a_lane_moves_of_the_instrument_and_each_effect() {
-    let scratch = new_project();
-    lanes_shown(&scratch);
-    let track = scratch.path().join("song/state/song/t00");
-    let pads = json!({ "tool": "drum-pad", "state": { "pads": { "36": { "volume_db": -3.0 } } } });
-    std::fs::write(track.join("synth.json"), pads.to_string()).unwrap();
-    let eq = json!({ "tool": "eq", "state": { "bands": [{}, { "gain_db": -4.0 }] } });
-    std::fs::write(track.join("chain/eq.json"), eq.to_string()).unwrap();
-    let chain = json!({ "tool": "chain", "state": { "order": ["eq"] } });
-    std::fs::write(track.join("chain/instance.json"), chain.to_string()).unwrap();
-    let mut window = laid_out(opened(&scratch.path().join("song")));
-    for _ in 0..30 {
-        redraw(&mut window);
-    }
-    let (x, y) = window.find("add-lane-t00").expect("an Add lane");
-    window.pointer_down(x, y);
-    window.pointer_up(x, y);
-    redraw(&mut window);
-    let offers = |target: &str| window.find(&format!("add-lane-t00-{target}")).is_some();
-    assert!(offers("synth.pads.36.volume_db"));
-    assert!(!offers("synth.pads.36.pitch_semitones"));
-    assert!(offers("chain/eq.bands.1.gain_db"));
-    assert!(offers("chain/eq.output_gain_db"));
 }

@@ -163,22 +163,18 @@ pub(crate) struct Harness {
     pub project: Project,
     pub engine: Engine,
     /// Last, so the folder outlives the project that holds its lock.
-    pub folder: tempfile::TempDir,
+    _folder: tempfile::TempDir,
 }
 
 impl Harness {
     pub(crate) fn new() -> Self {
-        Self::with_config(EngineConfig::new(SAMPLE_RATE, 1))
-    }
-
-    pub(crate) fn with_config(config: EngineConfig) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let (control, engine) = Engine::new(config);
+        let (control, engine) = Engine::new(EngineConfig::new(SAMPLE_RATE, 1));
         let project = Project::open(folder.path(), registry(), control).unwrap();
         Self {
             project,
             engine,
-            folder,
+            _folder: folder,
         }
     }
 

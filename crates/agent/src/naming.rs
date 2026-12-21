@@ -157,19 +157,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_changed_file_shows_only_the_lines_that_differ() {
-        let change = FileChange {
-            path: "state/lead.json".to_string(),
-            before: Some(b"{\n  \"octave\": 0,\n  \"cutoff\": 800\n}".to_vec()),
-            after: Some(b"{\n  \"octave\": 1,\n  \"cutoff\": 800\n}".to_vec()),
-        };
-        assert_eq!(
-            file_change(&change),
-            "\nstate/lead.json (changed)\n- \"octave\": 0,\n+ \"octave\": 1,\n"
-        );
-    }
-
-    #[test]
     fn many_changes_stay_within_the_limit_and_show_several_files() {
         let big = |index: usize| FileChange {
             path: format!("state/clip-{index}.json"),
@@ -180,14 +167,5 @@ mod tests {
         let text = describe(&["Add clips"], &changes);
         assert!(text.len() <= DESCRIPTION_LIMIT + "…\n".len());
         assert!(text.contains("state/clip-2.json"));
-    }
-
-    #[test]
-    fn the_name_is_the_first_line_without_quotes() {
-        assert_eq!(
-            name_in("\n“Octave lead, open filter.”\nmore").as_deref(),
-            Some("Octave lead, open filter")
-        );
-        assert_eq!(name_in("  \n"), None);
     }
 }

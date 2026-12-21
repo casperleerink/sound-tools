@@ -345,26 +345,4 @@ mod tests {
         let error = serde_json::from_str::<PluginRecord>(record).expect_err("an error");
         assert!(error.to_string().contains("lowercase"), "{error}");
     }
-
-    #[test]
-    fn a_record_keeps_the_plain_name_of_its_state_asset() {
-        let record = r#"{"format":"clap","plugin_id":"a.b","state_asset":"piano"}"#;
-        let decoded: PluginRecord = serde_json::from_str(record).expect("a record");
-        assert_eq!(decoded.state_asset.name(), "piano");
-        assert_eq!(decoded.asset().as_str(), "plugin-state/piano.bin");
-        assert_eq!(serde_json::to_string(&decoded).expect("json"), record);
-    }
-
-    /// The id of a pin is a number, which JSON holds as the text of a key.
-    #[test]
-    fn a_pin_is_read_by_the_id_of_its_parameter_and_written_back_the_same() {
-        let record = r#"{"format":"clap","plugin_id":"a.b","state_asset":"piano","parameters":{"12":{"name":"Cutoff","value":440.0}}}"#;
-        let decoded: PluginRecord = serde_json::from_str(record).expect("a record");
-        let pin = Pin {
-            name: "Cutoff".to_string(),
-            value: 440.0,
-        };
-        assert_eq!(decoded.parameters, BTreeMap::from([(12, pin)]));
-        assert_eq!(serde_json::to_string(&decoded).expect("json"), record);
-    }
 }

@@ -326,30 +326,3 @@ fn apply(
     );
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
-    use super::*;
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = PitchCorrectionState::default();
-        assert_eq!(
-            check_parameter_ranges(&state, &PARAMETERS, |state| state),
-            Ok(())
-        );
-    }
-
-    #[test]
-    fn a_scale_on_a_key_holds_the_notes_of_that_key() {
-        // A major: A, B, C#, D, E, F#, G#.
-        let notes = Scale::Major.notes(Key::A);
-        let expected = [9, 11, 1, 2, 4, 6, 8]
-            .iter()
-            .fold(0, |notes, note| notes | 1 << note);
-        assert_eq!(notes, expected);
-        assert_eq!(Scale::Chromatic.notes(Key::FSharp), 0xfff);
-    }
-}

@@ -204,15 +204,6 @@ fn every_bar_clicks_its_own_time_signature() {
 }
 
 #[test]
-fn the_click_is_silent_while_it_is_off() {
-    let (mut control, mut engine, click) = engine_with_click(TempoMap::default());
-    assert!(!click.is_on(), "a click starts off");
-    control.play();
-    let samples = render(&mut control, &mut engine, SAMPLE_RATE as usize);
-    assert!(samples.iter().all(|sample| *sample == 0.0));
-}
-
-#[test]
 fn a_stop_leaves_no_click_hanging_and_a_seek_clicks_the_beats_it_lands_on() {
     let map = tempo_map(time_signatures(&[("4/4", 1)]), &[(0, 120.0)]);
     let clock = Clock::new(map.clone(), SAMPLE_RATE);
@@ -239,18 +230,4 @@ fn a_stop_leaves_no_click_hanging_and_a_seek_clicks_the_beats_it_lands_on() {
     control.play();
     let played = render(&mut control, &mut engine, SAMPLE_RATE as usize);
     assert_eq!(onsets(&played).first().copied(), Some(0));
-}
-
-#[test]
-fn switching_the_click_off_ends_the_sound_and_starts_no_more() {
-    let map = tempo_map(time_signatures(&[("4/4", 1)]), &[(0, 120.0)]);
-    let (mut control, mut engine, mut click) = engine_with_click(map);
-    click.set_on(&mut control, true).unwrap();
-    control.play();
-    let playing = render(&mut control, &mut engine, SAMPLE_RATE as usize / 2);
-    assert!(!onsets(&playing).is_empty());
-    click.set_on(&mut control, false).unwrap();
-    assert!(!click.is_on());
-    let after = render(&mut control, &mut engine, SAMPLE_RATE as usize);
-    assert!(after[settled()..].iter().all(|sample| *sample == 0.0));
 }

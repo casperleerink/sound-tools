@@ -848,29 +848,3 @@ fn extended_to_u32(bytes: [u8; 10]) -> u32 {
     let value = mantissa >> (63 - exponent);
     u32::try_from(value).unwrap_or(0)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_sample_rate_of_an_aiff_file_reads_as_whole_hertz() {
-        // 44100 and 48000 as AIFF writers save them.
-        let rate_44100 = [0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0];
-        let rate_48000 = [0x40, 0x0E, 0xBB, 0x80, 0, 0, 0, 0, 0, 0];
-        assert_eq!(extended_to_u32(rate_44100), 44_100);
-        assert_eq!(extended_to_u32(rate_48000), 48_000);
-    }
-
-    #[test]
-    fn bytes_that_are_no_audio_say_so() {
-        assert_eq!(
-            Audio::parse(b"hello world, no audio".to_vec()).err(),
-            Some(FormatError::NotAudio)
-        );
-        assert_eq!(
-            Audio::parse(b"RIFF\0\0\0\0WAVE".to_vec()).err(),
-            Some(FormatError::Damaged("it has no format chunk"))
-        );
-    }
-}

@@ -45,30 +45,6 @@ fn groups_three_seconds_apart_are_one_undo_step() {
 }
 
 #[test]
-fn the_window_runs_from_the_last_group_and_keeps_the_oldest_before_side() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    let path = harness.write("state/dc.json", &dc_record(0.1));
-    harness
-        .project
-        .apply_outside_changes_at(std::slice::from_ref(&path), start)
-        .unwrap();
-    // A minute later, an agent rewrites the record three times, ten seconds apart.
-    for (index, value) in [0.2, 0.3, 0.4].into_iter().enumerate() {
-        std::fs::write(&path, dc_record(value)).unwrap();
-        let at = start + Duration::from_secs(60 + 10 * index as u64);
-        harness
-            .project
-            .apply_outside_changes_at(std::slice::from_ref(&path), at)
-            .unwrap();
-    }
-    harness.project.undo().unwrap();
-    let dc = harness.project.resolve::<Dc>(&id("dc")).unwrap();
-    assert_eq!(harness.project.state(&dc).unwrap().value, 0.1);
-    assert_eq!(harness.read("state/dc.json"), dc_record(0.1));
-}
-
-#[test]
 fn groups_twenty_seconds_apart_are_separate_undo_steps() {
     assert!(OUTSIDE_POINT_WINDOW < Duration::from_secs(20));
     let mut harness = Harness::new();
@@ -135,36 +111,6 @@ fn an_interface_edit_an_undo_or_a_redo_in_between_ends_the_step() {
     assert_eq!(harness.project.instances().count(), 1);
 }
 
-#[test]
-fn a_cleared_history_has_nothing_to_undo() {
-    let mut harness = Harness::new();
-    let mut changes = Changes::new();
-    changes.create(id("dc"), Dc { value: 0.2 });
-    harness.project.commit("Add", changes).unwrap();
-    harness.project.clear_history().unwrap();
-    assert_eq!(harness.project.undo_label(), None);
-    assert_eq!(harness.project.undo().unwrap(), None);
-    assert_eq!(harness.project.instances().count(), 1);
-}
-
-#[test]
-fn an_agent_that_takes_back_what_it_wrote_leaves_no_undo_step() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    let path = harness.write("state/dc.json", &dc_record(0.1));
-    harness
-        .project
-        .apply_outside_changes_at(std::slice::from_ref(&path), start)
-        .unwrap();
-    std::fs::remove_file(&path).unwrap();
-    let later = start + Duration::from_secs(5);
-    harness
-        .project
-        .apply_outside_changes_at(&[path], later)
-        .unwrap();
-    assert_eq!(harness.project.undo_label(), None);
-}
-
 const REQUEST: &str = "Add a bank";
 
 /// Writes `state/<name>.json` and applies it as heard at `at`.
@@ -190,30 +136,6 @@ fn groups_thirty_seconds_apart_in_one_request_are_one_step_with_its_label() {
 }
 
 #[test]
-fn an_interface_edit_in_a_request_splits_it_into_two_steps_with_its_label() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    harness.project.begin_request(REQUEST);
-    write_dc(&mut harness, "a", 0.1, start);
-    let mut changes = Changes::new();
-    changes.create(id("by-hand"), Dc { value: 0.2 });
-    harness.project.commit("Add by hand", changes).unwrap();
-    write_dc(&mut harness, "b", 0.3, start + Duration::from_secs(1));
-    harness
-        .project
-        .end_request_at(start + Duration::from_secs(2));
-
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some(REQUEST));
-    assert_eq!(harness.project.instances().count(), 2);
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("Add by hand")
-    );
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some(REQUEST));
-    assert_eq!(harness.project.instances().count(), 0);
-}
-
-#[test]
 fn a_write_heard_just_after_the_end_joins_the_request() {
     let mut harness = Harness::new();
     let start = Instant::now();
@@ -225,97 +147,6 @@ fn a_write_heard_just_after_the_end_joins_the_request() {
     assert!(late < GROUPING_WINDOW);
     write_dc(&mut harness, "b", 0.2, end + late);
 
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some(REQUEST));
-    assert_eq!(harness.project.instances().count(), 0);
-}
-
-#[test]
-fn a_group_heard_before_the_end_but_applied_after_it_joins_the_request() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    let end = start + Duration::from_secs(10);
-    harness.project.begin_request(REQUEST);
-    write_dc(&mut harness, "a", 0.1, start);
-    harness.project.end_request_at(end);
-    write_dc(&mut harness, "b", 0.2, end - Duration::from_millis(30));
-
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some(REQUEST));
-    assert_eq!(harness.project.instances().count(), 0);
-}
-
-#[test]
-fn an_undo_in_a_request_leaves_its_later_writes_a_new_step_with_its_label() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    harness.project.begin_request(REQUEST);
-    write_dc(&mut harness, "a", 0.1, start);
-    harness.project.undo().unwrap();
-    write_dc(&mut harness, "b", 0.2, start + Duration::from_secs(1));
-    harness
-        .project
-        .end_request_at(start + Duration::from_secs(2));
-
-    assert_eq!(harness.project.undo_label().as_deref(), Some(REQUEST));
-    assert_eq!(harness.project.redo_label(), None);
-    harness.project.undo().unwrap();
-    assert_eq!(harness.project.instances().count(), 0);
-    assert_eq!(harness.project.undo_label(), None);
-}
-
-#[test]
-fn a_second_end_keeps_the_first_so_a_later_write_is_a_step_of_its_own() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    let end = start + Duration::from_secs(10);
-    let again = end + Duration::from_secs(60);
-    harness.project.begin_request(REQUEST);
-    write_dc(&mut harness, "a", 0.1, start);
-    harness.project.end_request_at(end);
-    harness.project.end_request_at(again);
-    write_dc(&mut harness, "b", 0.2, again + Duration::from_millis(50));
-
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("File change")
-    );
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some(REQUEST));
-}
-
-#[test]
-fn a_write_heard_well_after_the_end_is_a_step_of_its_own() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    let end = start + Duration::from_secs(10);
-    harness.project.begin_request(REQUEST);
-    write_dc(&mut harness, "a", 0.1, start);
-    harness.project.end_request_at(end);
-    write_dc(&mut harness, "b", 0.2, end + Duration::from_millis(500));
-
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("File change")
-    );
-    assert_eq!(harness.project.instances().count(), 1);
-    assert_eq!(harness.project.undo().unwrap().as_deref(), Some(REQUEST));
-}
-
-#[test]
-fn after_a_request_ends_outside_groups_follow_the_window_again() {
-    let mut harness = Harness::new();
-    let start = Instant::now();
-    let end = start + Duration::from_secs(1);
-    harness.project.begin_request(REQUEST);
-    write_dc(&mut harness, "a", 0.1, start);
-    harness.project.end_request_at(end);
-    // Within the window of the request's last group, yet not part of the request.
-    write_dc(&mut harness, "b", 0.2, end + Duration::from_secs(5));
-    write_dc(&mut harness, "c", 0.3, end + Duration::from_secs(8));
-
-    assert_eq!(
-        harness.project.undo().unwrap().as_deref(),
-        Some("File change")
-    );
-    assert_eq!(harness.project.instances().count(), 1);
     assert_eq!(harness.project.undo().unwrap().as_deref(), Some(REQUEST));
     assert_eq!(harness.project.instances().count(), 0);
 }

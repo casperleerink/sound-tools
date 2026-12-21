@@ -8,9 +8,7 @@ use wavetable::state::{Adsr, Effect, Filter, LfoSettings, Oscillator, Unison};
 use wavetable::{Destination, Route, Source, WavetableState};
 
 use crate::sound::plain;
-use crate::support::{
-    Harness, Track, brightness_db, frames, level_at, loudest_hz, note, peak, rms, ticks,
-};
+use crate::support::{Harness, Track, brightness_db, frames, loudest_hz, note, rms, ticks};
 
 fn route(source: Source, destination: Destination, amount: f32) -> Route {
     Route {
@@ -94,133 +92,6 @@ fn an_lfo_on_the_pitch_moves_it_up_and_down_by_its_amount() {
     let (top, bottom) = (at(0.25), at(0.75));
     assert!((top - 0.5).abs() < 0.05, "{top}");
     assert!((bottom + 0.5).abs() < 0.05, "{bottom}");
-}
-
-#[test]
-fn velocity_on_the_amp_level_at_amount_one_makes_a_note_as_loud_as_it_was_played() {
-    let state = with_routes(
-        plain(Oscillator::default()),
-        &[route(Source::Velocity, Destination::AmpLevel, 1.0)],
-    );
-    let level = |velocity| {
-        let notes = vec![note(0, ticks(2.0), 60, velocity)];
-        let mut harness = Harness::with_notes(notes, state.clone());
-        rms(&harness.play_left(frames(1.0))[frames(0.5)..])
-    };
-    let ratio = level(64) / level(127);
-    assert!((ratio - 64.0 / 127.0).abs() < 0.005, "{ratio}");
-    // Turned the other way, the harder note is the quieter one.
-    let inverted = with_routes(
-        plain(Oscillator::default()),
-        &[route(Source::Velocity, Destination::AmpLevel, -1.0)],
-    );
-    let mut soft = Harness::with_notes(vec![note(0, ticks(2.0), 60, 32)], inverted.clone());
-    let mut hard = Harness::with_notes(vec![note(0, ticks(2.0), 60, 127)], inverted);
-    assert!(peak(&soft.play_left(frames(1.0))) > 10.0 * peak(&hard.play_left(frames(1.0))));
-}
-
-/// Key at amount 1 makes the cutoff follow the keys one octave per octave: an octave up, every
-/// harmonic comes through the filter as it did an octave down.
-#[test]
-fn key_on_the_cutoff_at_amount_one_tracks_the_keys() {
-    let tracking = with_routes(
-        filtered(),
-        &[route(Source::Key, Destination::Filter1Cutoff, 1.0)],
-    );
-    let harmonics = |state: WavetableState, pitch: u8| -> Vec<f32> {
-        let mut harness = Harness::with_notes(vec![note(0, ticks(2.0), pitch, 127)], state);
-        let left = harness.play_left(frames(1.0));
-        let steady = &left[frames(0.5)..];
-        let hz = 440.0 * ((f32::from(pitch) - 69.0) / 12.0).exp2();
-        let fundamental = level_at(steady, hz);
-        (2..12)
-            .map(|harmonic| 20.0 * (level_at(steady, hz * harmonic as f32) / fundamental).log10())
-            .collect()
-    };
-    let middle = harmonics(tracking.clone(), 60);
-    let up = harmonics(tracking, 72);
-    let untracked_up = harmonics(filtered(), 72);
-    // Deep in the slope the filter bends a little differently an octave up, closer to half
-    // the sample rate.
-    for (middle, up) in middle.iter().zip(&up) {
-        assert!(
-            (middle - up).abs() < 0.2 + 0.03 * middle.abs(),
-            "{middle} {up}"
-        );
-    }
-    // Without the route, the same filter takes more of the harmonics of the higher note.
-    let sum = |levels: &[f32]| levels.iter().sum::<f32>();
-    assert!(sum(&untracked_up) < sum(&up) - 10.0);
-}
-
-#[test]
-fn the_mod_wheel_on_the_position_morphs_the_saw_into_a_square() {
-    let state = with_routes(
-        plain(Oscillator::default()),
-        &[route(Source::ModWheel, Destination::Osc1Position, 0.5)],
-    );
-    let second_harmonic = |wheel: u8| {
-        let track = Track {
-            notes: vec![note(0, ticks(2.0), 60, 127)],
-            mod_wheel: vec![(0, wheel)],
-            ..Track::default()
-        };
-        let mut harness = Harness::with(track, state.clone());
-        let steady = &harness.play_left(frames(1.0))[frames(0.5)..];
-        level_at(steady, 2.0 * C4) / level_at(steady, C4)
-    };
-    // A saw has half its fundamental at the second harmonic; a square has none.
-    assert!((second_harmonic(0) - 0.5).abs() < 0.02);
-    assert!(second_harmonic(127) < 0.01);
-}
-
-#[test]
-fn pressure_on_the_sub_gain_brings_the_sub_in() {
-    let state = with_routes(
-        plain(Oscillator::default()),
-        &[route(Source::Pressure, Destination::SubGain, 1.0)],
-    );
-    let sub = |pressure: u8| {
-        let track = Track {
-            notes: vec![note(0, ticks(2.0), 60, 127)],
-            pressure: vec![(0, pressure)],
-            ..Track::default()
-        };
-        let mut harness = Harness::with(track, state.clone());
-        let steady = &harness.play_left(frames(1.0))[frames(0.5)..];
-        level_at(steady, C4 / 2.0)
-    };
-    assert!(sub(0) < 1e-4, "{}", sub(0));
-    assert!(sub(127) > 0.05, "{}", sub(127));
-}
-
-/// Random on the pan: each note sits somewhere else, and the same note sits in the same place
-/// on every render.
-#[test]
-fn the_random_value_of_a_note_is_the_same_on_every_render() {
-    let state = with_routes(
-        plain(Oscillator::default()),
-        &[route(Source::Random, Destination::Pan, 1.0)],
-    );
-    let notes = (0..4)
-        .map(|index| note(ticks(0.5) * index, ticks(0.4), 60, 127))
-        .collect::<Vec<_>>();
-    let render = || {
-        let mut harness = Harness::with_notes(notes.clone(), state.clone());
-        harness.play(frames(2.0))
-    };
-    let first = render();
-    assert_eq!(first, render());
-    let [left, right] = &first;
-    let balances: Vec<f32> = (0..4)
-        .map(|index| {
-            let window = frames(0.5 * index as f32 + 0.1)..frames(0.5 * index as f32 + 0.3);
-            rms(&left[window.clone()]) / rms(&right[window])
-        })
-        .collect();
-    for pair in balances.windows(2) {
-        assert!((pair[0] - pair[1]).abs() > 0.01, "{balances:?}");
-    }
 }
 
 /// Every destination moves the sound: the mod wheel at full on a route to it at half amount

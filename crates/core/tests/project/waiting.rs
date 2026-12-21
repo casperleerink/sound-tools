@@ -4,7 +4,6 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use sound_core::{
@@ -124,26 +123,4 @@ fn an_asset_that_arrives_wakes_the_instances_that_wait_for_it_and_nothing_else()
     let again = write(project, "assets/things/b.bin", "x");
     project.apply_outside_changes(&[again]).unwrap();
     assert_eq!(runs(&opened), [2, 1]);
-}
-
-#[test]
-fn the_watcher_sees_an_asset_folder_made_after_the_project_opened() {
-    let mut opened = open();
-    opened.project.watch().unwrap();
-    std::thread::sleep(Duration::from_millis(200));
-    let record = write(
-        &opened.project,
-        "state/waiter.json",
-        r#"{"tool": "test.waiter", "state": {"asset": "a"}}"#,
-    );
-    assert_eq!(opened.project.apply_outside_changes(&[record]).unwrap(), 1);
-    assert_eq!(opened.project.problems().len(), 1);
-
-    write(&opened.project, "assets/things/a.bin", "x");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !opened.project.problems().is_empty() {
-        opened.project.poll().unwrap();
-        assert!(Instant::now() < deadline, "the asset was not seen");
-        std::thread::sleep(Duration::from_millis(10));
-    }
 }

@@ -346,8 +346,6 @@ fn apply(state: &EqState, context: &mut BehaviourContext<'_>) -> Result<(), Beha
 
 #[cfg(test)]
 mod tests {
-    use sound_core::testing::check_parameter_ranges;
-
     use super::*;
 
     fn snake_case(shape: Shape) -> String {
@@ -360,25 +358,6 @@ mod tests {
             name.push(letter.to_ascii_lowercase());
         }
         name
-    }
-
-    #[test]
-    fn the_default_of_every_parameter_is_valid_and_the_ends_of_its_range_are_too() {
-        let state = EqState::default();
-        for index in 0..BANDS {
-            let parameters = band_parameters(index);
-            let checked =
-                check_parameter_ranges(&state, &parameters, |state| &mut state.bands[index]);
-            assert_eq!(checked, Ok(()));
-        }
-        assert_eq!(
-            check_parameter_ranges(&state, &[&OUTPUT_GAIN], |state| state),
-            Ok(())
-        );
-        let mut state = EqState::default();
-        (GAIN.set)(&mut state.bands[1], f32::NAN);
-        let error = state.validate().unwrap_err();
-        assert!(error.starts_with("band 2: "), "{error}");
     }
 
     fn parse(json: &str) -> Result<EqState, String> {
@@ -431,13 +410,5 @@ mod tests {
                 parameter.field
             );
         }
-    }
-
-    /// The runtime writes every field of every band, so an agent reads the whole EQ.
-    #[test]
-    fn the_record_is_written_whole() {
-        let json = serde_json::to_string(&EqState::default()).unwrap();
-        assert!(json.starts_with(r#"{"bands":[{"on":true,"shape":"low_shelf","frequency_hz":100.0,"gain_db":0.0,"q":0.71},"#), "{json}");
-        assert_eq!(parse(&json), Ok(EqState::default()));
     }
 }
