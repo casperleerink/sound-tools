@@ -67,6 +67,33 @@ fn mix_zero_is_the_dry_sound() {
     assert_eq!(right, dry_right);
 }
 
+/// Many frames at once sound as one after the other, to the bit: also where the shortest delay
+/// is shorter than a block, and while the pre-delay fades. Knobs that glide are left out: they
+/// move once per run, so there the length of a buffer does count.
+#[test]
+fn a_render_is_the_same_in_buffers_of_any_length() {
+    for rate in [16_000, SAMPLE_RATE] {
+        let render = |buffer: usize| {
+            let state = |pre_delay_ms| ReverbState {
+                pre_delay_ms,
+                size: 0.0,
+                ..ReverbState::default()
+            };
+            let mut rig = Rig::at_rate(state(0.5), noise(0.5), rate);
+            let mut rendered = Vec::new();
+            for pre_delay_ms in [0.5, 30.0, 1.0] {
+                rig.update(state(pre_delay_ms));
+                rendered.extend(rig.render_in(buffer, 4_800));
+            }
+            rendered
+        };
+        let expected = render(1);
+        for buffer in [7, 64, 480] {
+            assert!(render(buffer) == expected, "{rate} Hz, {buffer} frames");
+        }
+    }
+}
+
 fn any_state() -> impl Strategy<Value = ReverbState> {
     (
         (

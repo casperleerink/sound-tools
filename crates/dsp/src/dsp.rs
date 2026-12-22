@@ -171,25 +171,40 @@ impl<const N: usize> Taps<N> {
         from + (to - from) * self.fade
     }
 
+    /// The taps a fade comes from, and those it goes to: the same ones while nothing fades.
+    #[inline]
+    pub fn between(&self) -> [&[usize; N]; 2] {
+        [&self.from, &self.to]
+    }
+
+    /// The weight of the new taps in each of the next frames, for lines that are read many
+    /// frames at once. Gives how many of the frames are read at the taps of now: a fade that
+    /// ends may start the next one, between other taps.
+    pub fn weights(&self, weights: &mut [f32]) -> usize {
+        weights.fill(1.0);
+        let mut fade = self.fade;
+        for (index, weight) in weights.iter_mut().enumerate() {
+            if fade >= 1.0 {
+                return if index == 0 { weights.len() } else { index };
+            }
+            *weight = fade;
+            fade += self.step;
+        }
+        weights.len()
+    }
+
     /// Reads tap `index` of `line` at `position`, with `fade` of the new tap. Silence for a
     /// tap that does not exist.
     #[inline]
     pub fn read(&self, line: &DelayLine, index: usize, position: usize, fade: f32) -> f32 {
-        self.read_with(index, fade, |delay| line.read(position, delay))
-    }
-
-    /// Reads tap `index` with `fade` of the new tap, through `read`, which gives what the line
-    /// held that many frames ago. For lines that are not a [`DelayLine`] each.
-    #[inline]
-    pub fn read_with(&self, index: usize, fade: f32, read: impl Fn(usize) -> f32) -> f32 {
         let (Some(&from), Some(&to)) = (self.from.get(index), self.to.get(index)) else {
             return 0.0;
         };
-        let to = read(to);
+        let to = line.read(position, to);
         if fade >= 1.0 {
             return to;
         }
-        let from = read(from);
+        let from = line.read(position, from);
         from + (to - from) * fade
     }
 }
