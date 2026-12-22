@@ -33,6 +33,7 @@
 //!   stops at once, and on a loud tail it may click.
 
 mod processor;
+mod ring;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

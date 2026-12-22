@@ -128,6 +128,8 @@ windows-sys = "0.61"
 # VST 3 hosting: raw COM bindings generated from the SDK headers. We write the safe layer.
 # The bindings ship with the crate, so no copy of the SDK is needed to build.
 vst3 = "0.3"
+# Four numbers at a time, in the vectors of the processor. Zlib OR Apache-2.0 OR MIT.
+wide = "1.8"
 wmidi = "4"
 
 # A `pub` item no other crate can reach is private in fact. Saying so shows what is unused.
@@ -220,6 +222,7 @@ tone = { opt-level = 3 }
 utility = { opt-level = 3 }
 vocoder = { opt-level = 3 }
 wavetable = { opt-level = 3 }
+wide = { opt-level = 3 }
 # The FFT of the wavetables runs in the behaviour when a table is picked. Unoptimized it takes
 # a large part of a second.
 realfft = { opt-level = 3 }

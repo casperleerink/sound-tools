@@ -83,8 +83,13 @@ impl Rig {
     /// Renders in device buffers of 480 frames, so short sub-blocks are part of every render.
     /// Left and right.
     pub(crate) fn render(&mut self, frames: usize) -> [Vec<f32>; 2] {
+        self.render_in(480, frames)
+    }
+
+    /// Renders in device buffers of `buffer` frames.
+    pub(crate) fn render_in(&mut self, buffer: usize, frames: usize) -> [Vec<f32>; 2] {
         let mut output = vec![0.0; frames * 2];
-        for buffer in output.chunks_mut(480 * 2) {
+        for buffer in output.chunks_mut(buffer * 2) {
             self.engine.process_block(buffer);
         }
         let channel = |channel: usize| output.iter().skip(channel).step_by(2).copied().collect();

@@ -24,15 +24,18 @@
 //! pre-delay does not move a read position: it fades over 20 ms from the old tap to the new one,
 //! so nothing clicks and no pitch slides.
 
+use std::array::from_fn;
 use std::f32::consts::{LOG2_10, TAU};
 
 use sound_core::{
-    AudioInput, AudioOutput, Automated, AutomationInput, CHANNELS, Ports, PrepareConfig,
+    AudioInput, AudioOutput, Automated, AutomationInput, CHANNELS, MAX_BLOCK, Ports, PrepareConfig,
     ProcessContext, Processor, Smoothed, Targets,
 };
 
-use sound_dsp::{OnePole, Taps, held};
+use sound_dsp::{OnePole, Taps, all_zero, held};
+use wide::f32x4;
 
+use crate::ring::Ring;
 use crate::{
     DAMPING, DECAY, DIFFUSION, HIGH_CUT, LOW_CUT, MIX, PARAMETERS, PRE_DELAY, ReverbState, WIDTH,
 };
@@ -91,9 +94,9 @@ const HEARD_HZ: [f32; 8] = [
     500.0, 1_500.0, 2_500.0, 3_500.0, 4_500.0, 5_500.0, 6_500.0, 7_500.0,
 ];
 
-/// The reverb runs in runs of this many frames. While factors move, they are worked out again
-/// for each run, and a glide moves in a straight line over the frames of a run. Whether
-/// anything in the lines is audible is asked once per run, of the loudest each line took in it.
+/// While anything moves, the reverb runs in runs of this many frames: the factors are worked
+/// out again for each run, and a glide moves in a straight line over the frames of a run.
+/// Whether anything in the lines is audible is asked once per run as well.
 const RUN_FRAMES: usize = 16;
 
 /// While the input is silent and nothing in the lines is louder than this, -180 dB, the reverb
@@ -145,129 +148,120 @@ fn highs_part(damping: f32) -> f32 {
 }
 
 /// The sign of line `index` in the left and the right output, and in what the left and the
-/// right input put into it. The second and third rows of the Hadamard matrix: each line is in
-/// both sides, and the two sides are as different as sixteen lines allow. `Reverb::frame` takes
-/// the wet sound from rows 1 and 2 of the mixed lines: change these rows and that changes too.
+/// right input put into it.
 fn signs(index: usize) -> [f32; CHANNELS] {
     let sign = |bit: usize| if index & bit == 0 { 1.0 } else { -1.0 };
     [sign(1), sign(2)]
 }
 
-/// The Hadamard matrix of sixteen, over 4: every line goes into every other with the same
-/// weight, a quarter, and a sign. It is orthogonal, so it keeps the energy exactly, and a
-/// quarter is exact in floating point, so a frozen tail is only rounded, never scaled. Four
-/// rounds of sums and differences, the fast Walsh-Hadamard transform.
-fn hadamard(mut lines: [f32; LINES]) -> [f32; LINES] {
-    let mut half = 1;
-    while half < LINES {
-        for start in (0..LINES).step_by(2 * half) {
-            for index in start..start + half {
-                let (a, b) = (lines[index], lines[index + half]);
-                lines[index] = a + b;
-                lines[index + half] = a - b;
-            }
-        }
-        half *= 2;
+/// Two of the four rounds of sums and differences of a fast Walsh-Hadamard transform. Over the
+/// lines of each row and then over those of each column, they are the Hadamard matrix of
+/// sixteen.
+#[inline(always)]
+fn sums_and_differences<const N: usize>([a, b, c, d]: [&mut Frames<N>; 4]) {
+    for frame in 0..N {
+        let (sum, difference) = (a[frame] + b[frame], a[frame] - b[frame]);
+        let (other_sum, other_difference) = (c[frame] + d[frame], c[frame] - d[frame]);
+        a[frame] = sum + other_sum;
+        b[frame] = difference + other_difference;
+        c[frame] = sum - other_sum;
+        d[frame] = difference - other_difference;
     }
-    lines.map(|line| line * 0.25)
 }
 
-/// The loss of one line for one pass: its gain at 0 Hz and the pole of its low pass.
-///
-/// A line of `length` frames loses `3 length / (decay × sample rate)` of 60 dB per pass, so the
-/// tail falls by 60 dB in the decay time. The one-pole low pass `k (1 - p) / (1 - p z⁻¹)` keeps
-/// that at 0 Hz and takes more at [`DAMPED_HZ`], so there the tail falls by 60 dB in the part
-/// of the decay time that the damping says. The pole comes from solving
-/// `|H(damped)| = k^(1 / part)` for `p`.
-fn line_loss(length: f32, decay: f32, part: f32, damped_cos: f32, sample_rate: f32) -> (f32, f32) {
-    let gain = (-3.0 * LOG2_10 * length / (decay * sample_rate)).exp2();
-    // What the highs lose on top of the rest, as a factor: `k^(1 / part - 1)`.
-    let more = gain.powf(1.0 / part - 1.0);
+/// The lines of each column, from the lines in order.
+fn columns(lines: [f32; LINES]) -> [f32x4; 4] {
+    from_fn(|column| f32x4::from_array(from_fn(|row| lines[4 * row + column])))
+}
+
+/// The gain `k` of one line for one pass at 0 Hz: a line of `length` frames loses
+/// `3 length / (decay × sample rate)` of 60 dB per pass, so the tail falls by 60 dB in the decay
+/// time.
+fn line_gain(length: f32, decay: f32, sample_rate: f32) -> f32 {
+    (-3.0 * LOG2_10 * length / (decay * sample_rate)).exp2()
+}
+
+/// The pole of the low pass of one line, `k (1 - p) / (1 - p z⁻¹)`. It keeps [`line_gain`] at
+/// 0 Hz and takes more at [`DAMPED_HZ`], so there the tail falls by 60 dB in the part of the
+/// decay time that the damping says. The pole comes from solving `|H(damped)| = k^(1 / part)`
+/// for `p`. `more` is what the highs lose on top of the rest, as a factor: `k^(1 / part - 1)`.
+fn damping_pole(more: f32, damped_cos: f32) -> f32 {
     let square = more * more;
     let a = 1.0 - square;
     let b = 1.0 - square * damped_cos;
     // `(b - a)(b + a)`, written so that nothing cancels when `more` is near 1.
     let root = (square * (1.0 - damped_cos) * (2.0 - square * (1.0 + damped_cos))).sqrt();
-    let pole = (a / (b + root)).min(MOST_POLE);
-    (gain, pole)
+    (a / (b + root)).min(MOST_POLE)
+}
+
+/// Where the loss at a frequency is worked out, on the unit circle.
+fn cos_of(hz: f32, sample_rate: f32) -> f32 {
+    (TAU * hz.min(HIGHEST_PART * sample_rate) / sample_rate).cos()
 }
 
 fn frames_of(seconds: f32, sample_rate: f32) -> usize {
     ((seconds * sample_rate).round() as usize).max(1)
 }
 
-/// Delay lines that are written together, stored frame by frame: one write stores what all of
-/// them take in a frame, and each is read at its own delay. In buffers of their own, a power of
-/// two long, the sixteen lines of the network wrote to addresses that share one set of the CPU
-/// cache, which has room for eight, so nearly every write missed the cache. The length is a
-/// power of two, as in a [`DelayLine`](sound_core::DelayLine), so a position wraps with a mask.
-struct Frames<T> {
-    frames: Vec<T>,
-    mask: usize,
+/// A number in each frame of a run, or of a whole block.
+type Frames<const N: usize> = [f32; N];
+
+/// The first of `samples`, and zeros after them.
+#[inline(always)]
+fn padded<const N: usize>(samples: &[f32]) -> Frames<N> {
+    let mut frames = [0.0; N];
+    frames[..samples.len()].copy_from_slice(samples);
+    frames
 }
 
-impl<T: Copy + Default> Frames<T> {
-    /// Holds at least `frames` frames, as a [`DelayLine`](sound_core::DelayLine) does.
-    /// Allocates.
-    fn new(frames: usize) -> Self {
-        let length = (frames + 1).next_power_of_two();
-        Self {
-            frames: vec![T::default(); length],
-            mask: length - 1,
-        }
-    }
-
-    /// How many frames the buffer holds.
-    fn len(&self) -> usize {
-        self.frames.len()
-    }
-
-    /// The frame written `delay` frames before `position`.
-    #[inline]
-    fn at(&self, position: usize, delay: usize) -> &T {
-        // The length is the mask plus one. Cut to it, the compiler sees that a masked index is
-        // inside: the one check left is of the cut, which it may lift out of a loop.
-        let frames = &self.frames[..=self.mask];
-        &frames[position.wrapping_sub(delay) & self.mask]
-    }
-
-    #[inline]
-    fn write(&mut self, position: usize, frame: T) {
-        let frames = &mut self.frames[..=self.mask];
-        frames[position & self.mask] = frame;
-    }
-}
-
-/// A number that moves in a straight line over the frames of a run, a step per frame. A glide
-/// is a straight line, so a run moves its [`Smoothed`] once and works out the frames in between,
-/// which is cheaper than moving it each frame. Each frame is counted back from the end, so the
-/// last one is exactly where the glide is going and a number that does not move stays exact.
+/// A number that moves in a straight line over the frames of a run. A glide is a straight line,
+/// so a run moves its [`Smoothed`] once and works out the frames in between, which is cheaper
+/// than moving it each frame. Each frame is counted back from the end, so the last one is
+/// exactly where the glide is going and a number that does not move stays exact.
 struct Ramp {
     to: f32,
     step: f32,
-    /// The frames still to come, counted down before each value: 0 on the last frame.
-    remaining: usize,
+    count: usize,
 }
 
 impl Ramp {
-    fn between(from: f32, to: f32, frames: usize) -> Self {
+    fn between(from: f32, to: f32, count: usize) -> Self {
         Self {
             to,
-            step: (to - from) / frames.max(1) as f32,
-            remaining: frames,
+            step: (to - from) / count.max(1) as f32,
+            count,
         }
     }
 
-    /// Moves `smoothed` `frames` along.
-    fn along(smoothed: &mut Smoothed, frames: usize) -> Self {
+    /// Moves `smoothed` `count` frames along.
+    fn along(smoothed: &mut Smoothed, count: usize) -> Self {
         let from = smoothed.current();
-        Self::between(from, smoothed.advance(frames), frames)
+        Self::between(from, smoothed.advance(count), count)
     }
 
-    /// The value of the next frame.
-    fn next(&mut self) -> f32 {
-        self.remaining = self.remaining.saturating_sub(1);
-        self.to - self.step * self.remaining as f32
+    /// The values from frame `start` of the run on.
+    #[inline(always)]
+    fn from<const N: usize>(&self, start: usize) -> Frames<N> {
+        let last = self.count as i32 - 1 - start as i32;
+        from_fn(|frame| self.to - self.step * (last - frame as i32) as f32)
+    }
+}
+
+/// Reads `ring` between the taps that it fades from and to, with the weights of the new one
+/// while there is a fade.
+#[inline(always)]
+fn read<const N: usize>(
+    ring: &Ring,
+    [from, to]: [usize; 2],
+    fade: Option<&Frames<N>>,
+    frames: &mut Frames<N>,
+) {
+    frames.copy_from_slice(ring.read::<N>(to));
+    if let Some(fade) = fade {
+        let old = ring.read::<N>(from);
+        for ((new, old), weight) in frames.iter_mut().zip(old).zip(fade) {
+            *new = old + (*new - old) * weight;
+        }
     }
 }
 
@@ -277,19 +271,28 @@ pub struct Reverb {
     ramp_frames: f32,
     /// The record, with the values of the lanes that automate it.
     state: Automated<ReverbState, { PARAMETERS.len() }>,
-    /// Where every delay line writes the next frame.
-    position: usize,
-    pre_delay: Frames<[f32; CHANNELS]>,
+    pre_delay: [Ring; CHANNELS],
     pre_delay_tap: Taps<1>,
-    diffusers: Frames<[[f32; DIFFUSERS]; CHANNELS]>,
+    diffusers: [[Ring; DIFFUSERS]; CHANNELS],
     diffuser_frames: [[usize; DIFFUSERS]; CHANNELS],
-    lines: Frames<[f32; LINES]>,
+    lines: [Ring; LINES],
     line_taps: Taps<LINES>,
-    /// The memory of the damping filter of each line.
-    damped: [f32; LINES],
+    /// The size those taps are for: their lengths take a search for primes.
+    size: f32,
+    /// The shortest delay of all but the pre-delay, at any size. As many frames as the shortest
+    /// delay can go through each step at once: none of them reads what another one wrote.
+    shortest: usize,
+    /// How many silent frames bring the reverb to rest: more than the largest delay a sound can
+    /// take through it.
+    rest_frames: usize,
+    /// The cosines of [`DAMPED_HZ`] and [`HEARD_HZ`].
+    damped_cos: f32,
+    heard: [f32; HEARD_HZ.len()],
+    /// The memory of the damping filter of each line, as [`columns`], and so the next two.
+    damped: [f32x4; 4],
     /// The factor on what each line reads, `k (1 - p)`, and the pole of its damping filter.
-    line_gains: [f32; LINES],
-    poles: [f32; LINES],
+    line_gains: [f32x4; 4],
+    poles: [f32x4; 4],
     /// The factor on what goes into the lines, at the end of the last run of frames and where it
     /// is going in the run now, so it moves frame by frame and makes no step.
     tail_gain: f32,
@@ -331,16 +334,20 @@ impl Reverb {
             sample_rate: 0.0,
             ramp_frames: 1.0,
             state: Automated::new(Self::AUTOMATION, state),
-            position: 0,
-            pre_delay: Frames::new(1),
+            pre_delay: from_fn(|_| Ring::new(1)),
             pre_delay_tap: Taps::new([1]),
-            diffusers: Frames::new(1),
+            diffusers: from_fn(|_| from_fn(|_| Ring::new(1))),
             diffuser_frames: [[1; DIFFUSERS]; CHANNELS],
-            lines: Frames::new(1),
+            lines: from_fn(|_| Ring::new(1)),
             line_taps: Taps::new([1; LINES]),
-            damped: [0.0; LINES],
-            line_gains: [0.0; LINES],
-            poles: [0.0; LINES],
+            size: state.size,
+            shortest: 1,
+            rest_frames: 0,
+            damped_cos: 0.0,
+            heard: [0.0; HEARD_HZ.len()],
+            damped: [f32x4::splat(0.0); 4],
+            line_gains: [f32x4::splat(0.0); 4],
+            poles: [f32x4::splat(0.0); 4],
             tail_gain: 0.0,
             tail_gain_target: 0.0,
             cuts: [[OnePole::default(); 2]; CHANNELS],
@@ -366,18 +373,32 @@ impl Reverb {
         self.sample_rate = sample_rate;
         self.ramp_frames = (RAMP_SECONDS * sample_rate).max(1.0);
         let frames = |seconds| frames_of(seconds, sample_rate);
-        self.pre_delay = Frames::new(frames(PRE_DELAY.max / 1_000.0));
+        let longest_pre_delay = frames(PRE_DELAY.max / 1_000.0);
+        self.pre_delay = from_fn(|_| Ring::new(longest_pre_delay));
         self.diffuser_frames = DIFFUSER_SECONDS.map(|channel| channel.map(frames));
-        let longest_diffuser = self.diffuser_frames.into_iter().flatten().max();
-        self.diffusers = Frames::new(longest_diffuser.unwrap_or(1));
-        self.lines = Frames::new(frames(longest_line_seconds()));
-        self.damped = [0.0; LINES];
+        self.diffusers = self.diffuser_frames.map(|channel| channel.map(Ring::new));
+        self.lines = line_frames(1.0, sample_rate).map(Ring::new);
+        let diffusers = self.diffuser_frames.as_flattened();
+        let shortest = diffusers
+            .iter()
+            .chain(&line_frames(0.0, sample_rate))
+            .min()
+            .copied();
+        self.shortest = shortest.unwrap_or(1);
+        // Rounded up as far as in every render so far, so each goes silent on the same frame.
+        let rounded = |frames: usize| (frames + 1).next_power_of_two();
+        self.rest_frames = rounded(longest_pre_delay)
+            + diffusers.iter().sum::<usize>()
+            + rounded(frames(longest_line_seconds()));
+        self.damped_cos = cos_of(DAMPED_HZ, sample_rate);
+        self.heard = HEARD_HZ.map(|hz| cos_of(hz, sample_rate));
+        self.damped = [f32x4::splat(0.0); 4];
         self.cuts = [[OnePole::default(); 2]; CHANNELS];
-        self.position = 0;
         self.quiet_frames = 0;
         self.aim(&self.state.targets(self.ramp_frames));
         // Also a frozen reverb needs lines of its size to begin with.
-        self.line_taps = Taps::new(line_frames(self.state.size, sample_rate));
+        self.size = self.state.size;
+        self.line_taps = Taps::new(line_frames(self.size, sample_rate));
         self.snap();
     }
 
@@ -390,7 +411,8 @@ impl Reverb {
         self.pre_delay_tap.aim([pre_delay], ramp);
         // A frozen tail keeps its lines: every fade between taps loses a little of it, and
         // nothing comes in to fill it again. The size arrives when freeze ends.
-        if !state.freeze {
+        if !state.freeze && state.size != self.size {
+            self.size = state.size;
             self.line_taps.aim(line_frames(state.size, rate), ramp);
         }
         self.decay
@@ -454,40 +476,39 @@ impl Reverb {
             || self.line_taps.is_fading();
         let cuts_move = self.stale || self.low_cut.is_moving() || self.high_cut.is_moving();
         self.stale = false;
-        let decay = self.decay.advance(frames).exp2();
-        let damping = self.damping.advance(frames);
-        let freeze = self.freeze.advance(frames);
-        let low_cut = self.low_cut.advance(frames).exp2();
-        let high_cut = self.high_cut.advance(frames).exp2();
         let rate = self.sample_rate;
         if cuts_move {
-            self.cut_factors = [
-                OnePole::factor(low_cut, rate),
-                OnePole::factor(high_cut, rate),
-            ];
+            self.cut_factors = [&mut self.low_cut, &mut self.high_cut]
+                .map(|cut| OnePole::factor(cut.advance(frames).exp2(), rate));
         }
         if !lines_move {
             return;
         }
-        let part = highs_part(damping);
-        let damped_cos = (TAU * DAMPED_HZ.min(HIGHEST_PART * rate) / rate).cos();
-        let heard = HEARD_HZ.map(|hz| (TAU * hz.min(HIGHEST_PART * rate) / rate).cos());
+        let decay = self.decay.advance(frames).exp2();
+        let part = highs_part(self.damping.advance(frames));
+        let freeze = self.freeze.advance(frames);
+        // One step for all lines and then the next, so the compiler does all but the powers for
+        // many lines at once.
+        let mut gains: [f32; LINES] =
+            from_fn(|index| line_gain(self.line_taps.length(index), decay, rate));
+        let more = gains.map(|gain| gain.powf(1.0 / part - 1.0));
+        let mut poles = more.map(|more| damping_pole(more, self.damped_cos));
         let mut lost = [0.0; HEARD_HZ.len()];
-        for index in 0..LINES {
-            let length = self.line_taps.length(index);
-            let (gain, pole) = line_loss(length, decay, part, damped_cos, rate);
+        for (gain, pole) in gains.iter().zip(&poles) {
             // What a pass loses of the power at each heard frequency.
             let top = gain * (1.0 - pole);
-            for (lost, cos) in lost.iter_mut().zip(heard) {
+            for (lost, cos) in lost.iter_mut().zip(self.heard) {
                 *lost += 1.0 - top * top / (1.0 - 2.0 * pole * cos + pole * pole);
             }
+        }
+        for (gain, pole) in gains.iter_mut().zip(&mut poles) {
             // Freeze glides the loss to none: a gain of exactly 1 and no damping, written so
             // that a whole freeze gives exactly those.
-            let gain = 1.0 - (1.0 - gain) * (1.0 - freeze);
-            let pole = pole * (1.0 - freeze);
-            self.line_gains[index] = gain * (1.0 - pole);
-            self.poles[index] = pole;
+            let kept = 1.0 - (1.0 - *gain) * (1.0 - freeze);
+            *pole *= 1.0 - freeze;
+            *gain = kept * (1.0 - *pole);
         }
+        (self.line_gains, self.poles) = (columns(gains), columns(poles));
         // What comes in stays in the lines until the loop loses it, so at each frequency the
         // lines hold the power of the input over the part the loop loses per pass, on average
         // over the lines, and what comes out is what they hold. Over the heard frequencies that
@@ -504,73 +525,229 @@ impl Reverb {
         }
     }
 
-    /// The largest delay a sound can take through the reverb before it is in the lines.
-    fn longest_path(&self) -> usize {
-        let diffusers: usize = self.diffuser_frames.iter().flatten().sum();
-        self.pre_delay.len() + diffusers + self.lines.len()
+    /// Whether nothing moves, so a whole block has the same factors.
+    fn is_still(&mut self) -> bool {
+        !self.stale
+            && self.tail_gain == self.tail_gain_target
+            && !self.pre_delay_tap.is_fading()
+            && !self.line_taps.is_fading()
+            && !self.smoothers().iter().any(|smoothed| smoothed.is_moving())
     }
 
-    /// One frame of the reverb, from the input of each channel to the wet sound of each. Keeps
-    /// in `loudest` the loudest each line took: a maximum side by side for all lines per frame
-    /// and one compare per run, not a compare per line and frame.
-    fn frame(
-        &mut self,
-        input: [f32; CHANNELS],
-        diffusion: f32,
-        gain: f32,
-        loudest: &mut [f32; LINES],
-    ) -> [f32; CHANNELS] {
-        let position = self.position;
-        let (line_fade, pre_fade) = (self.line_taps.weight(), self.pre_delay_tap.weight());
-        let [low_factor, high_factor] = self.cut_factors;
-        let cut = std::array::from_fn(|channel| {
-            let [low_cut, high_cut] = &mut self.cuts[channel];
-            high_cut.low(high_factor, low_cut.high(low_factor, input[channel]))
-        });
-        // Every delay is a frame or more, so no read below sees what this frame writes.
-        self.pre_delay.write(position, cut);
-        let mut kept = [[0.0; DIFFUSERS]; CHANNELS];
-        let mut into = [0.0; CHANNELS];
-        for channel in 0..CHANNELS {
-            let pre_delay = |delay| self.pre_delay.at(position, delay)[channel];
-            let mut sound = self.pre_delay_tap.read_with(0, pre_fade, pre_delay);
-            for (diffuser, frames) in self.diffuser_frames[channel].into_iter().enumerate() {
-                let delayed = self.diffusers.at(position, frames)[channel][diffuser];
-                let kept = &mut kept[channel][diffuser];
-                *kept = sound + diffusion * delayed;
-                sound = delayed - diffusion * *kept;
+    /// One run, or a whole block while nothing moves.
+    fn run<const N: usize>(&mut self, dry: [&[f32]; CHANNELS], output: [&mut [f32]; CHANNELS]) {
+        let count = dry[0].len();
+        let tail_gain = Ramp::between(self.tail_gain, self.tail_gain_target, count);
+        let input_gain = Ramp::along(&mut self.input, count);
+        let diffusion = Ramp::along(&mut self.diffusion, count);
+        let width = Ramp::along(&mut self.width, count);
+        let mix = Ramp::along(&mut self.mix, count);
+        let [left_out, right_out] = output;
+        let mut start = 0;
+        while start < count {
+            let mut weights = [[0.0; N]; 2];
+            let (piece, fades) = self.piece(count - start, &mut weights);
+            let range = start..start + piece;
+            let dry: [Frames<N>; CHANNELS] = dry.map(|dry| padded(&dry[range.clone()]));
+            let mut gain: Frames<N> = input_gain.from(start);
+            for (gain, tail_gain) in gain.iter_mut().zip(tail_gain.from::<N>(start)) {
+                *gain *= tail_gain;
             }
-            into[channel] = sound * gain;
+            let mut sound = [[0.0; N]; CHANNELS];
+            self.wet(
+                piece,
+                &dry,
+                &diffusion.from(start),
+                &gain,
+                fades,
+                &mut sound,
+            );
+
+            let (width, mix): (Frames<N>, Frames<N>) = (width.from(start), mix.from(start));
+            let ([left_dry, right_dry], [left, right]) = (&dry, &mut sound);
+            for frame in 0..N {
+                let middle = (left[frame] + right[frame]) * 0.5;
+                let side = (left[frame] - right[frame]) * 0.5 * width[frame];
+                // The dry sound as it came in: only what goes into the reverb is held.
+                let mix = mix[frame];
+                left[frame] = (1.0 - mix) * left_dry[frame] + mix * (middle + side);
+                right[frame] = (1.0 - mix) * right_dry[frame] + mix * (middle - side);
+            }
+            left_out[range.clone()].copy_from_slice(&left[..piece]);
+            right_out[range].copy_from_slice(&right[..piece]);
+            start += piece;
         }
-        self.diffusers.write(position, kept);
+        self.listen(count);
+    }
+
+    /// How many of the next `most` frames go through each step at once: between the same taps,
+    /// and no more than the shortest delay. And the weights of the new taps of the pre-delay and
+    /// of the lines, for each that fades.
+    #[inline(always)]
+    fn piece<'a, const N: usize>(
+        &self,
+        most: usize,
+        [pre_delay, lines]: &'a mut [Frames<N>; 2],
+    ) -> (usize, [Option<&'a Frames<N>>; 2]) {
+        let [[from], [to]] = self.pre_delay_tap.between();
+        let count = most.min(self.shortest).min(*from).min(*to);
+        let count = self.pre_delay_tap.weights(&mut pre_delay[..count]);
+        let count = self.line_taps.weights(&mut lines[..count]);
+        let fades = [
+            self.pre_delay_tap.is_fading().then_some(&*pre_delay),
+            self.line_taps.is_fading().then_some(&*lines),
+        ];
+        (count, fades)
+    }
+
+    /// The wet sound of the next `count` frames, no more than the shortest delay. Every step
+    /// works out all `N`, and what comes after `count` is not used.
+    #[inline(always)]
+    fn wet<const N: usize>(
+        &mut self,
+        count: usize,
+        dry: &[Frames<N>; CHANNELS],
+        diffusion: &Frames<N>,
+        gain: &Frames<N>,
+        [pre_delay_fade, line_fade]: [Option<&Frames<N>>; 2],
+        wet: &mut [Frames<N>; CHANNELS],
+    ) {
+        let mut into = [[0.0; N]; CHANNELS];
+        for (channel, sound) in into.iter_mut().enumerate() {
+            self.diffused(channel, count, diffusion, gain, pre_delay_fade, sound);
+        }
 
         // What comes out is what the lines hold, so the tail is what a freeze keeps: a frozen
         // loop holds the energy of the lines, and the tail was that energy all along. The loss
         // of a pass is on the way back in, after the mix, on what goes into each line.
-        let out: [f32; LINES] = std::array::from_fn(|index| {
-            let line = |delay| self.lines.at(position, delay)[index];
-            self.line_taps.read_with(index, line_fade, line)
-        });
-        let mixed = hadamard(out);
-        // The output is two rows of the matrix, so the mix has its sums already, added in a
-        // tree and not one after the other. Without the quarter: four times a quarter is exact.
-        let wet = [4.0 * mixed[1], 4.0 * mixed[2]];
-        // The signs of a line repeat every four lines, so four sums are all the input there is.
-        let inputs: [f32; 4] = std::array::from_fn(|index| {
-            let [left, right] = signs(index);
-            0.5 * (left * into[0] + right * into[1])
-        });
-        self.damped = std::array::from_fn(|index| {
-            self.line_gains[index] * mixed[index] + self.poles[index] * self.damped[index]
-        });
-        let written: [f32; LINES] =
-            std::array::from_fn(|index| self.damped[index] + inputs[index % 4]);
-        self.lines.write(position, written);
-        *loudest = std::array::from_fn(|index| loudest[index].max(written[index].abs()));
-        self.position = position.wrapping_add(1);
-        self.line_taps.advance();
-        self.pre_delay_tap.advance();
-        wet
+        let mut rows = [[[0.0; N]; 4]; 4];
+        let [from, to] = self.line_taps.between();
+        for (index, (ring, frames)) in self.lines.iter().zip(rows.as_flattened_mut()).enumerate() {
+            read(ring, [from[index], to[index]], line_fade, frames);
+        }
+        for row in &mut rows {
+            sums_and_differences(row.each_mut());
+        }
+        for column in 0..4 {
+            sums_and_differences(rows.each_mut().map(|row| &mut row[column]));
+        }
+        // Over 4, the matrix is orthogonal, so it keeps the energy exactly, and a quarter is
+        // exact in floating point, so a frozen tail is only rounded, never scaled.
+        for sample in rows.as_flattened_mut().as_flattened_mut() {
+            *sample *= 0.25;
+        }
+        // Rows 1 and 2 of the matrix: each line is in both sides, and the two sides are as
+        // different as sixteen lines allow. Without the quarter: four times a quarter is exact.
+        for (wet, mixed) in wet.iter_mut().zip(&rows[0][1..]) {
+            for (wet, mixed) in wet.iter_mut().zip(mixed) {
+                *wet = 4.0 * mixed;
+            }
+        }
+
+        let mut input = *dry;
+        self.filter(count, &mut input, &mut rows);
+        for (ring, input) in self.pre_delay.iter_mut().zip(&input) {
+            ring.next::<N>().copy_from_slice(input);
+            ring.advance(count);
+        }
+        // The same two rows on the way in. Their signs are those of the columns.
+        let [left, right] = &into;
+        for (index, (ring, damped)) in self.lines.iter_mut().zip(rows.as_flattened()).enumerate() {
+            let [left_sign, right_sign] = signs(index);
+            let next = ring.next::<N>();
+            for frame in 0..N {
+                let input = 0.5 * (left_sign * left[frame] + right_sign * right[frame]);
+                next[frame] = damped[frame] + input;
+            }
+            ring.advance(count);
+        }
+        for _ in 0..count {
+            self.pre_delay_tap.advance();
+            self.line_taps.advance();
+        }
+    }
+
+    /// The filters, which go from frame to frame: the cuts of the input, and the damping of each
+    /// line. In one loop, so the processor works on one while it waits for the other.
+    #[inline(always)]
+    fn filter<const N: usize>(
+        &mut self,
+        count: usize,
+        input: &mut [Frames<N>; CHANNELS],
+        rows: &mut [[Frames<N>; 4]; 4],
+    ) {
+        let (mut all_damped, mut cuts) = (self.damped, self.cuts);
+        let [low_factor, high_factor] = self.cut_factors;
+        for start in (0..count).step_by(4) {
+            let frames = start..(start + 4).min(count);
+            for (column, damped) in all_damped.iter_mut().enumerate() {
+                let (gains, poles) = (self.line_gains[column], self.poles[column]);
+                let lines = rows
+                    .each_ref()
+                    .map(|row| f32x4::from(&row[column][start..start + 4]));
+                let mut across = f32x4::transpose(lines);
+                for frame in &mut across[..frames.len()] {
+                    *damped = gains * *frame + poles * *damped;
+                    *frame = *damped;
+                }
+                for (row, line) in rows.iter_mut().zip(f32x4::transpose(across)) {
+                    row[column][start..start + 4].copy_from_slice(line.as_array());
+                }
+            }
+            for ([low_cut, high_cut], input) in cuts.iter_mut().zip(&mut *input) {
+                for sample in &mut input[frames.clone()] {
+                    *sample = high_cut.low(high_factor, low_cut.high(low_factor, held(*sample)));
+                }
+            }
+        }
+        (self.damped, self.cuts) = (all_damped, cuts);
+    }
+
+    /// One channel through its pre-delay and its diffusers.
+    #[inline(always)]
+    fn diffused<const N: usize>(
+        &mut self,
+        channel: usize,
+        count: usize,
+        diffusion: &Frames<N>,
+        gain: &Frames<N>,
+        fade: Option<&Frames<N>>,
+        sound: &mut Frames<N>,
+    ) {
+        let taps = self.pre_delay_tap.between().map(|[tap]| *tap);
+        read(&self.pre_delay[channel], taps, fade, sound);
+        let diffusers = self.diffusers[channel].iter_mut();
+        for (ring, frames) in diffusers.zip(self.diffuser_frames[channel]) {
+            let mut delayed = [0.0; N];
+            read(ring, [frames; 2], None, &mut delayed);
+            let kept = ring.next::<N>();
+            for frame in 0..N {
+                kept[frame] = sound[frame] + diffusion[frame] * delayed[frame];
+                sound[frame] = delayed[frame] - diffusion[frame] * kept[frame];
+            }
+            ring.advance(count);
+        }
+        for (sound, gain) in sound.iter_mut().zip(gain) {
+            *sound *= gain;
+        }
+    }
+
+    /// Counts the frames in a row with nothing audible in the lines, of the `count` that were
+    /// written last.
+    fn listen(&mut self, count: usize) {
+        for start in (0..count).step_by(RUN_FRAMES) {
+            let length = RUN_FRAMES.min(count - start);
+            let is_loud = self.lines.iter().any(|line| {
+                let run = &line.last(count - start)[..length];
+                run.iter()
+                    .fold(false, |loud, sample| loud | (sample.abs() >= REST))
+            });
+            self.quiet_frames = if is_loud {
+                0
+            } else {
+                self.quiet_frames.saturating_add(length)
+            };
+        }
     }
 }
 
@@ -598,49 +775,33 @@ impl Processor for Reverb {
             self.aim(&targets);
         }
         let [left_in, right_in] = context.audio_inputs.get(Self::INPUT);
-        let silent_input = left_in.iter().chain(right_in).all(|sample| *sample == 0.0);
-        if silent_input && self.quiet_frames > self.longest_path() {
+        let silent_input = all_zero(left_in) && all_zero(right_in);
+        if silent_input && self.quiet_frames > self.rest_frames {
             // Nothing sounds and nothing is left in the lines: no glide can be heard, and the
             // output is already silent.
             self.snap();
             return;
         }
         let [left_out, right_out] = context.audio_outputs.get(Self::OUTPUT);
-        let chunks = left_in
-            .chunks(RUN_FRAMES)
-            .zip(right_in.chunks(RUN_FRAMES))
-            .zip(left_out.chunks_mut(RUN_FRAMES))
-            .zip(right_out.chunks_mut(RUN_FRAMES));
-        for (((left_in, right_in), left_out), right_out) in chunks {
-            let length = left_in.len();
-            self.move_factors(length);
-            let mut tail_gain = Ramp::between(self.tail_gain, self.tail_gain_target, length);
-            let mut input_gain = Ramp::along(&mut self.input, length);
-            let mut diffusion = Ramp::along(&mut self.diffusion, length);
-            let mut width = Ramp::along(&mut self.width, length);
-            let mut mix = Ramp::along(&mut self.mix, length);
-            let mut loudest = [0.0; LINES];
-            let frames = left_in
-                .iter()
-                .zip(right_in)
-                .zip(left_out.iter_mut())
-                .zip(right_out.iter_mut());
-            for (((left_in, right_in), left_out), right_out) in frames {
-                let input = [held(*left_in), held(*right_in)];
-                let gain = input_gain.next() * tail_gain.next();
-                let [left, right] = self.frame(input, diffusion.next(), gain, &mut loudest);
-                let (width, mix) = (width.next(), mix.next());
-                let middle = (left + right) * 0.5;
-                let side = (left - right) * 0.5 * width;
-                // The dry sound as it came in: only what goes into the reverb is held.
-                *left_out = (1.0 - mix) * *left_in + mix * (middle + side);
-                *right_out = (1.0 - mix) * *right_in + mix * (middle - side);
-            }
-            if loudest.into_iter().fold(0.0, f32::max) >= REST {
-                self.quiet_frames = 0;
+        let mut start = 0;
+        while start < left_in.len() {
+            let left = left_in.len() - start;
+            let is_wide = left == MAX_BLOCK && self.shortest >= MAX_BLOCK && self.is_still();
+            let count = if is_wide {
+                MAX_BLOCK
             } else {
-                self.quiet_frames = self.quiet_frames.saturating_add(length);
+                left.min(RUN_FRAMES)
+            };
+            let run = start..start + count;
+            let dry = [&left_in[run.clone()], &right_in[run.clone()]];
+            let output = [&mut left_out[run.clone()], &mut right_out[run]];
+            if is_wide {
+                self.run::<MAX_BLOCK>(dry, output);
+            } else {
+                self.move_factors(count);
+                self.run::<RUN_FRAMES>(dry, output);
             }
+            start += count;
         }
         if !silent_input {
             self.quiet_frames = 0;
