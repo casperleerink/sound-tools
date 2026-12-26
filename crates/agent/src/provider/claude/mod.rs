@@ -78,7 +78,7 @@ fn arguments(options: &ThreadOptions, session_id: &str) -> Vec<OsString> {
         // No settings file at all, not even the project's: the agent writes in the project,
         // and a permission rule or a hook there would give it more than the approval mode.
         // Without the project source the project's CLAUDE.md would not load either, so the
-        // folder comes back as an added folder, whose CLAUDE.md loads (see `Events::start`).
+        // folder comes back as an added folder, whose CLAUDE.md loads (see `start`).
         "--setting-sources",
         "",
         "--disable-slash-commands",

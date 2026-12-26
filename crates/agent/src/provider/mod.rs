@@ -1,9 +1,5 @@
-//! The provider seam: the only place a new provider touches outside its own module.
-//!
-//! Everything here is provider-neutral. Each provider has one private module that holds its
-//! flags and protocol types and maps them to [`AgentEvent`]. Adding one means a new
-//! [`Provider`] variant and a new module; the compiler then points at every `match` that needs
-//! an arm.
+//! The provider seam. Everything here is provider-neutral: each provider has one private
+//! module that holds its flags and protocol types and maps them to [`AgentEvent`].
 
 mod action;
 mod claude;
@@ -56,7 +52,6 @@ impl Provider {
         }
     }
 
-    /// The program's name on the `PATH`, when the composer installed it themselves.
     /// Where the composer gets the program.
     pub fn website(self) -> &'static str {
         match self {
@@ -65,6 +60,7 @@ impl Provider {
         }
     }
 
+    /// The program's name on the `PATH`, when the composer installed it themselves.
     pub fn command(self) -> &'static str {
         match self {
             Provider::Claude => "claude",
@@ -406,7 +402,7 @@ pub struct ApprovalId(pub String);
 /// Serde gives the lines of a thread's saved log, see `crate::store`, so the names of these
 /// variants and of their fields, and of the types in them, are a file format: renaming one
 /// breaks the threads saved before. A new field gets `#[serde(default)]`, so older lines
-/// still read. `store/tests.rs` pins one line of each.
+/// still read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentEvent {
@@ -615,8 +611,8 @@ pub enum Command {
     SetModel(String),
 }
 
-/// Sends to the agent of one thread. Cheap to clone, and every method returns at once, so an
-/// entity can call it while it updates. Dropping every clone ends the agent.
+/// Sends to the agent of one thread. Cheap to clone, and every method returns at once.
+/// Dropping every clone ends the agent.
 #[derive(Clone, Debug)]
 pub struct Thread {
     commands: Sender<Command>,

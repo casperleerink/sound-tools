@@ -35,7 +35,7 @@ pub struct TurnShown<'a> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Meta {
-    /// "Worked for 12 s", "Stopped after 2 min 5 s", or the failure, in red, which may wrap.
+    /// "Worked for 12 s", "Stopped after 2 min 5 s", or the failure.
     pub line: String,
     /// "· Changed 1 file and read 1 file", cut with an ellipsis.
     pub summary: Option<String>,
@@ -56,7 +56,6 @@ pub struct StepShown {
 /// A step that did not do what it says says so in words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// In red.
     Failed,
     Denied,
 }
@@ -82,14 +81,13 @@ pub struct Working {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Below<'a> {
-    /// The question the agent waits on, in a lavender card: its words, with only `code`
-    /// styled, the command whole, every line, and the answers of
-    /// [`super::menus::APPROVAL_ANSWERS`].
+    /// The question the agent waits on: its words, with only `code` styled, the command
+    /// whole, every line, and the answers of [`super::menus::APPROVAL_ANSWERS`].
     Approval {
         words: Vec<Span>,
         command: Option<&'a str>,
     },
-    /// The files the turn left not live, in peach: one line that opens to a line each.
+    /// The files the turn left not live: one line that opens to a line each.
     Problems {
         line: String,
         /// While open: "name: message".
