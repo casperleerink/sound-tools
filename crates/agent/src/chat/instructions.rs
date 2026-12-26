@@ -6,9 +6,8 @@
 //! folder: the agent gets it in its system prompt, and it stays out of the project, as it is
 //! the composer's and not the piece's.
 //!
-//! The text saves itself as the composer types, through one writer, so the last text typed is
-//! the one on disk, and once more when it closes in case a save failed. An empty text removes
-//! the file, so a project without instructions has no file.
+//! The text saves itself as the composer types. An empty text removes the file, so a project
+//! without instructions has no file.
 
 use std::fs;
 use std::io;
@@ -73,7 +72,7 @@ pub struct Instructions {
     text: Option<String>,
     /// The text last handed to the writer, so only a change is written.
     saved: String,
-    /// The text as it was read. A close writes any other text again, in case a save failed.
+    /// The text as it was read.
     read: String,
 }
 

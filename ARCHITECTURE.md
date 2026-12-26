@@ -205,7 +205,7 @@ One extension per device, one tool with no children. `extensions/filter` is the 
 `crates/agent`.
 
 - The sidebar runs a coding agent CLI: `claude`, or `pi --mode rpc` with an extension of ours for approvals and Pi's sign-in. Rejected: a sidecar with the TypeScript Agent SDK, which adds a runtime and our own protocol; ACP, which adds layers and removes none.
-- The composer's own program comes first. Only Claude Code downloads when there is none (215 MB); Pi links to its site. A thread keeps its provider.
+- The composer's own program comes first. Only Claude Code downloads when there is none; Pi links to its site. A thread keeps its provider.
 - New problems after a turn show to the composer, not the agent, whose docs tell it to read `problems.txt`.
 - Versions are named by the agent's own program with its small model, from a capped diff, once the history is still. Without a signed-in agent they stay "Version N"; a name given by hand is never replaced.
 - Going back in History tells the agent once, before its next message, in a block the thread does not show. The agent cannot move through history itself yet.

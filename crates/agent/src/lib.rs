@@ -12,8 +12,7 @@
 //!   there is none ([`install`]), runs the provider's own sign-in ([`Provider::status`],
 //!   [`SignInChoice`]), and holds the composer's [`AgentSettings`]. [`Agents::sections`] is
 //!   what the Agents section of Settings shows.
-//! - [`login_shell_environment`] is the environment to run it in. An app opened from the
-//!   Finder has a bare `PATH`, and the agent needs `cargo` and `git`.
+//! - [`login_shell_environment`] is the environment to run it in.
 //!
 //! Background work runs on smol's threads. It wakes the window through the [`Waker`] the
 //! window passes in, and the window takes what came with [`Chat::poll`] on its next frame.

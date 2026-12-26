@@ -12,7 +12,8 @@ use crate::provider::{
     AgentEvent, ApprovalAnswer, ApprovalId, ExitReason, Model, StepId, StepOutcome, TurnOutcome,
 };
 
-/// The id of our first command of each kind, which the mapper reads back from its response.
+/// The kind that starts the id of each command of ours, `<kind>-<n>`, which the mapper reads
+/// back from a refusal.
 pub(super) const MESSAGE: &str = "message";
 pub(super) const MODELS: &str = "models";
 pub(super) const APPROVAL_MODE: &str = "approval-mode";

@@ -64,10 +64,11 @@ impl Chat {
 
     pub(super) fn quiet(&mut self, generation: Option<u64>, project: &Project) {
         // A wait of an older history, which a change replaced.
-        if generation == self.namer.seen {
-            self.namer.quiet = None;
-            self.name_next(project);
+        if generation != self.namer.seen {
+            return;
         }
+        self.namer.quiet = None;
+        self.name_next(project);
     }
 
     fn name_next(&mut self, project: &Project) {

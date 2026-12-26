@@ -133,7 +133,6 @@ fn writes_what_the_cli_accepted() {
             };
             let message: Outgoing = serde_json::from_value(recorded.clone()).unwrap();
             assert_eq!(serde_json::to_value(&message).unwrap(), recorded, "{name}");
-            // A message with attachments has its own test.
             if let Outgoing::User { message, .. } = message
                 && let [UserBlock::Text { text }] = message.content.as_slice()
             {

@@ -70,8 +70,7 @@ pub struct Program {
     pub installed: Option<Installed>,
     /// What the Settings page shows of it.
     pub setup: Setup,
-    /// Whether the last check found it signed in: a thread runs on it while it is. A sign-in
-    /// to another of Pi's providers, or a check, leaves it as it is.
+    /// Whether the last check found it signed in: a thread runs on it while it is.
     signed_in: bool,
     /// Claude Code's ways in, from the last check.
     pub choices: Vec<SignInChoice>,
@@ -142,8 +141,8 @@ enum Done {
 }
 
 enum Step {
-    /// `None`: it did not answer in time.
     Checked {
+        /// `None`: it did not answer in time.
         answer: Option<io::Result<Status>>,
         reason: Option<Reason>,
         picks: bool,
@@ -616,8 +615,7 @@ impl Agents {
             return;
         };
         // The menu shows the models before the first message starts an agent. Asked after
-        // every check, as another account may offer others. Claude Code lists them from an
-        // agent that is never sent a message, in a folder of no project.
+        // every check, as another account may offer others.
         self.run(provider, |outbox| async move {
             let folder = std::env::temp_dir();
             let listed = jobs::within(CHECK_TIMEOUT, provider.models(installed, folder)).await;
